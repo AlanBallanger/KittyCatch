@@ -2,6 +2,8 @@
 // passée dans deux filtres de formants qui glissent pour donner le « mi-a-ou ».
 let ctx: AudioContext | null = null;
 let lastAt = 0;
+let muted = false;
+export const setMuted = (v: boolean) => { muted = v; };
 
 type AC = typeof AudioContext;
 const getCtx = (): AudioContext | null => {
@@ -22,7 +24,7 @@ export function unlockAudio(): void {
 /** pitch : ~0,8 (grave) à ~1,3 (aigu). */
 export function meow(pitch = 1): void {
   const c = getCtx();
-  if (!c) return;
+  if (!c || muted) return;
   const now = performance.now();
   if (now - lastAt < 500) return; // pas de rafale
   lastAt = now;

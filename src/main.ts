@@ -5,11 +5,13 @@ import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
 import { CATALOG, defaultLayout, type Placed } from './furniture';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
-import { unlockAudio } from './meow';
+import { unlockAudio, setMuted } from './meow';
+import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
 import * as db from './store';
 import type { Cat, Meta } from './store';
 
-type Tab = 'capture' | 'garden' | 'collection';
+type Tab = 'capture' | 'garden' | 'profile';
+let pview: 'col' | 'bad' = 'col';
 const REWARD_CAT = 20, REWARD_FAMILY = 40;
 
 let tab: Tab = 'capture';
@@ -80,7 +82,7 @@ const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" 
 const icons = {
   capture: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   garden: '<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z M3 8v4l9 5 9-5V8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-  collection: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="4" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="4" y="13" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="13" width="7" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   gallery: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   dice: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/><circle cx="9" cy="15" r="1.5" fill="currentColor"/></svg>',
 };
@@ -91,7 +93,7 @@ function renderShell() {
     <header class="top"><h1>Kitty<span>catch</span></h1><div class="coins" id="coins"></div></header>
     <main id="screen"></main>
     <nav class="tabs">
-      ${(['capture', 'garden', 'collection'] as Tab[]).map((t) => `<button data-tab="${t}">${icons[t]}<span>${{ capture: 'Capturer', garden: 'Salon', collection: 'Collection' }[t]}</span></button>`).join('')}
+      ${(['capture', 'garden', 'profile'] as Tab[]).map((t) => `<button data-tab="${t}">${icons[t]}<span>${{ capture: 'Capturer', garden: 'Salon', profile: 'Profil' }[t]}</span></button>`).join('')}
     </nav>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab as Tab)));
   updateHeader();
@@ -105,7 +107,7 @@ function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   if (tab === 'capture') renderCapture();
   else if (tab === 'garden') renderGarden();
-  else renderCollection();
+  else renderProfile();
 }
 
 // ---------- capture ----------
@@ -234,7 +236,7 @@ async function newCat(blob: Blob) {
 async function celebrate(cat: Cat, gain: number, fresh: boolean) {
   updateHeader();
   const m = $('#modal');
-  const arrive = () => { m.innerHTML = ''; arriving = cat.id; go('garden'); };
+  const arrive = () => { m.innerHTML = ''; arriving = cat.id; go('garden'); void awardBadges(); };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('animate' in HTMLElement.prototype)) { arrive(); return; }
   m.innerHTML = `<div class="overlay center boxfx" id="boxfx">
     <div class="bxcap" id="bxcap"><b>${esc(cat.name)}</b><span>+${gain} ${coinIcon}${fresh ? ' · nouvelle couleur !' : ''}</span></div>
@@ -277,7 +279,7 @@ function renderGarden() {
     const arr = arriving; arriving = null;
     garden = new Garden3D({ container: $('#g3d'), cats, extra: meta.cells, arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
-      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); } });
+      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
@@ -321,15 +323,15 @@ function updateGardenPanel() {
     meta = { ...meta, coins: meta.coins - cost, cells: [...meta.cells, ...garden.selection()] };
     await db.setMeta(meta);
     expanding = false; garden.setCells(meta.cells); garden.setExpand(false);
-    updateHeader(); updateGardenPanel();
+    updateHeader(); updateGardenPanel(); void awardBadges();
   });
 }
 
 // ---------- collection : une page, 7 cartes (une par couleur) ----------
-function renderCollection() {
+function renderCollection(host: HTMLElement) {
   const by = new Map<string, Cat[]>();
   cats.forEach((c) => by.set(c.family, [...(by.get(c.family) ?? []), c]));
-  $('#screen').innerHTML = `
+  host.innerHTML = `
     <section class="collection">
       <div class="total"><b>${cats.length}</b> chat${cats.length > 1 ? 's' : ''} · ${by.size}/${FAMILIES.length} couleurs</div>
       <div class="dex">${FAMILIES.map((f, i) => {
@@ -344,7 +346,81 @@ function renderCollection() {
         </button>`;
       }).join('')}</div>
     </section>`;
-  document.querySelectorAll<HTMLButtonElement>('.dcard:not(.locked)').forEach((b) => b.addEventListener('click', () => openFamily(b.dataset.f!)));
+  host.querySelectorAll<HTMLButtonElement>('.dcard:not(.locked)').forEach((b) => b.addEventListener('click', () => openFamily(b.dataset.f!)));
+}
+
+// ---------- profil : nom du salon, stats, collection / badges, réglages ----------
+const badgeCtx = (): Ctx => ({ cats, meta, furniture: (meta.furniture ?? defaultLayout()).length });
+
+/** Débloque les nouveaux badges (+ pièces) et les annonce. */
+async function awardBadges() {
+  let got: ReturnType<typeof newlyEarned> = [], all: typeof got = [];
+  do { got = newlyEarned(badgeCtx()); if (!got.length) break; all = all.concat(got); meta = { ...meta, coins: meta.coins + BADGE_REWARD * got.length, badges: { ...(meta.badges ?? {}), ...Object.fromEntries(got.map((b) => [b.id, Date.now()])) } }; } while (true);
+  if (!all.length) return;
+  await db.setMeta(meta); updateHeader();
+  all.forEach((b, i) => setTimeout(() => toast(`${b.icon} Badge : ${b.name} · +${BADGE_REWARD}`), i * 1400));
+  if (tab === 'profile') renderProfile();
+}
+
+function renderProfile() {
+  const last = cats[cats.length - 1];
+  const earned = Object.keys(meta.badges ?? {}).length;
+  $('#screen').innerHTML = `
+    <section class="profile">
+      <div class="pcard">
+        <div class="pav">${last ? catImg(last.hex, last.eyes, 72, false, traitsOf(last)) : '<span>🐾</span>'}</div>
+        <label class="field">Ton salon
+          <input id="home" maxlength="24" placeholder="Chez moi" value="${esc(meta.home ?? '')}" />
+        </label>
+      </div>
+      <div class="pstats">
+        <div><b>${cats.length}</b><small>chats</small></div>
+        <div><b>${BASE_SIZE * BASE_SIZE + meta.cells.length}</b><small>m²</small></div>
+        <div><b>${earned}/${BADGES.length}</b><small>badges</small></div>
+      </div>
+      <div class="seg">
+        <button data-v="col" class="${pview === 'col' ? 'on' : ''}">Collection</button>
+        <button data-v="bad" class="${pview === 'bad' ? 'on' : ''}">Badges</button>
+      </div>
+      <div id="pview"></div>
+      <div class="settings">
+        <h3>Réglages</h3>
+        <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
+        <button class="danger" id="reset">Tout effacer</button>
+      </div>
+    </section>`;
+  const host = $('#pview');
+  if (pview === 'col') renderCollection(host); else renderBadges(host);
+  document.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => b.addEventListener('click', () => { pview = b.dataset.v as 'col' | 'bad'; renderProfile(); }));
+  $<HTMLInputElement>('#home').addEventListener('change', async (e) => {
+    meta = { ...meta, home: (e.target as HTMLInputElement).value.trim() }; await db.setMeta(meta); void awardBadges();
+  });
+  $<HTMLInputElement>('#snd').addEventListener('change', async (e) => {
+    meta = { ...meta, mute: !(e.target as HTMLInputElement).checked }; setMuted(!!meta.mute); await db.setMeta(meta);
+  });
+  let armed = false;
+  $('#reset').addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    if (!armed) { armed = true; b.textContent = 'Sûr ? Tous les chats et badges seront perdus'; b.classList.add('armed'); return; }
+    for (const c of cats) await db.delCat(c.id);
+    cats = []; urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear();
+    meta = { coins: 0, cells: [], nextNum: 1, families: [] }; await db.setMeta(meta);
+    updateHeader(); renderProfile();
+  });
+}
+
+function renderBadges(host: HTMLElement) {
+  const x = badgeCtx(), have = meta.badges ?? {};
+  host.innerHTML = GROUPS.map((g) => `
+    <h3 class="bg">${g}</h3>
+    <div class="bgrid">${BADGES.filter((b) => b.group === g).map((b) => {
+      const ok = !!have[b.id] || done(b, x), [a, goal] = b.p(x);
+      return `<div class="bcard t${b.tier} ${ok ? 'got' : ''}">
+        <div class="medal">${ok ? b.icon : '🔒'}</div>
+        <b>${b.name}</b><small>${b.desc}</small>
+        ${ok ? `<em>${have[b.id] ? new Date(have[b.id]).toLocaleDateString('fr-FR') : 'Obtenu'}</em>` : `<div class="bar"><i style="width:${Math.round((100 * a) / goal)}%"></i></div><em>${a}/${goal}</em>`}
+      </div>`;
+    }).join('')}</div>`).join('');
 }
 
 function openFamily(fid: string) {
@@ -401,7 +477,9 @@ function openDetail(id: string, backTo?: string) {
     b.disabled = true;
     await flushFx(c);
     cats = cats.filter((x) => x.id !== id);
+    meta = { ...meta, flushed: (meta.flushed ?? 0) + 1 }; await db.setMeta(meta);
     await db.delCat(id);
+    void awardBadges();
     const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); }
     after();
   });
@@ -453,6 +531,7 @@ function toast(t: string) {
 (async () => {
   await db.init();
   [cats, meta] = await Promise.all([db.allCats(), db.getMeta()]);
+  setMuted(!!meta.mute);
   renderShell();
   renderScreen();
   if ('serviceWorker' in navigator && import.meta.env.MODE !== 'single' && location.protocol.startsWith('http')) {

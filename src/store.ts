@@ -3,7 +3,7 @@ export interface Cat {
   eyes: string; photo: Blob; date: number;
   coat?: 'court' | 'long' | 'nu'; face?: 'ronde' | 'triangle' | 'plate'; body?: 'trapu' | 'moyen' | 'fin' | 'costaud';
 }
-export interface Meta { coins: number; cells: string[]; nextNum: number; families: string[]; furniture?: import('./furniture').Placed[] }
+export interface Meta { coins: number; cells: string[]; nextNum: number; families: string[]; furniture?: import('./furniture').Placed[]; home?: string; mute?: boolean; flushed?: number; badges?: Record<string, number> }
 const DEFAULT_META: Meta = { coins: 0, cells: [], nextNum: 1, families: [] };
 
 let dbp: Promise<IDBDatabase> | null = null;

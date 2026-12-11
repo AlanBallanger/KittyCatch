@@ -226,3 +226,32 @@ main.full { padding:0; overflow:hidden; position:relative; }
 .wc-base { position:absolute; left:48px; top:184px; width:74px; height:60px; background:#fff; border-radius:0 0 18px 18px; box-shadow:inset 0 -6px 0 rgba(0,0,0,.06); }
 .wc-cat { position:absolute; left:30px; top:6px; width:110px; z-index:2; opacity:0; }
 .wc-swirl { position:absolute; font-size:54px; opacity:0; margin-top:70px; z-index:4; pointer-events:none; }
+
+/* profil */
+.profile { display:flex; flex-direction:column; gap:12px; padding-bottom:12px; }
+.pcard { display:flex; gap:12px; align-items:center; background:var(--card); border:2px solid var(--line); border-radius:22px; padding:10px 12px; }
+.pcard .field { flex:1; }
+.pav { width:72px; height:72px; flex:none; border-radius:20px; background:#fff; border:2px solid var(--line); display:grid; place-items:center; font-size:34px; overflow:hidden; }
+.pav .cat3 { width:100%; }
+.pstats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.pstats div { background:#fff; border:2px solid var(--line); border-radius:18px; padding:8px 4px; text-align:center; display:flex; flex-direction:column; }
+.pstats b { font-size:20px } .pstats small { color:var(--soft); font-weight:700; font-size:12px }
+.seg { display:flex; background:#fff; border:2px solid var(--line); border-radius:99px; padding:3px; }
+.seg button { flex:1; padding:9px 0; border-radius:99px; font-weight:800; color:var(--soft); }
+.seg button.on { background:var(--peach); color:#fff; }
+h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-transform:uppercase; letter-spacing:.6px; }
+.bgrid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+.bcard { background:#efe9df; border:2px solid var(--line); border-radius:20px; padding:10px 8px 10px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:2px; box-shadow:0 4px 0 var(--line); }
+.bcard .medal { width:52px; height:52px; border-radius:50%; display:grid; place-items:center; font-size:26px; background:#e3dccf; border:3px solid #d2c9b8; filter:grayscale(1); opacity:.7; }
+.bcard.got { background:var(--card); }
+.bcard.got .medal { filter:none; opacity:1; background:#fff; border-color:#c9a27a; }
+.bcard.got.t1 .medal { border-color:#c0c8d0; background:#f3f6f9; }
+.bcard.got.t2 .medal { border-color:#f0b429; background:#fff6dd; }
+.bcard.got.t3 .medal { border-color:#b78be0; background:#f4ebff; box-shadow:0 0 0 3px rgba(183,139,224,.3); }
+.bcard b { font-size:14px; margin-top:4px; } .bcard small { color:var(--soft); font-weight:600; font-size:12px; line-height:1.2; }
+.bcard em { font-style:normal; font-size:11px; font-weight:800; color:var(--soft); margin-top:2px; }
+.bar { width:80%; height:6px; border-radius:9px; background:#ddd3c4; overflow:hidden; margin-top:4px; }
+.bar i { display:block; height:100%; background:var(--peach); border-radius:9px; }
+.settings { display:flex; flex-direction:column; gap:8px; }
+.settings .row { display:flex; justify-content:space-between; align-items:center; background:#fff; border:2px solid var(--line); border-radius:16px; padding:10px 14px; font-weight:800; }
+.settings .row input { width:auto; accent-color:var(--peach); transform:scale(1.4); }
