@@ -1,6 +1,6 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
-import { catThumb, type Coat, type Face, type Traits } from './cat3d';
+import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
@@ -22,27 +22,47 @@ const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.quer
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const photoUrl = (c: Cat) => { let u = urls.get(c.id); if (!u) { u = URL.createObjectURL(c.photo); urls.set(c.id, u); } return u; };
 const COATS: [Coat, string][] = [['court', 'Court'], ['long', 'Long'], ['nu', 'Sans poil']];
-const FACES: [Face, string][] = [['ronde', 'Ronde'], ['plate', 'Plate']];
-const traitsOf = (c: { coat?: Coat; face?: Face }): Traits => ({ coat: c.coat, face: c.face });
-/** Icônes simples (tête de chat) pour les 3 types de poil. */
-const coatIcon = (k: Coat) => {
-  const ears = k === 'nu' ? 'M6 14 L5 3 L13 9 Z M26 14 L27 3 L19 9 Z' : 'M7 13 L7 5 L13 9 Z M25 13 L25 5 L19 9 Z';
-  const head = k === 'long'
-    ? 'M16 8c3 0 3-2 6 0s2 3 4 5-2 3 0 5-2 4-4 5-2 3-6 3-4-1-6-3-6-3-4-5-2-3 0-5 3-3 4-5 3 2 6 0z'
-    : 'M16 8c6 0 11 4 11 10s-5 10-11 10S5 24 5 18 10 8 16 8z';
-  const face = '<circle cx="12" cy="18" r="1.4" fill="currentColor"/><circle cx="20" cy="18" r="1.4" fill="currentColor"/><path d="M15 21.5l1 1 1-1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>';
-  const fur = k === 'court' ? '<path d="M9 12l1.5 1.5M23 12l-1.5 1.5M16 9.5v2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>' : '';
-  return `<svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="${ears}"/><path d="${head}"/>${face}${fur}</svg>`;
+const FACES: [Face, string][] = [['ronde', 'Ronde'], ['triangle', 'Triangulaire'], ['plate', 'Plate']];
+const BODIES: [Body, string][] = [['trapu', 'Trapu'], ['moyen', 'Moyen'], ['fin', 'Fin'], ['costaud', 'Costaud']];
+const traitsOf = (c: { coat?: Coat; face?: Face; body?: Body }): Traits => ({ coat: c.coat, face: c.face, body: c.body });
+/** Coupe de peau : rose, avec des poils de la couleur du chat (aucun / courts / longs). */
+const coatIcon = (k: Coat, hex: string) => {
+  let hairs = '';
+  if (k !== 'nu') {
+    const n = k === 'court' ? 9 : 7, h = k === 'court' ? 9 : 22;
+    for (let i = 0; i < n; i++) {
+      const x = 6 + (i * 48) / (n - 1);
+      hairs += k === 'court'
+        ? `<path d="M${x} 24 L${x + (i % 2 ? 1 : -1)} ${24 - h}" />`
+        : `<path d="M${x} 24 C${x - 4} 16 ${x + 5} 10 ${x + (i % 2 ? 4 : -4)} ${24 - h}" />`;
+    }
+  }
+  return `<svg viewBox="0 0 60 40" width="64" height="42"><rect x="2" y="24" width="56" height="9" rx="2" fill="#f4a9a8"/><rect x="2" y="33" width="56" height="5" rx="2" fill="#e68c8f"/><g fill="none" stroke="${mix(hex, '#3a2a2a', 0.45)}" stroke-width="4" stroke-linecap="round">${hairs}</g><g fill="none" stroke="${hex}" stroke-width="2" stroke-linecap="round">${hairs}</g></svg>`;
 };
-/** Poil : 3 boutons côte à côte avec icône ; tête : 2 choix. */
-const picker = (coat: Coat, face: Face) => `
-  <div class="coats">${COATS.map(([v, l]) => `<button type="button" class="opt big ${v === coat ? 'on' : ''}" data-coat="${v}">${coatIcon(v)}<span>${l}</span></button>`).join('')}</div>
-  <div class="pick"><span>Tête</span>${FACES.map(([v, l]) => `<button type="button" class="opt ${v === face ? 'on' : ''}" data-face="${v}">${l}</button>`).join('')}</div>`;
-function bindPicker(root: ParentNode, onChange: (coat?: Coat, face?: Face) => void) {
+/** Silhouettes de profil pour le corps. */
+const bodyIcon = (k: Body) => {
+  const P = { trapu: { rx: 11, ry: 8, lh: 4, lw: 3.4, hx: 33, hy: 13, hr: 6 }, moyen: { rx: 12, ry: 6.5, lh: 8, lw: 2.8, hx: 35, hy: 12, hr: 5.5 }, fin: { rx: 14, ry: 5, lh: 12, lw: 2.2, hx: 38, hy: 10, hr: 5 }, costaud: { rx: 14, ry: 9, lh: 6, lw: 4.4, hx: 37, hy: 11, hr: 7 } }[k];
+  const by = 32 - P.lh - P.ry, cx = 24;
+  const legs = [-0.6, -0.25, 0.3, 0.65].map((f) => `<rect x="${cx + f * P.rx - P.lw / 2}" y="${by + P.ry - 2}" width="${P.lw}" height="${P.lh + 2}" rx="1.2"/>`).join('');
+  return `<svg viewBox="0 0 52 36" width="64" height="44" fill="currentColor"><ellipse cx="${cx}" cy="${by}" rx="${P.rx}" ry="${P.ry}"/>${legs}<circle cx="${P.hx}" cy="${by - P.ry + 3 + (P.hy - 12)}" r="${P.hr}"/><path d="M${P.hx - 4} ${by - P.ry - 1} l1.5 -6 l3.5 3 z M${P.hx + 1} ${by - P.ry - 3} l3.5 -4 l1.5 5 z"/><path d="M${cx - P.rx + 1} ${by - 1} q-8 -2 -8 -10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+};
+/** Têtes de face. */
+const faceIcon = (k: Face) => {
+  const shape = k === 'ronde' ? '<circle cx="24" cy="24" r="14"/>' : k === 'triangle' ? '<path d="M24 41 L9 21 Q8 15 12 13 L36 13 Q40 15 39 21 Z"/>' : '<rect x="7" y="14" width="34" height="22" rx="11"/>';
+  const ears = k === 'triangle' ? '<path d="M9 22 L7 4 L21 13 Z M39 22 L41 4 L27 13 Z"/>' : '<path d="M11 18 L10 6 L21 12 Z M37 18 L38 6 L27 12 Z"/>';
+  const ey = k === 'plate' ? 27 : 23, nz = k === 'plate' ? 30 : k === 'triangle' ? 33 : 29;
+  return `<svg viewBox="0 0 48 44" width="60" height="44"><g fill="currentColor">${ears}${shape}</g><g fill="#fff"><circle cx="${k === 'plate' ? 16 : 18}" cy="${ey}" r="2.2"/><circle cx="${k === 'plate' ? 32 : 30}" cy="${ey}" r="2.2"/><path d="M22 ${nz} h4 l-2 2.4 z" fill="#ff9fb4"/></g></svg>`;
+};
+/** Poil, corps et tête : des boutons illustrés. */
+const picker = (coat: Coat, face: Face, body: Body, hex: string) => `
+  <div class="pgroup"><h4>Poil</h4><div class="grid3">${COATS.map(([v, l]) => `<button type="button" class="opt big ${v === coat ? 'on' : ''}" data-coat="${v}">${coatIcon(v, hex)}<span>${l}</span></button>`).join('')}</div></div>
+  <div class="pgroup"><h4>Corps</h4><div class="grid4">${BODIES.map(([v, l]) => `<button type="button" class="opt big ${v === body ? 'on' : ''}" data-body="${v}">${bodyIcon(v)}<span>${l}</span></button>`).join('')}</div></div>
+  <div class="pgroup"><h4>Tête</h4><div class="grid3">${FACES.map(([v, l]) => `<button type="button" class="opt big ${v === face ? 'on' : ''}" data-face="${v}">${faceIcon(v)}<span>${l}</span></button>`).join('')}</div></div>`;
+function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; body?: Body }) => void) {
   root.querySelectorAll<HTMLButtonElement>('.opt').forEach((b) => b.addEventListener('click', () => {
-    const k = b.dataset.coat ? 'coat' : 'face';
+    const k = b.dataset.coat ? 'coat' : b.dataset.body ? 'body' : 'face';
     root.querySelectorAll<HTMLButtonElement>(`.opt[data-${k}]`).forEach((x) => x.classList.toggle('on', x === b));
-    onChange(b.dataset.coat as Coat | undefined, b.dataset.face as Face | undefined);
+    onChange({ [k]: b.dataset[k] } as { coat?: Coat; face?: Face; body?: Body });
   }));
 }
 const pad = (n: number) => String(n).padStart(3, '0');
@@ -184,17 +204,17 @@ async function newCat(blob: Blob) {
       <label class="field">Nom
         <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
       </label>
-      <div id="traits">${picker('court', 'ronde')}</div>
+      <div id="traits">${picker('court', 'ronde', 'moyen', s.hex)}</div>
       <button class="primary" id="add">Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}</button>
       <button class="ghost" id="cancel">Annuler</button>
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
-  let coat: Coat = 'court', face: Face = 'ronde';
-  bindPicker($('#traits'), (c, f) => { if (c) coat = c; if (f) face = f; $('.found .mini').innerHTML = catImg(s.hex, eyes, 76, false, { coat, face }); });
+  let coat: Coat = 'court', face: Face = 'ronde', body: Body = 'moyen';
+  bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 76, false, { coat, face, body }); });
   $('#dice').addEventListener('click', () => { name = suggestName(s.family, cats.map((c) => c.name), input.value); input.value = name; });
   $('#cancel').addEventListener('click', () => { URL.revokeObjectURL(url); m.innerHTML = ''; renderScreen(); });
   $('#add').addEventListener('click', async () => {
-    const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now(), coat, face };
+    const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now(), coat, face, body };
     const gain = REWARD_CAT + (fresh ? REWARD_FAMILY : 0);
     meta = { ...meta, coins: meta.coins + gain, nextNum: num + 1, families: fresh ? [...meta.families, s.family] : meta.families };
     cats.push(cat);
@@ -306,7 +326,7 @@ function openDetail(id: string, backTo?: string) {
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
     <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
     <label class="field">Nom<input id="nm" maxlength="20" value="${esc(c.name)}" /></label>
-    <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde')}</div>
+    <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <button class="primary" id="ok">Fermer</button>
     <button class="danger" id="del">Supprimer ce chat</button>
@@ -323,8 +343,8 @@ function openDetail(id: string, backTo?: string) {
     after();
   };
   $('#ok').addEventListener('click', close);
-  bindPicker($('#traits'), async (co, fa) => {
-    if (co) c.coat = co; if (fa) c.face = fa;
+  bindPicker($('#traits'), async (v) => {
+    c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body;
     $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));
     await db.putCat(c);
   });
