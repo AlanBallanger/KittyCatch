@@ -314,8 +314,7 @@ function updateGardenPanel() {
     }
     const ic = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     const rotI = ic('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'), binI = ic('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'), okI = ic('<path d="M4 12.5l5 5L20 6.5" stroke-width="3.2"/>');
-    p.innerHTML = `${sel ? `<div class="row"><button class="opt ico wide" id="rot" aria-label="Pivoter">${rotI}</button><button class="opt ico wide bin" id="rm" aria-label="Retirer">${binI}</button></div>` : ''}
-      <button class="done" id="done" aria-label="Terminé">${okI}</button>`;
+    p.innerHTML = `<div class="row arrow">${sel ? `<button class="opt ico sq" id="rot" aria-label="Pivoter">${rotI}</button><button class="opt ico sq bin" id="rm" aria-label="Retirer">${binI}</button>` : ''}<button class="done" id="done" aria-label="Terminé">${okI}</button></div>`;
     document.getElementById('rot')?.addEventListener('click', () => garden?.rotateSelected());
     document.getElementById('rm')?.addEventListener('click', () => {
       const it = garden?.selectedFurniture(); if (!it || !garden) return;
