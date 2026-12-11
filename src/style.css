@@ -146,3 +146,6 @@ input:focus { border-color:var(--peach); }
 .fh i { width:20px; height:20px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 2px var(--line); }
 .fh small { color:var(--soft); font-size:16px; }
 .card .stage { aspect-ratio:1; }
+
+.nocam p { margin:6px 0 0; } .nocam .alt { opacity:.8; font-size:13px; }
+.retry { margin-top:12px; background:#fff; color:var(--ink); font-weight:800; padding:10px 18px; border-radius:99px; border:2px solid var(--line); }

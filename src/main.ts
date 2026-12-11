@@ -83,15 +83,40 @@ function renderCapture() {
   startCamera();
 }
 
+function cameraProblem(e: unknown): string {
+  const name = (e as { name?: string })?.name ?? '';
+  const ua = navigator.userAgent;
+  if (!window.isSecureContext) return 'La caméra exige une connexion sécurisée (https).';
+  if (/FBAN|FBAV|Instagram|Snapchat|TikTok|Line\/|MicroMessenger|; wv\)/i.test(ua)) return 'Tu es dans le navigateur intégré d’une autre app. Ouvre le lien dans Chrome.';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'L’accès à la caméra est refusé. Autorise-la : cadenas à côté de l’adresse, puis Autorisations, puis Caméra.';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'Aucune caméra détectée sur cet appareil.';
+  if (name === 'NotReadableError' || name === 'AbortError') return 'La caméra est utilisée par une autre app. Ferme-la puis réessaie.';
+  return 'Caméra indisponible dans ce navigateur.';
+}
+
+async function openStream(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no api'), { name: 'NotSupportedError' });
+  const tries: MediaStreamConstraints[] = [
+    { video: { facingMode: { ideal: 'environment' } }, audio: false },
+    { video: true, audio: false },
+  ];
+  let err: unknown;
+  for (const c of tries) {
+    try { return await navigator.mediaDevices.getUserMedia(c); }
+    catch (e) { err = e; const n = (e as { name?: string }).name; if (n === 'NotAllowedError' || n === 'SecurityError') break; }
+  }
+  throw err;
+}
+
 async function startCamera() {
   const vf = $('#vf');
   try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera api');
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const s = await openStream();
     if (tab !== 'capture') { s.getTracks().forEach((t) => t.stop()); return; }
     stream = s;
     const v = $<HTMLVideoElement>('#video');
     v.srcObject = s;
+    v.play().catch(() => {});
     $('#shutter').addEventListener('click', () => {
       if (!v.videoWidth) return;
       const c = document.createElement('canvas');
@@ -99,12 +124,13 @@ async function startCamera() {
       c.getContext('2d')!.drawImage(v, 0, 0);
       c.toBlob((b) => b && newCat(b), 'image/jpeg', 0.92);
     });
-  } catch {
-    vf.innerHTML = `<div class="nocam"><div class="nocam-cat">${catImg('#e8b27a', '#7ccf6a', 130)}</div><p>Caméra indisponible ici.<br/>Prends une photo avec l’appareil de ton téléphone.</p></div>`;
+  } catch (e) {
+    vf.innerHTML = `<div class="nocam"><div class="nocam-cat">${catImg('#e8b27a', '#7ccf6a', 110)}</div><p>${cameraProblem(e)}</p><p class="alt">Tu peux aussi prendre la photo avec l’appareil du téléphone : touche le gros bouton.</p><button class="retry" id="retry">Réessayer la caméra</button></div>`;
+    $('#retry').addEventListener('click', () => renderCapture());
     const sh = $('#shutter');
     sh.replaceWith(Object.assign(document.createElement('label'), { className: 'shutter', innerHTML: '<input type="file" accept="image/*" capture="environment" hidden />' }));
-    $<HTMLInputElement>('.shutter input').addEventListener('change', (e) => {
-      const f = (e.target as HTMLInputElement).files?.[0];
+    $<HTMLInputElement>('.shutter input').addEventListener('change', (ev) => {
+      const f = (ev.target as HTMLInputElement).files?.[0];
       if (f) newCat(f);
     });
   }
