@@ -97,8 +97,9 @@ export class Garden3D {
   private t = 0;
   private ro: ResizeObserver;
   private down: { x: number; y: number; t: number } | null = null;
-  private readonly az = Math.PI / 4;
-  private readonly polar = 1.0;
+  private readonly az = 0;
+  private readonly polar = 1.05;
+  private hit: THREE.Object3D[] = [];
   private sized = false;
   private arrive: { a: Agent; box: THREE.Group; flaps: THREE.Group[]; t0: number; px: number; pz: number; ex: number; ez: number; meowed: boolean } | null = null;
   private ids = new Set<number>();
@@ -118,7 +119,7 @@ export class Garden3D {
     this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
     o.container.prepend(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 120);
+    this.camera = new THREE.PerspectiveCamera(55, w / h, 0.05, 160);
     this.scene.add(new THREE.HemisphereLight(0xe4f2ff, 0x9fb27a, 1.9));
     const sun = new THREE.DirectionalLight(0xfff1d8, 2.3); sun.position.set(6, 12, 4); this.scene.add(sun);
     this.scene.add(this.ground, this.decor, this.overlay);
@@ -154,21 +155,21 @@ export class Garden3D {
   }
   private place(cam: THREE.PerspectiveCamera, cx: number, cz: number, d: number) {
     const sp = Math.sin(this.polar);
-    cam.position.set(cx + d * sp * Math.cos(this.az), d * Math.cos(this.polar), cz + d * sp * Math.sin(this.az));
+    cam.position.set(cx + d * sp * Math.sin(this.az), d * Math.cos(this.polar), cz + d * sp * Math.cos(this.az));
     cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
   }
-  /** Distance où le jardin remplit l'écran en largeur (un peu de vide autour), sans déborder en hauteur. */
+  /** Plus grand recul où tout l'écran montre encore le sol ou un mur : on est « dans » la pièce, sans vide autour. */
   private fitDistance(): number {
-    const b = this.bounds(), t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.1, 300);
-    const corners = [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]].flatMap(([x, z]) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, 1.8, z)]);
-    const ext = (d: number) => {
-      this.place(t, b.cx, b.cz, d);
-      let mx = 0, my = 0;
-      corners.forEach((c) => { const p = c.clone().project(t); mx = Math.max(mx, Math.abs(p.x)); my = Math.max(my, Math.abs(p.y)); });
-      return [mx, my];
-    };
-    const solve = (axis: 0 | 1, lim: number) => { let lo = 2, hi = 200; for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (ext(m)[axis] > lim) lo = m; else hi = m; } return hi; };
-    return Math.max(solve(0, 0.94), solve(1, 1.08));
+    this.scene.updateMatrixWorld(true);
+    const b = this.bounds(), t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160), ray = new THREE.Raycaster();
+    const pts: THREE.Vector2[] = [];
+    for (const y of [-0.98, -0.5, 0, 0.5, 0.98]) for (const x of [-0.98, -0.5, 0, 0.5, 0.98]) pts.push(new THREE.Vector2(x, y));
+    const covered = (d: number) => { this.place(t, b.cx, b.cz, d); return pts.every((p) => { ray.setFromCamera(p, t); return ray.intersectObjects(this.hit, false).length > 0; }); };
+    let lo = 2.5, hi = 70;
+    if (!covered(lo)) return 4;
+    if (covered(hi)) return hi;
+    for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (covered(m)) lo = m; else hi = m; }
+    return lo;
   }
   /** reset : on recentre et on remet le zoom au maximum de recul ; sinon on met juste à jour la limite. */
   private refit(reset: boolean) {
@@ -202,15 +203,25 @@ export class Garden3D {
     });
     this.ground.add(floor, plinth);
 
-    // murs du fond (côtés tournés à l'opposé de la caméra) : on voit l'intérieur
-    const wall = mat('#f4e6d2'), trim = mat('#fffaf0'), cap = mat('#dcc7aa');
-    const H = 1.8, T = 0.12;
-    const add = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); this.decor.add(o); };
+    // murs sur tous les côtés, visibles uniquement de l'intérieur (face avant seule) : vus de dehors ils disparaissent
+    const H = 2.6, LO = 1.1;
+    const wallLo = new THREE.MeshStandardMaterial({ color: '#ecdcc4', roughness: 1, flatShading: true }), wallHi = new THREE.MeshStandardMaterial({ color: '#f8eddd', roughness: 1, flatShading: true });
+    const trim = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
+    this.hit = [floor];
+    const plane = (h: number, m: THREE.Material, px: number, py: number, pz: number, ry: number, inX: number, inZ: number, off: number, hits: boolean) => {
+      const o = new THREE.Mesh(new THREE.PlaneGeometry(1, h), m);
+      o.position.set(px + inX * off, py, pz + inZ * off); o.rotation.y = ry; this.decor.add(o); if (hits) this.hit.push(o);
+    };
     cells.forEach(([x, z]) => {
-      const west = !this.cells.has(key(x - 1, z)), north = !this.cells.has(key(x, z - 1));
-      if (west) { add(T, H, 1, wall, x - T / 2, H / 2, z + 0.5); add(T + 0.04, 0.12, 1, trim, x - T / 2 + 0.02, 0.06, z + 0.5); add(T + 0.02, 0.06, 1, cap, x - T / 2, H + 0.03, z + 0.5); }
-      if (north) { add(1, H, T, wall, x + 0.5, H / 2, z - T / 2); add(1, 0.12, T + 0.04, trim, x + 0.5, 0.06, z - T / 2 + 0.02); add(1, 0.06, T + 0.02, cap, x + 0.5, H + 0.03, z - T / 2); }
-      if (west && north) { add(T, H, T, wall, x - T / 2, H / 2, z - T / 2); add(T + 0.02, 0.06, T + 0.02, cap, x - T / 2, H + 0.03, z - T / 2); }
+      ([[-1, 0], [1, 0], [0, -1], [0, 1]] as const).forEach(([dx, dz]) => {
+        if (this.cells.has(key(x + dx, z + dz))) return;
+        const px = dx === 0 ? x + 0.5 : dx < 0 ? x : x + 1, pz = dz === 0 ? z + 0.5 : dz < 0 ? z : z + 1;
+        const ry = dx < 0 ? Math.PI / 2 : dx > 0 ? -Math.PI / 2 : dz < 0 ? 0 : Math.PI, inX = -dx, inZ = -dz;
+        plane(LO, wallLo, px, LO / 2, pz, ry, inX, inZ, 0, true);
+        plane(H - LO, wallHi, px, LO + (H - LO) / 2, pz, ry, inX, inZ, 0, true);
+        plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.012, false);
+        plane(0.05, trim, px, LO, pz, ry, inX, inZ, 0.01, false);
+      });
     });
 
     // meubles, posés sur la grille de 20 cm

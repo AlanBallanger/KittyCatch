@@ -3,24 +3,26 @@ import * as THREE from 'three';
 /** Grille de placement : 20 cm. Les positions sont en cases de 20 cm (centre du meuble). */
 export const GRID = 0.2;
 
-export type Kind = 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'gamelles';
+export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'gamelles';
 export interface Placed { k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
 
 /** Aménagement de départ (la pièce de base fait 5 m × 5 m = 25 × 25 cases). rot : quart de tour, 0 = face vers +Z. */
 export const LAYOUT: Placed[] = [
-  { k: 'arbre', gx: 3, gz: 3, rot: 0 },      // coin du fond
-  { k: 'biblio', gx: 12, gz: 1, rot: 0 },    // contre le mur du fond
-  { k: 'lampe', gx: 18, gz: 2, rot: 0 },
-  { k: 'gamelles', gx: 22, gz: 2, rot: 0 },
-  { k: 'canape', gx: 3, gz: 13, rot: 1 },    // contre le mur de gauche, face au salon
-  { k: 'table', gx: 9, gz: 13, rot: 1 },
-  { k: 'tapis', gx: 12, gz: 13, rot: 0 },
-  { k: 'plante', gx: 3, gz: 22, rot: 0 },
-  { k: 'panier', gx: 19, gz: 20, rot: 0 },
+  { k: 'fenetre', gx: 17, gz: 0, rot: 0 },    // sur le mur du fond, au-dessus du canapé
+  { k: 'biblio', gx: 8, gz: 1, rot: 0 },      // contre le mur du fond
+  { k: 'canape', gx: 17, gz: 3, rot: 0 },     // contre le mur du fond, face à la caméra
+  { k: 'lampe', gx: 22, gz: 2, rot: 0 },
+  { k: 'arbre', gx: 3, gz: 3, rot: 0 },       // coin du fond, à gauche
+  { k: 'tapis', gx: 13, gz: 11, rot: 0 },
+  { k: 'table', gx: 13, gz: 11, rot: 0 },
+  { k: 'gamelles', gx: 22, gz: 9, rot: 0 },
+  { k: 'panier', gx: 21, gz: 18, rot: 0 },
+  { k: 'plante', gx: 3, gz: 21, rot: 0 },
 ];
 
 /** Emprise au sol (m) avant rotation : largeur sur X, profondeur sur Z ; block = les chats ne passent pas. */
 export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
+  fenetre: { w: 1.4, d: 0.05, block: false },
   canape: { w: 1.6, d: 0.85, block: true },
   table: { w: 0.9, d: 0.5, block: true },
   tapis: { w: 2.2, d: 1.6, block: false },
@@ -41,6 +43,12 @@ const ico = (r: number, c: string, x: number, y: number, z: number, sx = 1, sy =
 export function buildFurniture(k: Kind): THREE.Group {
   const g = new THREE.Group();
   switch (k) {
+    case 'fenetre': { // fixée au mur du fond (z = 0), au-dessus du canapé
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.9), new THREE.MeshStandardMaterial({ color: '#cfe8ff', emissive: '#bfe0ff', emissiveIntensity: 0.9 }));
+      glass.position.set(0, 1.65, 0.035);
+      g.add(glass, box(1.4, 0.07, 0.06, '#ffffff', 0, 2.14, 0.03), box(1.4, 0.07, 0.06, '#ffffff', 0, 1.16, 0.03), box(0.07, 1.05, 0.06, '#ffffff', -0.67, 1.65, 0.03), box(0.07, 1.05, 0.06, '#ffffff', 0.67, 1.65, 0.03), box(0.05, 0.9, 0.05, '#ffffff', 0, 1.65, 0.035), box(1.2, 0.04, 0.05, '#ffffff', 0, 1.65, 0.035), box(1.5, 0.05, 0.12, '#ffffff', 0, 1.12, 0.07));
+      break;
+    }
     case 'canape':
       g.add(box(1.6, 0.3, 0.85, '#d98f8f', 0, 0.15, 0), box(0.76, 0.14, 0.62, '#e9aaaa', -0.4, 0.37, 0.08), box(0.76, 0.14, 0.62, '#e9aaaa', 0.4, 0.37, 0.08),
         box(1.6, 0.5, 0.2, '#cf8383', 0, 0.55, -0.32), box(0.18, 0.45, 0.85, '#cf8383', -0.71, 0.38, 0), box(0.18, 0.45, 0.85, '#cf8383', 0.71, 0.38, 0));

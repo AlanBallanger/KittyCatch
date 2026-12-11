@@ -100,7 +100,7 @@ function updateHeader() {
 }
 function go(t: Tab) { tab = t; stopCamera(); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
-  $('#screen').classList.remove('full');
+  $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   if (tab === 'capture') renderCapture();
   else if (tab === 'garden') renderGarden();
   else renderCollection();
@@ -265,7 +265,7 @@ async function celebrate(cat: Cat, gain: number, fresh: boolean) {
 // ---------- jardin ----------
 function renderGarden() {
   garden?.dispose(); garden = null; expanding = false;
-  $('#screen').classList.add('full');
+  $('#screen').classList.add('full'); $('#app').classList.add('immersive');
   $('#screen').innerHTML = `
     <section class="garden-screen">
       <div class="stage3d" id="g3d"><p class="hint3d">Pince pour zoomer · glisse un chat pour le déplacer</p></div>
