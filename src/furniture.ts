@@ -103,3 +103,6 @@ export function footprint(p: Placed) {
   const cx = p.gx * GRID, cz = p.gz * GRID;
   return { x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, block: s.block };
 }
+
+/** Hauteur (m) de la surface où un chat peut se poser. */
+export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52 };

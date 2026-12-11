@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCat, animateCat, type CatRig, type Act } from './cat3d';
 import { meow, unlockAudio } from './meow';
-import { GRID, buildFurniture, footprint, type Placed, type Kind } from './furniture';
+import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 
 export const BASE_SIZE = 5; // 5 m × 5 m au départ
@@ -49,7 +49,7 @@ const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShadin
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
   wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string; pitch: number;
-  act: Act; lift: number; zz: THREE.Sprite; faceYaw?: number;
+  act: Act; lift: number; zz: THREE.Sprite; faceYaw?: number; y: number; perched: boolean;
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; extra: string[]; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
@@ -115,6 +115,7 @@ export class Garden3D {
   private holdTimer = 0;
   private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
+  private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
   private shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.2, depthWrite: false });
@@ -264,7 +265,16 @@ export class Garden3D {
     });
     this.updateBlocks(); this.buildFOverlay(); this.ejectCats();
   }
-  private updateBlocks() { this.blocks = this.items.map(footprint).filter((f) => f.block); }
+  private updateBlocks() {
+    this.blocks = this.items.map(footprint).filter((f) => f.block);
+    this.surfs = this.items.filter((p) => SURF[p.k]).map((p) => ({ ...footprint(p), h: SURF[p.k]! }));
+  }
+  /** Hauteur de la surface (table, canapé…) sous un point, 0 si c'est le sol. */
+  private surfAt(x: number, z: number) {
+    let h = 0;
+    for (const s of this.surfs) if (x > s.x0 + 0.04 && x < s.x1 - 0.04 && z > s.z0 + 0.04 && z < s.z1 - 0.04) h = Math.max(h, s.h);
+    return h;
+  }
   private buildFOverlay() {
     this.fOverlay.children.slice().forEach((c) => { this.fOverlay.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); });
     const it = this.items.find((p) => p.id === this.selId);
@@ -274,7 +284,7 @@ export class Garden3D {
     m.rotation.x = -Math.PI / 2; m.position.set((f.x0 + f.x1) / 2, 0.03, (f.z0 + f.z1) / 2); this.fOverlay.add(m);
   }
   /** Les chats qui se retrouvent dans un meuble sont repositionnés. */
-  private ejectCats() { this.agents.forEach((a) => { if (!this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; this.retarget(a, true); } }); }
+  private ejectCats() { this.agents.forEach((a) => { if (!a.perched && !this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; this.retarget(a, true); } }); }
   private valid(p: Placed): boolean {
     const f = footprint(p), e = 0.01;
     for (let x = f.x0 + e; x <= f.x1 - e + 1e-6; x += 0.1) for (let z = f.z0 + e; z <= f.z1 - e + 1e-6; z += 0.1) if (!this.inGarden(x, z)) return false;
@@ -391,7 +401,7 @@ export class Garden3D {
       const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body }); rig.group.userData.id = c.id;
       const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(1.5, 1, 1);
       const w = this.freePoint();
-      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ() };
+      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ(), y: 0, perched: false };
       this.retarget(a, true);
       this.scene.add(rig.group, shadow, a.zz); this.agents.set(c.id, a);
       if (first && this.o.arriving === c.id) this.startArrival(a);
@@ -501,7 +511,8 @@ export class Garden3D {
         if (d < 0.1) { this.idle(a); this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
         else {
           const speed = 0.42, nx = a.x + (dx / d) * speed * dt, nz = a.z + (dz / d) * speed * dt;
-          if (this.free(nx, nz)) { a.x = nx; a.z = nz; } else if (this.free(nx, a.z)) a.x = nx; else if (this.free(a.x, nz)) a.z = nz; else { this.retarget(a, true); a.wait = 0.4; a.act = 'sit'; }
+          const ok = (x: number, z: number) => (a.perched ? this.inGarden(x, z) : this.free(x, z));
+          if (ok(nx, nz)) { a.x = nx; a.z = nz; } else if (ok(nx, a.z)) a.x = nx; else if (ok(a.x, nz)) a.z = nz; else { this.retarget(a, true); a.wait = 0.4; a.act = 'sit'; }
           let dy = Math.atan2(dx, dz) - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           a.yaw += dy * Math.min(1, dt * 6);
           a.walk = Math.min(1, a.walk + dt * 4); a.phase += dt * speed * 20;
@@ -513,20 +524,23 @@ export class Garden3D {
       const A = list[i], B = list[j];
       if (this.arrive && (A === this.arrive.a || B === this.arrive.a)) continue;
       const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
-      if (d < 0.38 && d > 0.001) { const p = ((0.38 - d) / d) * 0.5 * Math.min(1, dt * 8); [[A, -1], [B, 1]].forEach(([c, s]) => { const nx = (c as Agent).x + dx * p * (s as number), nz = (c as Agent).z + dz * p * (s as number); if (this.free(nx, nz)) { (c as Agent).x = nx; (c as Agent).z = nz; } }); }
+      if (d < 0.38 && d > 0.001) { const p = ((0.38 - d) / d) * 0.5 * Math.min(1, dt * 8); [[A, -1], [B, 1]].forEach(([c, s]) => { const nx = (c as Agent).x + dx * p * (s as number), nz = (c as Agent).z + dz * p * (s as number); if ((c as Agent).perched ? this.inGarden(nx, nz) : this.free(nx, nz)) { (c as Agent).x = nx; (c as Agent).z = nz; } }); }
     }
     for (const a of list) {
       if (this.arrive?.a === a) continue;
       const age = Math.min(1, (this.t - a.born) / 0.6), k = age >= 1 ? 1 : 1 + 2.2 * Math.pow(age - 1, 3) + 1.6 * Math.pow(age - 1, 2);
       a.lift += ((a === this.held ? 1 : 0) - a.lift) * Math.min(1, dt * 9);       // tenu par la peau du cou : soulevé et agrandi
-      const y = a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
+      const sh = this.surfAt(a.x, a.z);
+      if (a.perched && sh === 0 && this.free(a.x, a.z)) a.perched = false;   // redescendu sur le sol
+      a.y += ((a.perched ? sh : 0) - a.y) * Math.min(1, dt * 10);
+      const y = a.y + a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
       a.rig.group.position.set(a.x, y, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k) * (1 + 0.6 * a.lift));
-      a.shadow.position.set(a.x, 0.012, a.z); a.shadow.rotation.z = -a.yaw; a.shadow.scale.set(1.5 * (1 - 0.35 * a.lift), 1 - 0.35 * a.lift, 1);
+      a.shadow.position.set(a.x, a.y + 0.012, a.z); a.shadow.rotation.z = -a.yaw; a.shadow.scale.set(1.5 * (1 - 0.35 * a.lift), 1 - 0.35 * a.lift, 1);
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
       // « z » au-dessus d'un chat endormi
       const z = a.rig.pose.sleep > 0.7 && a.lift < 0.1, ph = (this.t * 0.35 + a.seed) % 1;
-      a.zz.visible = z; if (z) { a.zz.position.set(a.x + 0.12 * Math.sin(ph * 6), 0.55 + ph * 0.4, a.z); a.zz.material.opacity = Math.sin(ph * Math.PI); }
+      a.zz.visible = z; if (z) { a.zz.position.set(a.x + 0.12 * Math.sin(ph * 6), a.y + 0.55 + ph * 0.4, a.z); a.zz.material.opacity = Math.sin(ph * Math.PI); }
     }
   }
 
@@ -603,7 +617,7 @@ export class Garden3D {
     if (!pd) return;
     if (!this.held) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 10) { clearTimeout(this.holdTimer); this.pending = null; } return; }
     const p = this.ground3(e);
-    if (p && this.free(p.x, p.z)) { this.held.x = p.x; this.held.z = p.z; }
+    if (p && this.inGarden(p.x - 0.14, p.z) && this.inGarden(p.x + 0.14, p.z) && this.inGarden(p.x, p.z - 0.14) && this.inGarden(p.x, p.z + 0.14)) { this.held.x = p.x; this.held.z = p.z; }
   }
   private cancelGrab() {
     clearTimeout(this.holdTimer);
@@ -611,7 +625,11 @@ export class Garden3D {
     this.pending = null; this.controls.enabled = true;
   }
   private drop(a: Agent) {
-    this.held = null; a.wait = 1.2; a.act = 'sit'; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
+    this.held = null; a.act = 'sit';
+    if (this.surfAt(a.x, a.z) > 0) { a.perched = true; a.wait = 6 + Math.random() * 6; }       // posé sur un meuble : il y reste un moment
+    else if (!this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; a.wait = 1.2; } // sur un meuble sans surface : il se retrouve à côté
+    else a.wait = 1.2;
+    a.tx = a.x; a.tz = a.z; this.retarget(a, true);
   }
   private onUp(e: PointerEvent, cancelled = false) {
     this.ids.delete(e.pointerId);
