@@ -1,17 +1,21 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
-import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
+import { Garden3D, totalCost } from './garden3d';
+import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
+import { ensureToday, applyEvent, questText, questIcon, doneCount, untilReset, isCapture, QUEST_REWARD, CARD_SIZE, CARD_REWARD, STAMP_AT, type QType } from './quests';
 import * as db from './store';
 import type { Cat, Meta } from './store';
 
 type Tab = 'capture' | 'garden' | 'profile';
-let pview: 'col' | 'bad' = 'col';
+let pview: 'col' | 'bad' | 'qst' = 'col';
+let qOpen = true;          // liste des quêtes dépliée sur l'écran Capturer
+let lastNudge = 0;         // dernier petit rappel de quête dans le salon
 const REWARD_CAT = 20, REWARD_FAMILY = 40;
 
 let tab: Tab = 'capture';
@@ -22,6 +26,7 @@ let garden: Garden3D | null = null;
 let arriving: string | null = null;
 let expanding = false;
 let arranging = false;
+let growRoom: RoomId = 'salon';
 const urls = new Map<string, string>();
 
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -103,7 +108,7 @@ function updateHeader() {
   $('#coins').innerHTML = `${coinIcon}<b>${meta.coins}</b>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
-function go(t: Tab) { tab = t; stopCamera(); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
+function go(t: Tab) { tab = t; syncQuests(); stopCamera(); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   if (tab === 'capture') renderCapture();
@@ -117,6 +122,7 @@ function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = n
 function renderCapture() {
   $('#screen').innerHTML = `
     <section class="capture">
+      <div class="qstrip" id="qstrip"></div>
       <div class="viewfinder" id="vf">
         <video id="video" autoplay playsinline muted></video>
         <div class="guide"></div>
@@ -128,6 +134,7 @@ function renderCapture() {
         <span class="round ghosted"></span>
       </div>
     </section>`;
+  updateQuestStrip();
   $<HTMLInputElement>('#pick').addEventListener('change', (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) newCat(f);
@@ -228,6 +235,7 @@ async function newCat(blob: Blob) {
     cats.push(cat);
     await db.putCat(cat); await db.setMeta(meta);
     URL.revokeObjectURL(url);
+    void quest([['cap'], ['fam', s.family], ['coat', coat], ['body', body]]);
     celebrate(cat, gain, fresh);
   });
 }
@@ -278,9 +286,12 @@ function renderGarden() {
     </section>`;
   try {
     const arr = arriving; arriving = null;
-    garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, extra: meta.cells, arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
+    setTimeout(questNudge, 4000);
+    garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
-      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); } });
+      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
+      onEvent: (t, arg) => void quest([[t, arg]]),
+      onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
@@ -294,8 +305,10 @@ function buyFurniture(k: Kind) {
   if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
   meta = st ? { ...meta, stock: { ...meta.stock, [k]: st - 1 } } : { ...meta, coins: meta.coins - price };
   void db.setMeta(meta); updateHeader(); updateGardenPanel();
+  if (!st) void quest([['buy']]);
 }
-const FURN_ICON: Record<string, string> = { canape: '🛋️', table: '☕', tapis: '🟫', arbre: '🌳', panier: '🧺', plante: '🪴', biblio: '📚', lampe: '💡', gamelles: '🥣' };
+const FURN_ICON: Record<string, string> = { canape: '🛋️', table: '☕', tapis: '🟫', arbre: '🌳', panier: '🧺', plante: '🪴', biblio: '📚', lampe: '💡', gamelles: '🥣',
+  frigo: '🧊', evier: '🚰', cuisiniere: '🍳', tablerepas: '🍽️', lit: '🛏️', armoire: '👔', chevet: '🕯️', commode: '🗄️' };
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
@@ -306,7 +319,7 @@ function updateGardenPanel() {
   if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
     if (side) {
-      side.innerHTML = CATALOG.map((c) => {
+      side.innerHTML = CATALOG.filter((c) => !c.room || unlocked(meta, c.room)).map((c) => {
         const st = meta.stock?.[c.k] ?? 0, can = st > 0 || meta.coins >= PRICE[c.k];
         return `<button data-add="${c.k}" class="${can ? '' : 'poor'}" aria-label="${c.label}"><span class="ic">${FURN_ICON[c.k] ?? '▫️'}</span><small class="${st ? 'stk' : ''}">${st ? '×' + st : PRICE[c.k] + coinIcon}</small></button>`;
       }).join('');
@@ -327,25 +340,65 @@ function updateGardenPanel() {
   }
 
   const n = garden?.selectionCount() ?? 0;
-  const cost = totalCost(meta.cells.length, n);
+  const cost = totalCost(bought(meta, growRoom), n);
   if (!expanding) {
+    const locked = EXTRA_ROOMS.filter((r) => !unlocked(meta, r)), glow = locked.some((r) => ready(meta, r));
     p.innerHTML = `<div class="row" style="justify-content:flex-end">
-      <div class="fabs"><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main" id="grow" aria-label="Agrandir"><svg viewBox="0 0 24 24" width="28" height="28"><rect x="3" y="3" width="8" height="8" rx="2" fill="#fff"/><rect x="3" y="13" width="8" height="8" rx="2" fill="#fff"/><rect x="13" y="3" width="8" height="8" rx="2" fill="#fff"/><path d="M17 13v8M13 17h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
-    document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
+      <div class="fabs">${locked.length ? `<button class="fab door ${glow ? 'ready' : ''}" id="rooms" aria-label="Nouvelles pièces">🚪${glow ? '<i class="dot"></i>' : ''}</button>` : ''}<button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main" id="grow" aria-label="Agrandir"><svg viewBox="0 0 24 24" width="28" height="28"><rect x="3" y="3" width="8" height="8" rx="2" fill="#fff"/><rect x="3" y="13" width="8" height="8" rx="2" fill="#fff"/><rect x="13" y="3" width="8" height="8" rx="2" fill="#fff"/><path d="M17 13v8M13 17h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
+    document.getElementById('rooms')?.addEventListener('click', openRooms);
+    document.getElementById('grow')!.addEventListener('click', () => { expanding = true; growRoom = garden?.currentRoom() ?? 'salon'; garden?.setExpand(true, growRoom); updateGardenPanel(); });
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;
   }
   const ok = n > 0 && cost <= meta.coins;
-  p.innerHTML = `<div class="line xl"><b>Touche les cases bleues</b> · +${n} m² · <b class="${cost > meta.coins ? 'bad' : ''}">${cost}</b> / ${meta.coins} ${coinIcon}</div>
+  const open = (['salon', ...EXTRA_ROOMS] as RoomId[]).filter((r) => unlocked(meta, r));
+  const tabs = open.length > 1 ? `<div class="rtabs">${open.map((r) => `<button class="opt ${r === growRoom ? 'on' : ''}" data-room="${r}">${ROOMS[r].icon} ${ROOMS[r].label} <small>${area(meta, r)} m²</small></button>`).join('')}</div>` : '';
+  p.innerHTML = `${tabs}<div class="line xl"><b>Touche les cases bleues</b> · +${n} m² · <b class="${cost > meta.coins ? 'bad' : ''}">${cost}</b> / ${meta.coins} ${coinIcon}</div>
     <div class="row"><button class="opt big2" id="cancel">Annuler</button><button class="primary sm" id="ok" ${ok ? '' : 'disabled'}>Ajouter ${n || ''} m²</button></div>`;
+  p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
   document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
   document.getElementById('ok')!.addEventListener('click', async () => {
     if (!garden || !ok) return;
-    meta = { ...meta, coins: meta.coins - cost, cells: [...meta.cells, ...garden.selection()] };
+    const add = garden.selection();
+    if (growRoom === 'salon') meta = { ...meta, coins: meta.coins - cost, cells: [...meta.cells, ...add] };
+    else { const st = meta.rooms![growRoom]!; meta = { ...meta, coins: meta.coins - cost, rooms: { ...meta.rooms, [growRoom]: { ...st, cells: [...st.cells, ...add] } } }; }
     await db.setMeta(meta);
-    expanding = false; garden.setCells(meta.cells); garden.setExpand(false);
+    expanding = false; garden.setHouse(houseOf(meta)); garden.setExpand(false);
+    void quest([['grow', undefined, add.length]]);
     updateHeader(); updateGardenPanel(); void awardBadges();
   });
+}
+
+// ---------- nouvelles pièces : cuisine (à droite) et chambre (à gauche) ----------
+function openRooms() {
+  const m = $('#modal');
+  const card = (r: ExtraRoom) => {
+    if (unlocked(meta, r)) return `<div class="rcard got"><span class="ric">${ROOMS[r].icon}</span><div><b>${ROOMS[r].label}</b><small>Débloquée · ${area(meta, r)} m²</small></div></div>`;
+    const reqs = requirements(meta, r), ok = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
+    return `<div class="rcard ${ok ? 'ready' : ''}"><span class="ric">${ok ? ROOMS[r].icon : '🔒'}</span><div class="rbody">
+      <b>${ROOMS[r].label}</b><small>${r === 'cuisine' ? 'À droite du salon' : 'À gauche du salon'}, derrière une porte</small>
+      ${reqs.map((q) => `<div class="req"><span>${q.label} ≥ ${q.need} m²</span><div class="bar"><i style="width:${Math.min(100, Math.round((100 * q.have) / q.need))}%"></i></div><em class="${q.have >= q.need ? 'okq' : ''}">${Math.min(q.have, q.need)}/${q.need}</em></div>`).join('')}
+      <button class="primary sm" data-unlock="${r}" ${ok && rich ? '' : 'disabled'}>${ok && !rich ? 'Il te faut' : 'Débloquer'} · ${UNLOCK_PRICE} ${coinIcon}</button>
+    </div></div>`;
+  };
+  m.innerHTML = `<div class="overlay"><div class="sheet"><h2 class="fh">🚪 Nouvelles pièces</h2>${EXTRA_ROOMS.map(card).join('')}<button class="ghost" id="close">Fermer</button></div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  $('#close').addEventListener('click', close);
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+  m.querySelectorAll<HTMLButtonElement>('[data-unlock]').forEach((b) => b.addEventListener('click', () => void unlockRoom(b.dataset.unlock as ExtraRoom)));
+}
+async function unlockRoom(r: ExtraRoom) {
+  if (!ready(meta, r) || meta.coins < UNLOCK_PRICE) return;
+  const furn = meta.furniture ?? defaultLayout();
+  const placed = placeRoom(meta, r, furn);
+  if (!placed) { toast(`Pas de place pour la ${ROOMS[r].label.toLowerCase()}.`); return; }
+  meta = { ...meta, coins: meta.coins - UNLOCK_PRICE, rooms: { ...(meta.rooms ?? {}), [r]: placed.state }, furniture: [...furn, ...placed.furniture] };
+  await db.setMeta(meta);
+  $('#modal').innerHTML = '';
+  updateHeader();
+  if (garden) { garden.setHouse(houseOf(meta), meta.furniture); garden.focusRoom(r); updateGardenPanel(); }
+  toast(`${ROOMS[r].icon} ${ROOMS[r].label} débloquée !`);
+  setTimeout(() => void awardBadges(), 1200);
 }
 
 // ---------- collection : une page, 7 cartes (une par couleur) ----------
@@ -392,12 +445,13 @@ function renderProfile() {
         <div class="pav">${last ? catImg(last.hex, last.eyes, 60, false, traitsOf(last)) : '<span>🐾</span>'}</div>
         <div class="pinfo">
           <input id="home" maxlength="24" placeholder="Nom de ton salon" aria-label="Nom de ton salon" value="${esc(meta.home ?? '')}" />
-          <div class="pchips"><span>🐱 <b>${cats.length}</b></span><span>▦ <b>${BASE_SIZE * BASE_SIZE + meta.cells.length}</b> m²</span><span>🏅 <b>${earned}</b></span></div>
+          <div class="pchips"><span>🐱 <b>${cats.length}</b></span><span>▦ <b>${totalArea(meta)}</b> m²</span><span>🏅 <b>${earned}</b></span></div>
         </div>
       </div>
       <div class="seg">
         <button data-v="col" aria-label="Collection" class="${pview === 'col' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>${new Set(cats.map((c) => c.family)).size}/${FAMILIES.length}</button>
         <button data-v="bad" aria-label="Badges" class="${pview === 'bad' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="9" r="6"/><path d="M8 14l-2 7 6-3 6 3-2-7z"/></svg>${earned}/${BADGES.length}</button>
+        <button data-v="qst" aria-label="Quêtes" class="${pview === 'qst' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6M9 10l1.5 1.5L14 8M9 16h6"/></svg>${doneCount(meta.quests)}/3</button>
       </div>
       <div id="pview"></div>
       <div class="settings">
@@ -408,8 +462,8 @@ function renderProfile() {
       </div>
     </section>`;
   const host = $('#pview');
-  if (pview === 'col') renderCollection(host); else renderBadges(host);
-  document.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => b.addEventListener('click', () => { pview = b.dataset.v as 'col' | 'bad'; renderProfile(); }));
+  if (pview === 'col') renderCollection(host); else if (pview === 'bad') renderBadges(host); else renderQuests(host);
+  document.querySelectorAll<HTMLButtonElement>('.seg button').forEach((b) => b.addEventListener('click', () => { pview = b.dataset.v as typeof pview; renderProfile(); }));
   $<HTMLInputElement>('#home').addEventListener('change', async (e) => {
     meta = { ...meta, home: (e.target as HTMLInputElement).value.trim() }; await db.setMeta(meta); void awardBadges();
   });
@@ -425,7 +479,7 @@ function renderProfile() {
     if (!armed) { armed = true; b.textContent = 'Sûr ? Tous les chats et badges seront perdus'; b.classList.add('armed'); return; }
     for (const c of cats) await db.delCat(c.id);
     cats = []; urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear();
-    meta = { coins: 0, cells: [], nextNum: 1, families: [] }; await db.setMeta(meta);
+    meta = { coins: 0, cells: [], nextNum: 1, families: [] }; syncQuests(); await db.setMeta(meta);
     updateHeader(); renderProfile();
   });
 }
@@ -481,7 +535,7 @@ function openDetail(id: string, backTo?: string) {
   };
   const close = async () => {
     const v = $<HTMLInputElement>('#nm').value.trim();
-    if (v && v !== c.name) { c.name = v; await db.putCat(c); }
+    if (v && v !== c.name) { c.name = v; await db.putCat(c); void quest([['rename']]); }
     after();
   };
   $('#ok').addEventListener('click', () => { if (armed) { armed = false; $('#del').classList.remove('armed'); $('#del').innerHTML = trashIcon; $('#ok').textContent = 'Fermer'; return; } void close(); });
@@ -576,11 +630,80 @@ async function flushFx(cat: Cat) {
   o.remove();
 }
 
+/** Messages en file d'attente : ils s'affichent l'un après l'autre au lieu de se superposer. */
+let toastAt = 0;
 function toast(t: string) {
-  const el = document.createElement('div');
-  el.className = 'toast'; el.textContent = t;
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2600);
+  const now = Date.now(), start = Math.max(now, toastAt);
+  toastAt = start + 2200;
+  setTimeout(() => {
+    const el = document.createElement('div');
+    el.className = 'toast'; el.textContent = t;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2100);
+  }, start - now);
+}
+
+// ---------- quêtes du jour ----------
+/** Tire les quêtes du jour si on a changé de jour. */
+function syncQuests() {
+  const n = ensureToday(meta, cats.length > 0);
+  if (n) { meta = { ...meta, quests: n }; void db.setMeta(meta); }
+}
+/** Fait avancer les quêtes ([type, argument, quantité]) ; récompenses, tampons, badges. */
+async function quest(evs: [QType, string?, number?][]) {
+  syncQuests();
+  let any = false;
+  for (const [t, arg, n] of evs) {
+    const r = applyEvent(meta.quests!, t, arg, n ?? 1);
+    if (!r) continue;
+    any = true;
+    meta = { ...meta, quests: r.state, coins: meta.coins + r.coins };
+    r.done.forEach((q) => toast(`✅ ${questText(q)} · +${QUEST_REWARD}`));
+    if (r.stamp && !r.card) toast(`🐾 Tampon du jour ! ${r.state.stamps}/${CARD_SIZE}`);
+    if (r.card) toast(`🎟️ Carte de tampons complète ! +${CARD_REWARD}`);
+  }
+  if (!any) return;
+  await db.setMeta(meta); updateHeader();
+  if (tab === 'capture') updateQuestStrip();
+  if (tab === 'profile') renderProfile();
+  void awardBadges();
+}
+const questRow = (q: NonNullable<Meta['quests']>['list'][number]) => {
+  const ok = q.have >= q.goal;
+  return `<li class="${ok ? 'ok' : ''}"><span class="qi">${questIcon(q)}</span><span class="qt">${questText(q)}</span><em>${ok ? '✓' : `${q.have}/${q.goal}`}</em></li>`;
+};
+/** Bandeau des quêtes en haut de l'écran Capturer (repliable). */
+function updateQuestStrip() {
+  const el = document.getElementById('qstrip'), q = meta.quests;
+  if (!el || !q) return;
+  el.innerHTML = `<button class="qhead" id="qtoggle"><b>📋 Quêtes du jour</b><span>${doneCount(q)}/3 · 🐾 ${q.stamps}/${CARD_SIZE}</span><i>${qOpen ? '▴' : '▾'}</i></button>${qOpen ? `<ul>${q.list.map(questRow).join('')}</ul>` : ''}`;
+  $('#qtoggle').addEventListener('click', () => { qOpen = !qOpen; updateQuestStrip(); });
+  el.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => { pview = 'qst'; go('profile'); }));
+}
+/** Onglet Quêtes du profil : carte de tampons, quêtes du jour, statistiques. */
+function renderQuests(host: HTMLElement) {
+  const q = meta.quests!, ms = untilReset(), h = Math.floor(ms / 3.6e6), mn = Math.floor((ms % 3.6e6) / 6e4);
+  host.innerHTML = `<section class="quests">
+    <div class="stampcard">
+      <div class="stamps">${Array.from({ length: CARD_SIZE }, (_, i) => `<span class="${i < q.stamps ? 'on' : ''}">${i < q.stamps ? '🐾' : i === CARD_SIZE - 1 ? '🎁' : ''}</span>`).join('')}</div>
+      <small>${STAMP_AT} quêtes réussies dans la journée = 1 tampon · ${CARD_SIZE} tampons = +${CARD_REWARD} ${coinIcon}</small>
+    </div>
+    <ul class="qlist">${q.list.map((x) => { const ok = x.have >= x.goal; return `<li class="${ok ? 'ok' : ''}"><span class="qi">${questIcon(x)}</span><div><b>${questText(x)}</b><div class="bar"><i style="width:${Math.round((100 * x.have) / x.goal)}%"></i></div></div><em>${ok ? '✓' : `+${QUEST_REWARD}`}</em></li>`; }).join('')}</ul>
+    <p class="qreset">Nouvelles quêtes dans ${h} h ${String(mn).padStart(2, '0')}</p>
+    <div class="pchips qstats"><span>📋 <b>${q.total}</b> réussies</span><span>🌟 <b>${q.perfect}</b> parfaites</span><span>🎟️ <b>${q.cards}</b> cartes</span></div>
+  </section>`;
+}
+/** De temps en temps, un petit rappel discret d'une quête à faire dans la maison. */
+function questNudge() {
+  const q = meta.quests?.list.find((x) => !isCapture(x) && x.have < x.goal);
+  if (tab !== 'garden' || expanding || arranging || !q || Date.now() - lastNudge < 4 * 60e3) return;
+  lastNudge = Date.now();
+  const host = document.querySelector('.garden-screen'); if (!host) return;
+  const el = document.createElement('button');
+  el.className = 'qpop'; el.innerHTML = `${questIcon(q)} <span>${questText(q)}</span> <b>${q.have}/${q.goal}</b>`;
+  const bye = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); };
+  el.addEventListener('click', bye);
+  host.appendChild(el); setTimeout(bye, 5000);
 }
 
 // ---------- démarrage ----------
@@ -588,6 +711,7 @@ function toast(t: string) {
   await db.init();
   [cats, meta] = await Promise.all([db.allCats(), db.getMeta()]);
   setMuted(!!meta.mute);
+  syncQuests();
   renderShell();
   renderScreen();
   if ('serviceWorker' in navigator && import.meta.env.MODE !== 'single' && location.protocol.startsWith('http')) {

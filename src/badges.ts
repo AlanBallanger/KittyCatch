@@ -1,4 +1,5 @@
 import type { Cat, Meta } from './store';
+import { totalArea } from './rooms';
 
 export interface Ctx { cats: Cat[]; meta: Meta; furniture: number }
 export interface Badge {
@@ -6,7 +7,7 @@ export interface Badge {
   /** progression [actuel, objectif] */
   p: (x: Ctx) => [number, number];
 }
-export const GROUPS = ['Collection', 'Couleurs', 'Morphologie', 'Salon', 'Insolites'];
+export const GROUPS = ['Collection', 'Couleurs', 'Morphologie', 'Maison', 'Quêtes', 'Insolites'];
 
 const n = (x: Ctx, f: (c: Cat) => boolean) => x.cats.filter(f).length;
 const fam = (id: string) => (c: Cat) => c.family === id;
@@ -46,11 +47,20 @@ export const BADGES: Badge[] = [
   { id: 'coats', icon: '🧥', name: 'Garde-robe complète', desc: 'Poil court, long et sans poil', group: 'Morphologie', tier: 2, p: (x) => count(new Set(x.cats.map((c) => c.coat ?? 'court')).size, 3) },
   { id: 'twins', icon: '👯', name: 'Presque jumeaux', desc: '2 chats de même couleur et de même morphologie', group: 'Morphologie', tier: 2,
     p: (x) => { const m = new Map<string, number>(); x.cats.forEach((c) => { const k = [c.family, c.coat, c.face, c.body].join(); m.set(k, (m.get(k) ?? 0) + 1); }); return count(Math.max(0, ...m.values()), 2); } },
-  { id: 'cells10', icon: '📐', name: 'Salon agrandi', desc: 'Ajouter 10 m² au salon', group: 'Salon', tier: 1, p: (x) => count(x.meta.cells.length, 10) },
-  { id: 'cells30', icon: '🏰', name: 'Loft de chats', desc: 'Ajouter 30 m² au salon', group: 'Salon', tier: 3, p: (x) => count(x.meta.cells.length, 30) },
-  { id: 'deco', icon: '🛋️', name: 'Décorateur', desc: 'Avoir 12 meubles dans le salon', group: 'Salon', tier: 1, p: (x) => count(x.furniture, 12) },
-  { id: 'rich', icon: '💰', name: 'Cagnotte de matou', desc: 'Avoir 300 pièces', group: 'Salon', tier: 2, p: (x) => count(x.meta.coins, 300) },
-  { id: 'home', icon: '🏷️', name: 'Chez soi', desc: 'Donner un nom à ton salon', group: 'Salon', tier: 0, p: (x) => count(x.meta.home?.trim() ? 1 : 0, 1) },
+  { id: 'cells10', icon: '📐', name: 'Salon agrandi', desc: 'Ajouter 10 m² au salon', group: 'Maison', tier: 1, p: (x) => count(x.meta.cells.length, 10) },
+  { id: 'cells30', icon: '🏰', name: 'Loft de chats', desc: 'Ajouter 30 m² au salon', group: 'Maison', tier: 3, p: (x) => count(x.meta.cells.length, 30) },
+  { id: 'deco', icon: '🛋️', name: 'Décorateur', desc: 'Avoir 12 meubles dans le salon', group: 'Maison', tier: 1, p: (x) => count(x.furniture, 12) },
+  { id: 'rich', icon: '💰', name: 'Cagnotte de matou', desc: 'Avoir 300 pièces', group: 'Maison', tier: 2, p: (x) => count(x.meta.coins, 300) },
+  { id: 'cuisine', icon: '🍳', name: 'Cordon bleu', desc: 'Débloquer la cuisine', group: 'Maison', tier: 1, p: (x) => count(x.meta.rooms?.cuisine ? 1 : 0, 1) },
+  { id: 'chambre', icon: '🛏️', name: 'Grasse matinée', desc: 'Débloquer la chambre', group: 'Maison', tier: 2, p: (x) => count(x.meta.rooms?.chambre ? 1 : 0, 1) },
+  { id: 'house120', icon: '🏠', name: 'Villa des moustaches', desc: 'Avoir 120 m² en tout', group: 'Maison', tier: 3, p: (x) => count(totalArea(x.meta), 120) },
+  { id: 'home', icon: '🏷️', name: 'Chez soi', desc: 'Donner un nom à ton salon', group: 'Maison', tier: 0, p: (x) => count(x.meta.home?.trim() ? 1 : 0, 1) },
+  { id: 'q1', icon: '📋', name: 'Première mission', desc: 'Réussir une quête du jour', group: 'Quêtes', tier: 0, p: (x) => count(x.meta.quests?.total ?? 0, 1) },
+  { id: 'q25', icon: '🗒️', name: 'Chat de mission', desc: 'Réussir 25 quêtes', group: 'Quêtes', tier: 2, p: (x) => count(x.meta.quests?.total ?? 0, 25) },
+  { id: 'q100', icon: '🕵️', name: 'Agent très spécial', desc: 'Réussir 100 quêtes', group: 'Quêtes', tier: 3, p: (x) => count(x.meta.quests?.total ?? 0, 100) },
+  { id: 'perfect', icon: '🌟', name: 'Journée parfaite', desc: 'Réussir les 3 quêtes d’un même jour', group: 'Quêtes', tier: 1, p: (x) => count(x.meta.quests?.perfect ?? 0, 1) },
+  { id: 'perfect5', icon: '✨', name: 'Semaine en or', desc: '5 journées parfaites', group: 'Quêtes', tier: 2, p: (x) => count(x.meta.quests?.perfect ?? 0, 5) },
+  { id: 'card1', icon: '🎟️', name: 'Carte complète', desc: 'Remplir une carte de 7 tampons', group: 'Quêtes', tier: 2, p: (x) => count(x.meta.quests?.cards ?? 0, 1) },
   { id: 'abc', icon: '🔤', name: 'Abécédaire', desc: '10 chats avec des initiales différentes', group: 'Insolites', tier: 1, p: (x) => count(initials(x), 10) },
   { id: 'day3', icon: '📸', name: 'Journée chargée', desc: '3 chats attrapés le même jour', group: 'Insolites', tier: 1, p: (x) => count(maxDay(x), 3) },
   { id: 'night', icon: '🦉', name: 'Chat de gouttière', desc: 'Attraper un chat entre minuit et 5 h', group: 'Insolites', tier: 1, p: (x) => count(n(x, (c) => hour(c) < 5), 1) },

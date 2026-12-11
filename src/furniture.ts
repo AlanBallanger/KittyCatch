@@ -3,7 +3,8 @@ import * as THREE from 'three';
 /** Grille de placement : 20 cm. Les positions sont en cases de 20 cm (centre du meuble). */
 export const GRID = 0.2;
 
-export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'gamelles';
+export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'gamelles'
+  | 'frigo' | 'evier' | 'cuisiniere' | 'tablerepas' | 'lit' | 'armoire' | 'chevet' | 'commode';
 export interface Placed { id: string; k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
 
 /** Aménagement de départ (la pièce de base fait 5 m × 5 m = 25 × 25 cases). rot : quart de tour, 0 = face vers +Z. */
@@ -21,10 +22,12 @@ const LAYOUT: Omit<Placed, 'id'>[] = [
 ];
 
 export const defaultLayout = (): Placed[] => LAYOUT.map((p, i) => ({ ...p, id: `d${i}` }));
-/** Meubles proposés dans « Agencer » (la fenêtre reste fixée au mur). */
-export const CATALOG: { k: Kind; label: string }[] = [
+/** Meubles proposés dans « Agencer » (la fenêtre reste fixée au mur). room : n'apparaît qu'une fois cette pièce débloquée. */
+export const CATALOG: { k: Kind; label: string; room?: 'cuisine' | 'chambre' }[] = [
   { k: 'canape', label: 'Canapé' }, { k: 'table', label: 'Table basse' }, { k: 'tapis', label: 'Tapis' }, { k: 'arbre', label: 'Arbre à chat' },
   { k: 'panier', label: 'Panier' }, { k: 'plante', label: 'Plante' }, { k: 'biblio', label: 'Bibliothèque' }, { k: 'lampe', label: 'Lampadaire' }, { k: 'gamelles', label: 'Gamelles' },
+  { k: 'frigo', label: 'Frigo', room: 'cuisine' }, { k: 'evier', label: 'Évier', room: 'cuisine' }, { k: 'cuisiniere', label: 'Cuisinière', room: 'cuisine' }, { k: 'tablerepas', label: 'Table à manger', room: 'cuisine' },
+  { k: 'lit', label: 'Lit', room: 'chambre' }, { k: 'armoire', label: 'Armoire', room: 'chambre' }, { k: 'chevet', label: 'Table de nuit', room: 'chambre' }, { k: 'commode', label: 'Commode', room: 'chambre' },
 ];
 
 /** Emprise au sol (m) avant rotation : largeur sur X, profondeur sur Z ; block = les chats ne passent pas. */
@@ -39,6 +42,14 @@ export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
   biblio: { w: 1.2, d: 0.3, block: true },
   lampe: { w: 0.3, d: 0.3, block: true },
   gamelles: { w: 0.5, d: 0.25, block: true },
+  frigo: { w: 0.7, d: 0.7, block: true },
+  evier: { w: 1.2, d: 0.6, block: true },
+  cuisiniere: { w: 0.7, d: 0.6, block: true },
+  tablerepas: { w: 1.2, d: 1.2, block: true },
+  lit: { w: 1.4, d: 2.0, block: true },
+  armoire: { w: 1.0, d: 0.55, block: true },
+  chevet: { w: 0.4, d: 0.4, block: true },
+  commode: { w: 1.0, d: 0.45, block: true },
 };
 
 const mat = (c: string, emissive?: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.9, ...(emissive ? { emissive, emissiveIntensity: 0.7 } : {}) });
@@ -93,6 +104,57 @@ export function buildFurniture(k: Kind): THREE.Group {
       g.add(cyl(0.1, 0.08, 0.06, '#7fc7d9', 10, -0.12, 0.03, 0), cyl(0.085, 0.085, 0.02, '#8b5a3c', 10, -0.12, 0.065, 0),
         cyl(0.1, 0.08, 0.06, '#e8a0b0', 10, 0.12, 0.03, 0), cyl(0.085, 0.085, 0.02, '#bfe8f5', 10, 0.12, 0.065, 0));
       break;
+    // ---------- cuisine ----------
+    case 'frigo':
+      g.add(box(0.68, 1.8, 0.66, '#eef4f6', 0, 0.9, 0), box(0.62, 0.012, 0.01, '#b9c6cc', 0, 1.22, 0.335),
+        box(0.04, 0.32, 0.05, '#9aa9b0', -0.24, 1.48, 0.35), box(0.04, 0.42, 0.05, '#9aa9b0', -0.24, 0.92, 0.35),
+        box(0.1, 0.1, 0.01, '#ff9fb0', 0.12, 1.5, 0.336), box(0.08, 0.08, 0.01, '#7fc7d9', 0.06, 0.8, 0.336), box(0.06, 0.06, 0.01, '#f0c75e', 0.18, 0.95, 0.336));
+      break;
+    case 'evier':
+      g.add(box(1.18, 0.82, 0.56, '#f2ece2', 0, 0.41, 0), box(1.22, 0.05, 0.6, '#9aa7ad', 0, 0.845, 0), box(0.46, 0.02, 0.34, '#c9d6dc', -0.2, 0.872, 0.03),
+        box(0.012, 0.68, 0.01, '#d7cdbd', 0, 0.42, 0.281), box(0.05, 0.04, 0.03, '#b98a5a', -0.08, 0.6, 0.29), box(0.05, 0.04, 0.03, '#b98a5a', 0.08, 0.6, 0.29),
+        cyl(0.02, 0.02, 0.24, '#b0bcc2', 6, -0.2, 0.99, -0.2), box(0.03, 0.03, 0.16, '#b0bcc2', -0.2, 1.1, -0.13),
+        cyl(0.09, 0.07, 0.02, '#ffffff', 10, 0.3, 0.88, 0), cyl(0.04, 0.035, 0.09, '#e07a7a', 8, 0.35, 0.92, -0.12));
+      break;
+    case 'cuisiniere':
+      g.add(box(0.68, 0.84, 0.58, '#f4f4f2', 0, 0.42, 0), box(0.7, 0.04, 0.6, '#3b3b40', 0, 0.86, 0), box(0.5, 0.3, 0.01, '#2c2f36', 0, 0.42, 0.291),
+        box(0.4, 0.03, 0.03, '#9aa9b0', 0, 0.62, 0.3), box(0.7, 0.12, 0.05, '#e9e6e0', 0, 0.94, -0.27));
+      for (const [x, z] of [[-0.16, -0.12], [0.16, -0.12], [-0.16, 0.13], [0.16, 0.13]]) g.add(cyl(0.09, 0.09, 0.012, '#1f1f22', 10, x, 0.885, z), cyl(0.05, 0.05, 0.014, '#555a60', 8, x, 0.888, z));
+      for (const x of [-0.24, -0.08, 0.08, 0.24]) g.add(cyl(0.022, 0.022, 0.03, '#d0d0d0', 6, x, 0.76, 0.3).rotateX(Math.PI / 2));
+      g.add(cyl(0.11, 0.1, 0.1, '#e07a7a', 10, 0.16, 0.95, 0.13), box(0.12, 0.02, 0.02, '#3b3b40', 0.3, 1.0, 0.13));
+      break;
+    case 'tablerepas': {
+      g.add(box(1.0, 0.05, 0.7, '#c99a62', 0, 0.72, 0));
+      for (const [x, z] of [[-0.44, -0.29], [0.44, -0.29], [-0.44, 0.29], [0.44, 0.29]]) g.add(cyl(0.03, 0.03, 0.7, '#a87b4d', 5, x, 0.35, z));
+      for (const s of [-1, 1]) for (const x of [-0.24, 0.24]) {
+        const c = new THREE.Group(); c.position.set(x, 0, s * 0.45); c.rotation.y = s < 0 ? Math.PI : 0;
+        c.add(box(0.34, 0.04, 0.32, '#e9aaaa', 0, 0.44, 0.02), box(0.34, 0.38, 0.04, '#b98a5a', 0, 0.65, 0.16));
+        for (const [lx, lz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.14], [0.14, 0.14]]) c.add(cyl(0.02, 0.02, 0.42, '#a87b4d', 5, lx, 0.21, lz));
+        g.add(c);
+      }
+      g.add(cyl(0.12, 0.1, 0.02, '#ffffff', 10, -0.22, 0.755, 0.12), cyl(0.12, 0.1, 0.02, '#ffffff', 10, 0.22, 0.755, -0.12), ico(0.07, '#f0a070', 0, 0.8, 0));
+      break;
+    }
+    // ---------- chambre ----------
+    case 'lit':
+      g.add(box(1.4, 0.26, 2.0, '#b98a5a', 0, 0.13, 0), box(1.32, 0.16, 1.9, '#fbf6ee', 0, 0.34, 0.02), box(1.36, 0.08, 1.3, '#9fb8e8', 0, 0.44, 0.33),
+        box(1.36, 0.06, 0.25, '#c4d4f3', 0, 0.45, -0.24), box(1.4, 0.9, 0.08, '#a87b4d', 0, 0.45, -0.96),
+        box(0.5, 0.1, 0.3, '#ffffff', -0.33, 0.47, -0.72), box(0.5, 0.1, 0.3, '#ffffff', 0.33, 0.47, -0.72), box(0.18, 0.06, 0.18, '#ff9fb0', 0.4, 0.51, 0.65));
+      break;
+    case 'armoire':
+      g.add(box(1.0, 1.85, 0.53, '#c9a57a', 0, 0.95, 0), box(1.04, 0.06, 0.57, '#b38a5c', 0, 1.9, 0), box(0.012, 1.7, 0.01, '#9c7146', 0, 0.98, 0.266),
+        box(0.03, 0.2, 0.03, '#f0e2c8', -0.06, 1.0, 0.28), box(0.03, 0.2, 0.03, '#f0e2c8', 0.06, 1.0, 0.28),
+        box(0.06, 0.08, 0.5, '#9c7146', -0.45, 0.04, 0), box(0.06, 0.08, 0.5, '#9c7146', 0.45, 0.04, 0));
+      break;
+    case 'chevet':
+      g.add(box(0.38, 0.46, 0.36, '#c99a62', 0, 0.25, 0), box(0.3, 0.012, 0.01, '#9c7146', 0, 0.3, 0.181), box(0.08, 0.03, 0.03, '#f0e2c8', 0, 0.38, 0.19),
+        cyl(0.06, 0.07, 0.04, '#7a6a5a', 8, 0.06, 0.5, -0.04), cyl(0.012, 0.012, 0.18, '#7a6a5a', 5, 0.06, 0.6, -0.04), cyl(0.06, 0.1, 0.12, '#ffe9b8', 8, 0.06, 0.72, -0.04, '#ffd37a'));
+      break;
+    case 'commode':
+      g.add(box(1.0, 0.78, 0.43, '#e9d5b5', 0, 0.41, 0), box(1.04, 0.04, 0.47, '#c99a62', 0, 0.82, 0));
+      [0.2, 0.43, 0.66].forEach((y) => g.add(box(0.92, 0.012, 0.01, '#c9b08c', 0, y + 0.1, 0.216), box(0.1, 0.03, 0.03, '#a87b4d', 0, y, 0.23)));
+      g.add(cyl(0.07, 0.06, 0.14, '#7fc7d9', 8, -0.3, 0.91, 0), ico(0.07, '#f0c75e', -0.3, 1.02, 0));
+      break;
   }
   return g;
 }
@@ -105,7 +167,8 @@ export function footprint(p: Placed) {
 }
 
 /** Hauteur (m) de la surface où un chat peut se poser. */
-export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52 };
+export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52, tablerepas: 0.75, lit: 0.49, commode: 0.84, frigo: 1.8, armoire: 1.93, evier: 0.87 };
 
 /** Prix (pièces) de chaque meuble. */
-export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 60, table: 30, tapis: 25, arbre: 80, panier: 25, plante: 15, biblio: 50, lampe: 20, gamelles: 10 };
+export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 60, table: 30, tapis: 25, arbre: 80, panier: 25, plante: 15, biblio: 50, lampe: 20, gamelles: 10,
+  frigo: 70, evier: 50, cuisiniere: 55, tablerepas: 45, lit: 90, armoire: 70, chevet: 15, commode: 40 };

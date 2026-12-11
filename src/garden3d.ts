@@ -4,15 +4,15 @@ import { buildCat, animateCat, type CatRig, type Act } from './cat3d';
 import { meow, unlockAudio } from './meow';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
+import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
 
-export const BASE_SIZE = 5; // 5 m × 5 m au départ
-const LIM = [-9, 14]; // limites d'extension (cases)
-export const key = (x: number, z: number) => `${x},${z}`;
-const parse = (k: string): [number, number] => { const [x, z] = k.split(',').map(Number); return [x, z]; };
+export { BASE_SIZE, key };
+/** Identifiant d'un bord entre deux cases voisines (sans ordre). */
+const edge = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/** Prix de la (extra+1)-ième case ajoutée. */
-export const cellCost = (extra: number) => Math.min(80, 10 + extra);
+/** Prix de la (extra+1)-ième case ajoutée : 20 pièces pour les 10 premières, puis +10 pièces tous les 10 m² (30, 40, 50…). */
+export const cellCost = (extra: number) => 20 + 10 * Math.floor(extra / 10);
 export const totalCost = (extra: number, n: number) => { let s = 0; for (let i = 0; i < n; i++) s += cellCost(extra + i); return s; };
 
 const hash = (x: number, z: number, s = 0) => {
@@ -44,16 +44,51 @@ function parquetTexture(): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return (parquet = t);
 }
+const texCache = new Map<string, THREE.CanvasTexture>();
+const canvasTex = (id: string, w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
+  let t = texCache.get(id); if (t) return t;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!);
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(id, t); return t;
+};
+/** Cuisine : carrelage en damier de 25 cm, crème et menthe. */
+const kitchenFloor = () => canvasTex('kfloor', 256, 256, (g) => {
+  const n = 4, s = 256 / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.fillStyle = (i + j) % 2 ? '#a9d3cc' : '#f6f0e4'; g.fillRect(i * s, j * s, s, s); }
+  g.strokeStyle = 'rgba(120,110,95,.28)'; g.lineWidth = 2;
+  for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, 256); g.moveTo(0, i * s); g.lineTo(256, i * s); g.stroke(); }
+});
+/** Chambre : moquette douce, rose poudré moucheté. */
+const bedroomFloor = () => canvasTex('bfloor', 256, 256, (g) => {
+  g.fillStyle = '#e9cdd8'; g.fillRect(0, 0, 256, 256);
+  const r = (i: number) => { const x = Math.sin(i * 91.7 + 17.3) * 43758.5453; return x - Math.floor(x); };
+  for (let i = 0; i < 1400; i++) { g.fillStyle = r(i * 3) < 0.5 ? 'rgba(255,255,255,.22)' : 'rgba(170,110,140,.14)'; g.fillRect(r(i) * 256, r(i * 7 + 1) * 256, 2 + r(i * 5) * 3, 2 + r(i * 11) * 3); }
+});
+/** Cuisine : faïence blanche à mi-hauteur. */
+const kitchenTiles = () => canvasTex('ktiles', 128, 140, (g) => {
+  g.fillStyle = '#eaf5f3'; g.fillRect(0, 0, 128, 140);
+  g.strokeStyle = 'rgba(110,150,150,.35)'; g.lineWidth = 2;
+  for (let x = 0; x <= 128; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 140); g.stroke(); }
+  for (let y = 140; y >= 0; y -= 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
+});
+const floorTexture = (r: RoomId) => (r === 'cuisine' ? kitchenFloor() : r === 'chambre' ? bedroomFloor() : parquetTexture());
+/** Couleurs des murs : bas (soubassement) et haut. */
+const WALLS: Record<RoomId, [string, string]> = { salon: ['#ecdcc4', '#f8eddd'], cuisine: ['#ffffff', '#f2faf8'], chambre: ['#e6d3ee', '#f8f0fa'] };
 const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 });
 
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
   wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string; pitch: number;
   act: Act; lift: number; zz: THREE.Sprite; faceYaw?: number; y: number; perched: boolean;
+  /** étapes avant d'atteindre la cible (portes à franchir pour changer de pièce) */
+  path: [number, number][];
 }
 export interface GardenOpts {
-  container: HTMLElement; cats: Cat[]; extra: string[]; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
+  container: HTMLElement; cats: Cat[]; house: House; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
   onCat: (id: string) => void; onSelect: () => void; home?: string;
+  /** meubles qui n'ont plus de place après un changement de pièce : rendus au stock */
+  onRemoved?: (k: Kind[]) => void;
+  /** gestes du joueur, pour les quêtes du jour */
+  onEvent?: (t: 'pet' | 'sleep' | 'grab' | 'perch' | 'drop' | 'move', arg?: string) => void;
 }
 
 /** Halo vert doux autour d'un rectangle w × d (m) : le halo dépasse le meuble de ~12 cm, flou compris. */
@@ -97,6 +132,10 @@ export class Garden3D {
   private overlay = new THREE.Group();
   private agents = new Map<string, Agent>();
   private cells = new Set<string>();
+  private roomOf = new Map<string, RoomId>();
+  private doors: (ReturnType<typeof doorZone> & { room: RoomId })[] = [];
+  private doorEdges = new Set<string>();
+  private growRoom: RoomId = 'salon';
   private walkable: [number, number][] = [];
   private blocks: { x0: number; x1: number; z0: number; z1: number }[] = [];
   private selected = new Set<string>();
@@ -144,7 +183,7 @@ export class Garden3D {
     this.scene.add(this.ground, this.decor, this.overlay, this.furn, this.fOverlay);
     this.items = o.furniture.map((p) => ({ ...p }));
 
-    this.setCells(o.extra, true);
+    this.setHouse(o.house, undefined, true);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     // angle verrouillé : pas de rotation, seulement zoom (pincer) et déplacement
     Object.assign(this.controls, {
@@ -168,9 +207,11 @@ export class Garden3D {
   }
 
   // ---------- cases ----------
-  private bounds() {
+  /** Rectangle englobant de toute la maison, ou d'une seule pièce. */
+  private bounds(room?: RoomId): { x0: number; x1: number; z0: number; z1: number; cx: number; cz: number } {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    this.cells.forEach((k) => { const [x, z] = parse(k); x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); });
+    this.cells.forEach((k) => { if (room && this.roomOf.get(k) !== room) return; const [x, z] = parse(k); x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); });
+    if (x0 > x1) return this.bounds();
     return { x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
   }
   private place(cam: THREE.PerspectiveCamera, cx: number, cz: number, d: number) {
@@ -199,6 +240,8 @@ export class Garden3D {
     let last = 3;
     for (let d = 3; d < 90; d += 0.1) {
       this.place(t, b.cx, b.cz, d);
+      // tant que le bord avant est derrière la caméra (pièce très profonde), la projection n'a pas de sens : on recule encore
+      if (front.some((p) => p.clone().applyMatrix4(t.matrixWorldInverse).z > -0.05)) { last = d; continue; }
       const span = Math.min(...top.map((p) => p.clone().project(t).y)) - Math.max(...front.map((p) => p.clone().project(t).y));
       if (span < 0.86 + 0.76) return last;   // plus loin, on verrait du vide : bord avant du sol en bas, haut du mur en haut
       last = d;
@@ -240,53 +283,116 @@ export class Garden3D {
     const b = this.bounds();
     const d = this.roomFit();
     this.controls.maxDistance = d;
-    if (reset) { this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); }
+    // on démarre centré sur le salon ; les autres pièces sont à côté, on y va en glissant
+    const s = this.bounds('salon');
+    if (reset) { this.place(this.camera, s.cx, b.cz, d); this.controls.target.set(s.cx, 0, b.cz); }
     this.controls.update();
   }
 
-  setCells(extra: string[], first = false) {
-    this.cells = new Set<string>();
-    for (let x = 0; x < BASE_SIZE; x++) for (let z = 0; z < BASE_SIZE; z++) this.cells.add(key(x, z));
-    extra.forEach((k) => this.cells.add(k));
+  /** Met à jour les pièces (et, si fourni, tout le mobilier). Les meubles qui gênent (porte, cloison) sont déplacés. */
+  setHouse(h: House, furniture?: Placed[], first = false) {
+    this.cells = new Set<string>(); this.roomOf.clear(); this.doors = []; this.doorEdges.clear();
+    const put = (r: RoomId, l: string[]) => l.forEach((k) => { this.cells.add(k); this.roomOf.set(k, r); });
+    put('salon', salonCells(h.salon));
+    EXTRA_ROOMS.forEach((r) => { const st = h[r]; if (st) put(r, st.cells); });
+    EXTRA_ROOMS.forEach((r) => {
+      const st = h[r]; if (!st || !this.cells.has(st.door[0]) || !this.cells.has(st.door[1])) return;
+      this.doors.push({ ...doorZone(st.door), room: r }); this.doorEdges.add(edge(st.door[0], st.door[1]));
+    });
+    if (furniture) this.items = furniture.map((p) => ({ ...p }));
     this.selected.clear();
     this.buildGround(first);
     this.buildOverlay();
+    if (!first) this.fixFurniture();
     if (!first && this.controls) this.refit(true);
+  }
+  /** Pièce visible au centre de l'écran. */
+  currentRoom(): RoomId { const t = this.controls.target; return this.roomAt(t.x, t.z) ?? 'salon'; }
+  /** Fait glisser la vue jusqu'à une pièce. */
+  focusRoom(r: RoomId) {
+    const b = this.bounds(r), t = this.controls.target, dx = b.cx - t.x, dz = b.cz - t.z;
+    t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.controls.update();
+  }
+  /** Meubles qui ne sont plus à un endroit valide : on les décale au plus près, sinon ils retournent au stock. */
+  private fixFurniture() {
+    let changed = false; const gone: Kind[] = [];
+    for (const it of [...this.items]) {
+      if (it.k === 'fenetre' || this.valid(it)) continue;
+      changed = true;
+      let ok = false;
+      for (let r = 1; r < 40 && !ok; r++) for (let dx = -r; dx <= r && !ok; dx++) for (let dz = -r; dz <= r && !ok; dz++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const t: Placed = { ...it, gx: it.gx + dx, gz: it.gz + dz };
+        if (this.valid(t)) { it.gx = t.gx; it.gz = t.gz; ok = true; }
+      }
+      if (!ok) { this.items = this.items.filter((p) => p !== it); gone.push(it.k); }
+    }
+    if (!changed) return;
+    this.buildFurn(); this.emitFurn();
+    if (gone.length) this.o.onRemoved?.(gone);
   }
 
   private buildGround(first: boolean) {
     const clear = (g: THREE.Group) => { g.children.slice().forEach((c) => { g.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); }); };
     clear(this.ground); clear(this.decor);
     const cells = [...this.cells].map(parse);
-    const n = cells.length;
-    const floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), new THREE.MeshStandardMaterial({ map: parquetTexture(), flatShading: true, roughness: 0.75 }), n);
-    const plinth = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.5, 1), mat('#8f6a42'), n);
     const m4 = new THREE.Matrix4();
-    cells.forEach(([x, z], i) => {
-      m4.makeTranslation(x + 0.5, -0.06, z + 0.5); floor.setMatrixAt(i, m4);
-      m4.makeTranslation(x + 0.5, -0.37, z + 0.5); plinth.setMatrixAt(i, m4);
+    // un sol par pièce : parquet au salon, damier en cuisine, moquette dans la chambre
+    const byRoom = new Map<RoomId, [number, number][]>();
+    cells.forEach((c) => { const r = this.roomOf.get(key(c[0], c[1]))!; if (!byRoom.has(r)) byRoom.set(r, []); byRoom.get(r)!.push(c); });
+    this.hit = [];
+    byRoom.forEach((list, r) => {
+      const floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), new THREE.MeshStandardMaterial({ map: floorTexture(r), flatShading: true, roughness: 0.75 }), list.length);
+      list.forEach(([x, z], i) => { m4.makeTranslation(x + 0.5, -0.06, z + 0.5); floor.setMatrixAt(i, m4); });
+      this.ground.add(floor); this.hit.push(floor);
     });
-    this.ground.add(floor, plinth);
+    const plinth = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.5, 1), mat('#8f6a42'), cells.length);
+    cells.forEach(([x, z], i) => { m4.makeTranslation(x + 0.5, -0.37, z + 0.5); plinth.setMatrixAt(i, m4); });
+    this.ground.add(plinth);
 
-    // murs sur tous les côtés, visibles uniquement de l'intérieur (face avant seule) : vus de dehors ils disparaissent
+    // murs extérieurs visibles uniquement de l'intérieur (face avant seule) : vus de dehors ils disparaissent.
+    // Entre deux pièces : une petite cloison (hauteur du soubassement) avec une porte.
     const H = 2.6, LO = 1.1;
-    const wallLo = new THREE.MeshStandardMaterial({ color: '#ecdcc4', roughness: 1, flatShading: true }), wallHi = new THREE.MeshStandardMaterial({ color: '#f8eddd', roughness: 1, flatShading: true });
+    const lo = {} as Record<RoomId, THREE.Material>, hi = {} as Record<RoomId, THREE.Material>;
+    (Object.keys(WALLS) as RoomId[]).forEach((r) => {
+      lo[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][0], roughness: 1, flatShading: true, ...(r === 'cuisine' ? { map: kitchenTiles() } : {}) });
+      hi[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][1], roughness: 1, flatShading: true });
+    });
     const trim = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
-    this.hit = [floor];
     const plane = (h: number, m: THREE.Material, px: number, py: number, pz: number, ry: number, inX: number, inZ: number, off: number, hits: boolean) => {
       const o = new THREE.Mesh(new THREE.PlaneGeometry(1, h), m);
       o.position.set(px + inX * off, py, pz + inZ * off); o.rotation.y = ry; this.decor.add(o); if (hits) this.hit.push(o);
     };
+    const solid = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = trim) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); this.decor.add(o); };
     cells.forEach(([x, z]) => {
+      const k = key(x, z), r = this.roomOf.get(k)!;
       ([[-1, 0], [1, 0], [0, -1], [0, 1]] as const).forEach(([dx, dz]) => {
-        if (this.cells.has(key(x + dx, z + dz))) return;
+        const nk = key(x + dx, z + dz), nr = this.roomOf.get(nk);
+        if (nr === r) return;
         const px = dx === 0 ? x + 0.5 : dx < 0 ? x : x + 1, pz = dz === 0 ? z + 0.5 : dz < 0 ? z : z + 1;
         const ry = dx < 0 ? Math.PI / 2 : dx > 0 ? -Math.PI / 2 : dz < 0 ? 0 : Math.PI, inX = -dx, inZ = -dz;
-        plane(LO, wallLo, px, LO / 2, pz, ry, inX, inZ, 0, true);
-        plane(H - LO, wallHi, px, LO + (H - LO) / 2, pz, ry, inX, inZ, 0, true);
+        if (nr) { // cloison basse entre deux pièces (la porte est dessinée à part)
+          if (this.doorEdges.has(edge(k, nk))) return;
+          plane(LO, lo[r], px, LO / 2, pz, ry, inX, inZ, 0.05, false);
+          plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.062, false);
+          if (dx > 0 || dz > 0) solid(dx ? 0.13 : 1.02, 0.06, dx ? 1.02 : 0.13, px, LO + 0.03, pz); // dessus de cloison
+          return;
+        }
+        plane(LO, lo[r], px, LO / 2, pz, ry, inX, inZ, 0, true);
+        plane(H - LO, hi[r], px, LO + (H - LO) / 2, pz, ry, inX, inZ, 0, true);
         plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.012, false);
         plane(0.05, trim, px, LO, pz, ry, inX, inZ, 0.01, false);
       });
+    });
+    // portes : encadrement blanc, linteau et panneau en bois ouvert contre la cloison, côté nouvelle pièce
+    const wood = new THREE.MeshStandardMaterial({ color: '#c99a62', roughness: 0.9, flatShading: true });
+    this.doors.forEach((d) => {
+      solid(0.14, 2.1, 0.08, d.X, 1.05, d.z - 0.46); solid(0.14, 2.1, 0.08, d.X, 1.05, d.z + 0.46);
+      solid(0.14, 0.1, 1.0, d.X, 2.15, d.z);
+      const leaf = new THREE.Group(); leaf.position.set(d.X + d.s * 0.07, 0, d.z - 0.42);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.0, 0.84), wood); panel.position.set(0, 1.01, 0.42);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), trim); knob.position.set(d.s * 0.04, 1.0, 0.76);
+      leaf.add(panel, knob); leaf.rotation.y = d.s * Math.PI * 0.42; this.decor.add(leaf);
     });
 
     this.buildSign();
@@ -300,7 +406,7 @@ export class Garden3D {
   private buildSign() {
     const name = (this.o.home ?? '').trim();
     if (!name) return;
-    const cells = [...this.cells].map(parse);
+    const cells = [...this.cells].filter((k) => this.roomOf.get(k) === 'salon').map(parse);
     const zMin = Math.min(...cells.map(([, z]) => z));
     const back = cells.filter(([x, z]) => z === zMin && !this.cells.has(key(x, z - 1)));
     if (!back.length) return;
@@ -365,11 +471,15 @@ export class Garden3D {
   }
   /** Les chats qui se retrouvent dans un meuble sont repositionnés. */
   private ejectCats() { this.agents.forEach((a) => { if (!a.perched && !this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; this.retarget(a, true); } }); }
+  /** Un meuble tient dans une seule pièce, et un meuble bloquant ne gêne ni un autre meuble ni le passage d'une porte. */
   private valid(p: Placed): boolean {
-    const f = footprint(p), e = 0.01;
-    for (let x = f.x0 + e; x <= f.x1 - e + 1e-6; x += 0.1) for (let z = f.z0 + e; z <= f.z1 - e + 1e-6; z += 0.1) if (!this.inGarden(x, z)) return false;
-    for (const [x, z] of [[f.x1 - e, f.z0 + e], [f.x0 + e, f.z1 - e], [f.x1 - e, f.z1 - e]]) if (!this.inGarden(x, z)) return false;
+    const f = footprint(p), e = 0.01, r0 = this.roomAt(f.x0 + e, f.z0 + e);
+    if (!r0) return false;
+    const ok = (x: number, z: number) => this.roomAt(x, z) === r0;
+    for (let x = f.x0 + e; x <= f.x1 - e + 1e-6; x += 0.1) for (let z = f.z0 + e; z <= f.z1 - e + 1e-6; z += 0.1) if (!ok(x, z)) return false;
+    for (const [x, z] of [[f.x1 - e, f.z0 + e], [f.x0 + e, f.z1 - e], [f.x1 - e, f.z1 - e]]) if (!ok(x, z)) return false;
     if (!f.block) return true;
+    if (this.doors.some((d) => f.x0 < d.x1 && f.x1 > d.x0 && f.z0 < d.z1 && f.z1 > d.z0)) return false;
     return !this.items.some((o) => { if (o.id === p.id) return false; const g = footprint(o); return g.block && f.x0 < g.x1 - 0.001 && f.x1 > g.x0 + 0.001 && f.z0 < g.z1 - 0.001 && f.z1 > g.z0 + 0.001; });
   }
   setLayout(on: boolean) {
@@ -379,9 +489,9 @@ export class Garden3D {
   selectedFurniture(): Placed | null { return this.items.find((p) => p.id === this.selId) ?? null; }
   furnitureCount() { return this.items.length; }
   private emitFurn() { this.o.onFurniture(this.items.map((p) => ({ ...p }))); }
-  /** Ajoute un meuble à la place libre la plus proche du centre de la pièce. */
+  /** Ajoute un meuble à la place libre la plus proche du centre de la pièce affichée. */
   addFurniture(k: Kind): boolean {
-    const b = this.bounds(), cx = Math.round(b.cx / GRID), cz = Math.round(b.cz / GRID);
+    const b = this.bounds(this.currentRoom()), cx = Math.round(b.cx / GRID), cz = Math.round(b.cz / GRID);
     for (let r = 0; r < 60; r++) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
       if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
       const p: Placed = { id: `u${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, k, gx: cx + dx, gz: cz + dz, rot: 0 };
@@ -413,7 +523,7 @@ export class Garden3D {
   // ---------- mode agrandir ----------
   /** Agrandir : on cache les murs et on dézoome pour voir la pièce et les cases voisines. */
   private expandView() {
-    const b = this.bounds(), pad = 1.3, t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
+    const b = this.bounds(this.growRoom), pad = 1.3, t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
     // zone libre de l'écran (hors en-tête et panneau du bas) : y de -0,22 à 0,78 ; on y recentre la pièce
     const W = this.o.container.clientWidth, H = this.o.container.clientHeight, off = 0.28 * H / 2;
     t.setViewOffset(W, H, 0, off, W, H); this.camera.setViewOffset(W, H, 0, off, W, H);
@@ -426,7 +536,8 @@ export class Garden3D {
     this.controls.maxDistance = Math.max(d, this.controls.maxDistance);
     this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); this.controls.update();
   }
-  setExpand(on: boolean) { this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
+  /** Mode agrandir pour une pièce : seules les cases voisines de cette pièce sont proposées. */
+  setExpand(on: boolean, room: RoomId = this.growRoom) { if (room !== this.growRoom) { this.growRoom = room; this.selected.clear(); } this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
   selection(): string[] { return [...this.selected]; }
   selectionCount() { return this.selected.size; }
   clearSelection() { this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
@@ -437,17 +548,18 @@ export class Garden3D {
       const [x, z] = parse(k);
       DIRS.forEach(([dx, dz]) => {
         const nx = x + dx, nz = z + dz, nk = key(nx, nz);
-        if (nx < LIM[0] || nx > LIM[1] || nz < LIM[0] || nz > LIM[1]) return;
+        const lx = this.growRoom === 'salon' ? LIM_SALON : LIM_X, lz = this.growRoom === 'salon' ? LIM_SALON : LIM_Z;
+        if (nx < lx[0] || nx > lx[1] || nz < lz[0] || nz > lz[1]) return;
         if (!this.cells.has(nk) && !this.selected.has(nk)) out.add(nk);
       });
     };
-    this.cells.forEach(add); this.selected.forEach(add);
+    this.cells.forEach((k) => { if (this.roomOf.get(k) === this.growRoom) add(k); }); this.selected.forEach(add);
     return out;
   }
   private prune() {
-    // une case choisie doit rester reliée au jardin existant (directement ou par d'autres cases choisies)
+    // une case choisie doit rester reliée à la pièce agrandie (directement ou par d'autres cases choisies)
     const ok = new Set<string>(), q: string[] = [];
-    this.selected.forEach((k) => { const [x, z] = parse(k); if (DIRS.some(([dx, dz]) => this.cells.has(key(x + dx, z + dz)))) { ok.add(k); q.push(k); } });
+    this.selected.forEach((k) => { const [x, z] = parse(k); if (DIRS.some(([dx, dz]) => this.roomOf.get(key(x + dx, z + dz)) === this.growRoom)) { ok.add(k); q.push(k); } });
     while (q.length) { const [x, z] = parse(q.pop()!); DIRS.forEach(([dx, dz]) => { const nk = key(x + dx, z + dz); if (this.selected.has(nk) && !ok.has(nk)) { ok.add(nk); q.push(nk); } }); }
     this.selected = ok;
   }
@@ -481,7 +593,7 @@ export class Garden3D {
       const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body }); rig.group.userData.id = c.id;
       const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(1.5, 1, 1);
       const w = this.freePoint();
-      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ(), y: 0, perched: false };
+      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ(), y: 0, perched: false, path: [] };
       this.retarget(a, true);
       this.scene.add(rig.group, shadow, a.zz); this.agents.set(c.id, a);
       if (first && this.o.arriving === c.id) this.startArrival(a);
@@ -562,17 +674,44 @@ export class Garden3D {
     }
     return [2.4, 1.4];
   }
+  /** Nouvelle destination ; si elle est dans une autre pièce, le chat passe par les portes (via le salon). */
   private retarget(a: Agent, quiet = false) {
     const [x, z] = this.freePoint();
     a.tx = x; a.tz = z;
+    a.path = this.route(this.roomAt(a.x, a.z), this.roomAt(x, z));
     if (!quiet) a.wait = 0;
+  }
+  private route(from?: RoomId, to?: RoomId): [number, number][] {
+    if (!from || !to || from === to) return [];
+    const via = (r: RoomId, leaving: boolean): [number, number][] => {
+      const d = this.doors.find((x) => x.room === r); if (!d) return [];
+      const salon: [number, number] = [d.X - d.s * 0.45, d.z], room: [number, number] = [d.X + d.s * 0.45, d.z];
+      return leaving ? [room, salon] : [salon, room];
+    };
+    return [...(from === 'salon' ? [] : via(from, true)), ...(to === 'salon' ? [] : via(to, false))];
+  }
+  private roomAt(x: number, z: number) { return this.roomOf.get(key(Math.floor(x), Math.floor(z))); }
+  private cellAt(x: number, z: number) { const k = key(Math.floor(x), Math.floor(z)); return this.cells.has(k) ? k : null; }
+  /** On passe d'une case à sa voisine si elles sont dans la même pièce, ou par une porte. */
+  private passEdge(a: string, b: string) { return this.roomOf.get(a) === this.roomOf.get(b) || this.doorEdges.has(edge(a, b)); }
+  private passable(ax: number, az: number, bx: number, bz: number) {
+    const a = this.cellAt(ax, az), b = this.cellAt(bx, bz);
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const [x1, z1] = parse(a), [x2, z2] = parse(b);
+    return Math.abs(x1 - x2) + Math.abs(z1 - z2) === 1 ? this.passEdge(a, b) : this.roomOf.get(a) === this.roomOf.get(b);
   }
   private inGarden(x: number, z: number) { return this.cells.has(key(Math.floor(x), Math.floor(z))); }
   private blocked(x: number, z: number) { return this.blocks.some((b) => x > b.x0 - 0.14 && x < b.x1 + 0.14 && z > b.z0 - 0.14 && z < b.z1 + 0.14); }
-  /** Dans l'appartement, à au moins une demi-largeur de chat des murs et hors des meubles. */
+  /** Dans la maison, à au moins une demi-largeur de chat des murs et cloisons (sauf aux portes) et hors des meubles. */
   private free(x: number, z: number) {
-    const m = 0.14;
-    return this.inGarden(x - m, z) && this.inGarden(x + m, z) && this.inGarden(x, z - m) && this.inGarden(x, z + m) && !this.blocked(x, z);
+    const m = 0.14, c = this.cellAt(x, z);
+    if (!c) return false;
+    for (const [sx, sz] of [[x - m, z], [x + m, z], [x, z - m], [x, z + m]]) {
+      const s2 = this.cellAt(sx, sz);
+      if (!s2 || (s2 !== c && !this.passEdge(c, s2))) return false;
+    }
+    return !this.blocked(x, z);
   }
 
   private update(dt: number) {
@@ -587,11 +726,13 @@ export class Garden3D {
       }
       else {
         a.faceYaw = undefined;
-        const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
-        if (d < 0.1) { this.idle(a); this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
+        const [gx, gz] = a.path[0] ?? [a.tx, a.tz];
+        const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
+        if (d < 0.1 && a.path.length) a.path.shift();   // étape franchie (porte) : on continue
+        else if (d < 0.1) { this.idle(a); this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
         else {
           const speed = 0.42, nx = a.x + (dx / d) * speed * dt, nz = a.z + (dz / d) * speed * dt;
-          const ok = (x: number, z: number) => (a.perched ? this.inGarden(x, z) : this.free(x, z));
+          const ok = (x: number, z: number) => (a.perched ? this.inGarden(x, z) : this.free(x, z)) && this.passable(a.x, a.z, x, z);
           if (ok(nx, nz)) { a.x = nx; a.z = nz; } else if (ok(nx, a.z)) a.x = nx; else if (ok(a.x, nz)) a.z = nz; else { this.retarget(a, true); a.wait = 0.4; a.act = 'sit'; }
           let dy = Math.atan2(dx, dz) - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           a.yaw += dy * Math.min(1, dt * 6);
@@ -604,7 +745,7 @@ export class Garden3D {
       const A = list[i], B = list[j];
       if (this.arrive && (A === this.arrive.a || B === this.arrive.a)) continue;
       const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
-      if (d < 0.38 && d > 0.001) { const p = ((0.38 - d) / d) * 0.5 * Math.min(1, dt * 8); [[A, -1], [B, 1]].forEach(([c, s]) => { const nx = (c as Agent).x + dx * p * (s as number), nz = (c as Agent).z + dz * p * (s as number); if ((c as Agent).perched ? this.inGarden(nx, nz) : this.free(nx, nz)) { (c as Agent).x = nx; (c as Agent).z = nz; } }); }
+      if (d < 0.38 && d > 0.001) { const p = ((0.38 - d) / d) * 0.5 * Math.min(1, dt * 8); [[A, -1], [B, 1]].forEach(([c, s]) => { const nx = (c as Agent).x + dx * p * (s as number), nz = (c as Agent).z + dz * p * (s as number); if (((c as Agent).perched ? this.inGarden(nx, nz) : this.free(nx, nz)) && this.passable((c as Agent).x, (c as Agent).z, nx, nz)) { (c as Agent).x = nx; (c as Agent).z = nz; } }); }
     }
     for (const a of list) {
       if (this.arrive?.a === a) continue;
@@ -674,6 +815,7 @@ export class Garden3D {
     try { this.renderer.domElement.setPointerCapture(pointerId); } catch { /* ignore */ }
     meow(pd.a.pitch);
     if (navigator.vibrate) navigator.vibrate(15);
+    this.o.onEvent?.('grab');
   }
   /** Toucher simple : le chat s'arrête et se tourne vers la caméra. */
   private faceCamera(a: Agent) {
@@ -706,14 +848,16 @@ export class Garden3D {
   }
   private drop(a: Agent) {
     this.held = null; a.act = 'sit';
-    if (this.surfAt(a.x, a.z) > 0) { a.perched = true; a.wait = 6 + Math.random() * 6; }       // posé sur un meuble : il y reste un moment
+    const room = this.roomAt(a.x, a.z);
+    if (this.surfAt(a.x, a.z) > 0) { a.perched = true; a.wait = 6 + Math.random() * 6; this.o.onEvent?.('perch'); }       // posé sur un meuble : il y reste un moment
     else if (!this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; a.wait = 1.2; } // sur un meuble sans surface : il se retrouve à côté
     else a.wait = 1.2;
     a.tx = a.x; a.tz = a.z; this.retarget(a, true);
+    if (room) this.o.onEvent?.('drop', room);
   }
   private onUp(e: PointerEvent, cancelled = false) {
     this.ids.delete(e.pointerId);
-    if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); } return; }
+    if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
@@ -724,7 +868,11 @@ export class Garden3D {
       if (!wasHeld && !cancelled) {
         const now = performance.now(), lt = this.lastTap;
         if (lt && lt.id === pd.a.id && now - lt.t < 400) { this.lastTap = null; this.o.onCat(pd.a.id); } // double toucher : la fiche
-        else { this.lastTap = { id: pd.a.id, t: now }; this.faceCamera(pd.a); }                         // toucher : il se tourne vers toi
+        else {                                                                                          // toucher : il se tourne vers toi
+          const asleep = pd.a.wait > 0 && pd.a.act === 'sleep';
+          this.lastTap = { id: pd.a.id, t: now }; this.faceCamera(pd.a);
+          this.o.onEvent?.('pet'); if (asleep) this.o.onEvent?.('sleep');
+        }
       }
       return;
     }
