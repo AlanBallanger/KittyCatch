@@ -89,6 +89,8 @@ export interface GardenOpts {
   onRemoved?: (k: Kind[]) => void;
   /** gestes du joueur, pour les quêtes du jour */
   onEvent?: (t: 'pet' | 'sleep' | 'grab' | 'perch' | 'drop' | 'move', arg?: string) => void;
+  /** la pièce au centre de l'écran a changé (on a fait glisser la vue) */
+  onRoom?: (r: RoomId) => void;
 }
 
 /** Halo vert doux autour d'un rectangle w × d (m) : le halo dépasse le meuble de ~12 cm, flou compris. */
@@ -307,7 +309,15 @@ export class Garden3D {
     if (!first && this.controls) this.refit(true);
   }
   /** Pièce visible au centre de l'écran. */
-  currentRoom(): RoomId { const t = this.controls.target; return this.roomAt(t.x, t.z) ?? 'salon'; }
+  currentRoom(): RoomId { const t = this.controls.target; return this.nearestRoom(t.x, t.z); }
+  /** Pièce sous un point, ou la plus proche si le point tombe dans le vide (pièces moins profondes que le salon). */
+  private nearestRoom(x: number, z: number): RoomId {
+    const r = this.roomAt(x, z); if (r) return r;
+    let best: RoomId = this.lastRoom, d = 1e9;
+    this.roomOf.forEach((room, k) => { const [cx, cz] = parse(k), dd = (cx + 0.5 - x) ** 2 + (cz + 0.5 - z) ** 2; if (dd < d) { d = dd; best = room; } });
+    return best;
+  }
+  private lastRoom: RoomId = 'salon';
   /** Fait glisser la vue jusqu'à une pièce. */
   focusRoom(r: RoomId) {
     const b = this.bounds(r), t = this.controls.target, dx = b.cx - t.x, dz = b.cz - t.z;
@@ -909,6 +919,9 @@ export class Garden3D {
       const dx = nx - t.x, dz = nz - t.z;
       if (dx || dz || t.y) { t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.camera.position.y -= t.y; t.y = 0; }
     }
+    // pièce au centre de l'écran : prévenir quand elle change (le catalogue d'« Agencer » en dépend)
+    const cr = this.nearestRoom(t.x, t.z);
+    if (cr !== this.lastRoom) { this.lastRoom = cr; this.o.onRoom?.(cr); }
     this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.loop);
   }

@@ -293,6 +293,7 @@ function renderGarden() {
       furniture: meta.furniture ?? defaultLayout(),
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
       onEvent: (t, arg) => void quest([[t, arg]]),
+      onRoom: () => { if (arranging) updateGardenPanel(); },
       onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
@@ -309,8 +310,33 @@ function buyFurniture(k: Kind) {
   void db.setMeta(meta); updateHeader(); updateGardenPanel();
   if (!st) void quest([['buy']]);
 }
-const FURN_ICON: Record<string, string> = { canape: '🛋️', table: '☕', tapis: '🟫', arbre: '🌳', panier: '🧺', plante: '🪴', biblio: '📚', lampe: '💡', gamelles: '🥣',
-  frigo: '🧊', evier: '🚰', cuisiniere: '🍳', tablerepas: '🍽️', lit: '🛏️', armoire: '👔', chevet: '🕯️', commode: '🗄️' };
+/** Aperçus des meubles : petites versions dessinées, aux couleurs des modèles 3D. */
+const fi = (d: string) => `<svg viewBox="0 0 40 40" width="34" height="34">${d}</svg>`;
+const FURN_ICON: Record<string, string> = {
+  canape: fi('<rect x="6" y="10" width="28" height="12" rx="3" fill="#d98a8a"/><rect x="4" y="18" width="7" height="12" rx="3" fill="#c97777"/><rect x="29" y="18" width="7" height="12" rx="3" fill="#c97777"/><rect x="10" y="20" width="20" height="8" rx="2" fill="#efb0b0"/><rect x="8" y="30" width="3" height="4" fill="#8a5a3c"/><rect x="29" y="30" width="3" height="4" fill="#8a5a3c"/>'),
+  table: fi('<rect x="5" y="16" width="30" height="5" rx="1.5" fill="#c99a62"/><rect x="8" y="21" width="3" height="11" fill="#a87b4d"/><rect x="29" y="21" width="3" height="11" fill="#a87b4d"/><rect x="18" y="11" width="4" height="5" rx="1" fill="#e8a0b0"/>'),
+  tapis: fi('<rect x="4" y="11" width="32" height="18" rx="3" fill="#9fd3c7"/><rect x="8" y="15" width="24" height="10" rx="2" fill="#c7ece2"/>'),
+  arbre: fi('<rect x="18" y="8" width="4" height="26" fill="#d9c4a5"/><rect x="9" y="30" width="22" height="5" rx="2" fill="#c9b08c"/><ellipse cx="20" cy="8" rx="8" ry="3" fill="#f0b8a8"/><rect x="10" y="19" width="12" height="3" rx="1.5" fill="#c9b08c"/><circle cx="11" cy="24" r="2" fill="#e8a0b0"/>'),
+  panier: fi('<ellipse cx="20" cy="26" rx="15" ry="7" fill="#c99a62"/><ellipse cx="20" cy="23" rx="12" ry="5" fill="#f4e2d0"/><path d="M5 26 Q20 36 35 26" fill="none" stroke="#a87b4d" stroke-width="2"/>'),
+  plante: fi('<path d="M13 24h14l-2 11H15z" fill="#d98a5a"/><ellipse cx="20" cy="16" rx="9" ry="9" fill="#5fae6e"/><ellipse cx="14" cy="13" rx="5" ry="6" fill="#4f9a5e"/><ellipse cx="26" cy="12" rx="4" ry="6" fill="#6cc07b"/>'),
+  biblio: fi('<rect x="8" y="4" width="24" height="32" rx="1.5" fill="#a87b4d"/><rect x="10" y="7" width="20" height="8" fill="#7a5638"/><rect x="10" y="18" width="20" height="8" fill="#7a5638"/><rect x="11" y="8" width="3" height="7" fill="#9a8ad6"/><rect x="15" y="8" width="3" height="7" fill="#e8a070"/><rect x="19" y="9" width="3" height="6" fill="#7fc7d9"/><rect x="11" y="19" width="3" height="7" fill="#f0c75e"/><rect x="15" y="19" width="3" height="7" fill="#8fd6a0"/><rect x="20" y="19" width="3" height="7" fill="#e07a7a"/>'),
+  lampe: fi('<path d="M13 6h14l3 9H10z" fill="#ffe08a"/><rect x="19" y="15" width="2" height="17" fill="#6b5a4a"/><ellipse cx="20" cy="34" rx="7" ry="2.5" fill="#6b5a4a"/>'),
+  gamelles: fi('<path d="M3 24h15l-2 7H5z" fill="#7fc7d9"/><ellipse cx="10.5" cy="24" rx="7.5" ry="2" fill="#a0714a"/><path d="M22 24h15l-2 7H24z" fill="#e8a0b0"/><ellipse cx="29.5" cy="24" rx="7.5" ry="2" fill="#bfe8f5"/>'),
+  frigo: fi('<rect x="11" y="3" width="18" height="34" rx="3" fill="#e9f1f4" stroke="#b9c6cc" stroke-width="1.5"/><path d="M11 15h18" stroke="#b9c6cc" stroke-width="1.5"/><rect x="13.5" y="8" width="2" height="5" rx="1" fill="#9aa9b0"/><rect x="13.5" y="18" width="2" height="7" rx="1" fill="#9aa9b0"/><rect x="22" y="19" width="3" height="3" fill="#ff9fb0"/>'),
+  evier: fi('<rect x="4" y="18" width="32" height="16" rx="2" fill="#f2ece2"/><rect x="3" y="15" width="34" height="4" rx="1.5" fill="#9aa7ad"/><rect x="9" y="15.5" width="12" height="2" fill="#c9d6dc"/><path d="M15 15V9h5" fill="none" stroke="#b0bcc2" stroke-width="2" stroke-linecap="round"/><path d="M20 21v11" stroke="#d7cdbd" stroke-width="1"/>'),
+  cuisiniere: fi('<rect x="8" y="12" width="24" height="23" rx="2" fill="#f4f4f2" stroke="#d6d6d2" stroke-width="1"/><rect x="7" y="10" width="26" height="4" rx="1.5" fill="#3b3b40"/><circle cx="14" cy="9" r="2.5" fill="#1f1f22"/><circle cx="26" cy="9" r="2.5" fill="#1f1f22"/><rect x="11" y="19" width="18" height="11" rx="1.5" fill="#2c2f36"/><rect x="13" y="16" width="14" height="1.5" rx=".7" fill="#9aa9b0"/>'),
+  tablerepas: fi('<rect x="6" y="16" width="28" height="4" rx="1.5" fill="#c99a62"/><rect x="9" y="20" width="2.5" height="13" fill="#a87b4d"/><rect x="28.5" y="20" width="2.5" height="13" fill="#a87b4d"/><rect x="1" y="12" width="3" height="21" rx="1" fill="#b98a5a"/><rect x="1" y="24" width="7" height="2.5" fill="#e9aaaa"/><rect x="36" y="12" width="3" height="21" rx="1" fill="#b98a5a"/><rect x="32" y="24" width="7" height="2.5" fill="#e9aaaa"/><ellipse cx="15" cy="15" rx="3.5" ry="1.2" fill="#fff"/><ellipse cx="25" cy="15" rx="3.5" ry="1.2" fill="#fff"/>'),
+  lit: fi('<rect x="3" y="8" width="5" height="25" rx="1.5" fill="#a87b4d"/><rect x="3" y="22" width="34" height="8" rx="2" fill="#b98a5a"/><rect x="8" y="17" width="29" height="6" rx="2" fill="#fbf6ee"/><rect x="17" y="15" width="20" height="8" rx="2.5" fill="#9fb8e8"/><rect x="9" y="13" width="8" height="5" rx="2" fill="#ffffff"/><rect x="5" y="30" width="2.5" height="4" fill="#8a5a3c"/><rect x="33" y="30" width="2.5" height="4" fill="#8a5a3c"/>'),
+  armoire: fi('<rect x="9" y="3" width="22" height="31" rx="1.5" fill="#c9a57a"/><rect x="8" y="2" width="24" height="3" rx="1" fill="#b38a5c"/><path d="M20 6v26" stroke="#9c7146" stroke-width="1.2"/><rect x="17.5" y="16" width="1.5" height="5" rx=".7" fill="#f0e2c8"/><rect x="21" y="16" width="1.5" height="5" rx=".7" fill="#f0e2c8"/><rect x="10" y="34" width="3" height="3" fill="#9c7146"/><rect x="27" y="34" width="3" height="3" fill="#9c7146"/>'),
+  chevet: fi('<rect x="10" y="20" width="20" height="15" rx="1.5" fill="#c99a62"/><path d="M11 27h18" stroke="#9c7146" stroke-width="1"/><rect x="18" y="23" width="4" height="1.5" rx=".7" fill="#f0e2c8"/><rect x="19.2" y="11" width="1.6" height="9" fill="#7a6a5a"/><path d="M15 5h10l2 7H13z" fill="#ffe9b8"/>'),
+  commode: fi('<rect x="5" y="12" width="30" height="21" rx="1.5" fill="#e9d5b5"/><rect x="4" y="10" width="32" height="3" rx="1" fill="#c99a62"/><path d="M6 19h28M6 26h28" stroke="#c9b08c" stroke-width="1"/><circle cx="20" cy="16" r="1.2" fill="#a87b4d"/><circle cx="20" cy="22.5" r="1.2" fill="#a87b4d"/><circle cx="20" cy="29.5" r="1.2" fill="#a87b4d"/><rect x="9" y="4" width="5" height="6" rx="1.5" fill="#7fc7d9"/>'),
+};
+/** Meubles proposés selon la pièce affichée. */
+const ROOM_CATALOG: Record<RoomId, Kind[]> = {
+  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'gamelles'],
+  cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'gamelles', 'plante', 'tapis'],
+  chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe'],
+};
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
@@ -321,9 +347,11 @@ function updateGardenPanel() {
   if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
     if (side) {
-      side.innerHTML = CATALOG.filter((c) => !c.room || unlocked(meta, c.room)).map((c) => {
+      const room = garden?.currentRoom() ?? 'salon';
+      side.dataset.room = room;
+      side.innerHTML = ROOM_CATALOG[room].map((k) => CATALOG.find((c) => c.k === k)!).map((c) => {
         const st = meta.stock?.[c.k] ?? 0, can = st > 0 || meta.coins >= PRICE[c.k];
-        return `<button data-add="${c.k}" class="${can ? '' : 'poor'}" aria-label="${c.label}"><span class="ic">${FURN_ICON[c.k] ?? '▫️'}</span><small class="${st ? 'stk' : ''}">${st ? '×' + st : PRICE[c.k] + coinIcon}</small></button>`;
+        return `<button data-add="${c.k}" class="${can ? '' : 'poor'}" aria-label="${c.label}"><span class="ic">${FURN_ICON[c.k] ?? ''}</span><small class="${st ? 'stk' : ''}">${st ? '×' + st : PRICE[c.k] + coinIcon}</small></button>`;
       }).join('');
       side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => buyFurniture(b.dataset.add as Kind)));
     }

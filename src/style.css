@@ -482,3 +482,4 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .rtabs .rtab.rdy .lk { right:calc(50% - 24px); }
 .growrow .primary.go svg:not(.coin) { width:28px; height:28px; }
 .growrow .primary.go .coin { width:22px; height:22px; }
+.sidetabs .ic { display:grid; place-items:center; height:36px; } .sidetabs .ic svg { width:36px; height:36px; display:block; }
