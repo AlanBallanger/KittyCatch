@@ -390,19 +390,15 @@ function renderProfile() {
   $('#screen').innerHTML = `
     <section class="profile">
       <div class="pcard">
-        <div class="pav">${last ? catImg(last.hex, last.eyes, 72, false, traitsOf(last)) : '<span>🐾</span>'}</div>
-        <label class="field">Ton salon
-          <input id="home" maxlength="24" placeholder="Chez moi" value="${esc(meta.home ?? '')}" />
-        </label>
-      </div>
-      <div class="pstats">
-        <div><b>${cats.length}</b><small>chats</small></div>
-        <div><b>${BASE_SIZE * BASE_SIZE + meta.cells.length}</b><small>m²</small></div>
-        <div><b>${earned}/${BADGES.length}</b><small>badges</small></div>
+        <div class="pav">${last ? catImg(last.hex, last.eyes, 60, false, traitsOf(last)) : '<span>🐾</span>'}</div>
+        <div class="pinfo">
+          <input id="home" maxlength="24" placeholder="Nom de ton salon" aria-label="Nom de ton salon" value="${esc(meta.home ?? '')}" />
+          <div class="pchips"><span>🐱 <b>${cats.length}</b></span><span>▦ <b>${BASE_SIZE * BASE_SIZE + meta.cells.length}</b> m²</span><span>🏅 <b>${earned}</b></span></div>
+        </div>
       </div>
       <div class="seg">
-        <button data-v="col" class="${pview === 'col' ? 'on' : ''}">Collection</button>
-        <button data-v="bad" class="${pview === 'bad' ? 'on' : ''}">Badges</button>
+        <button data-v="col" aria-label="Collection" class="${pview === 'col' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>${new Set(cats.map((c) => c.family)).size}/${FAMILIES.length}</button>
+        <button data-v="bad" aria-label="Badges" class="${pview === 'bad' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="9" r="6"/><path d="M8 14l-2 7 6-3 6 3-2-7z"/></svg>${earned}/${BADGES.length}</button>
       </div>
       <div id="pview"></div>
       <div class="settings">

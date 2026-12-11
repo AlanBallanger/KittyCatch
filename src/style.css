@@ -290,3 +290,19 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .opt.ico.bin { color:#d1495b; }
 .done { width:100%; height:50px; border-radius:18px; background:#5cc98a; color:#fff; display:grid; place-items:center; box-shadow:0 4px 0 #3fa56c; }
 .done:active { transform:translateY(2px); box-shadow:0 2px 0 #3fa56c; }
+
+/* profil compact, badges en 3 colonnes */
+.pcard { padding:8px 10px; gap:10px; }
+.pav { width:60px; height:60px; border-radius:18px; font-size:28px; }
+.pinfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.pinfo input { padding:7px 10px; font-size:16px; border-radius:12px; }
+.pchips { display:flex; gap:6px; flex-wrap:wrap; }
+.pchips span { background:#fff; border:2px solid var(--line); border-radius:99px; padding:2px 9px; font-size:13px; font-weight:700; color:var(--soft); }
+.pchips b { color:var(--ink); }
+.seg button { display:flex; align-items:center; justify-content:center; gap:7px; font-size:15px; }
+.bgrid { grid-template-columns:repeat(3,1fr); gap:6px; }
+.bcard { padding:8px 4px; border-radius:16px; }
+.bcard .medal { width:42px; height:42px; font-size:21px; border-width:2px; }
+.bcard b { font-size:12px; line-height:1.15; margin-top:3px; }
+.bcard small { font-size:10px; line-height:1.15; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.bcard em { font-size:10px; }
