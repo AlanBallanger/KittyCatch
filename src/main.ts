@@ -720,6 +720,30 @@ function toast(t: string, icon?: string) {
   }, start - now);
 }
 
+// ---------- plein écran Android : au retour dans l'app, la barre d'état peut revenir (bande noire) ----------
+// On remesure l'écran plusieurs fois après le retour, et si l'app est plus petite qu'à l'ouverture,
+// on redemande le plein écran au premier toucher (le navigateur l'exige pendant un geste).
+{
+  const root = document.documentElement;
+  let fullH = window.innerHeight, needFs = false;
+  const setH = () => { root.style.setProperty('--app-h', `${window.innerHeight}px`); fullH = Math.max(fullH, window.innerHeight); };
+  const fsMode = () => matchMedia('(display-mode: fullscreen)').matches;
+  const onResume = () => {
+    if (document.visibilityState !== 'visible') return;
+    [0, 120, 400, 1000].forEach((t) => setTimeout(() => { setH(); window.dispatchEvent(new Event('resize')); }, t));
+    if (fsMode()) needFs = true;
+  };
+  setH();
+  window.addEventListener('resize', setH);
+  document.addEventListener('visibilitychange', onResume);
+  window.addEventListener('pageshow', onResume);
+  window.addEventListener('pointerdown', () => {
+    if (!needFs) return;
+    needFs = false;
+    if (window.innerHeight < fullH - 8 && root.requestFullscreen) root.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refusé : tant pis */ });
+  }, { capture: true });
+}
+
 // ---------- quêtes du jour ----------
 /** Tire les quêtes du jour si on a changé de jour. */
 function syncQuests() {

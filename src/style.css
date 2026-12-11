@@ -1,7 +1,7 @@
 :root { --bg:#fff4e6; --ink:#4a3a3d; --soft:#8c7a7d; --peach:#ff9a76; --peach-d:#f27d55; --mint:#8fd6b0; --card:#fffaf3; --line:#f0dfc9; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:ui-rounded,'SF Pro Rounded','Nunito','Segoe UI',system-ui,sans-serif; overscroll-behavior:none; }
-#app { height:100dvh; max-width:520px; margin:0 auto; display:flex; flex-direction:column; }
+#app { height:var(--app-h, 100dvh); max-width:520px; margin:0 auto; display:flex; flex-direction:column; }
 button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
 .top { display:flex; align-items:center; justify-content:space-between; padding:calc(2px + env(safe-area-inset-top)) 16px 2px; }
 .top h1 { margin:0; font-size:26px; letter-spacing:-.5px; font-weight:900; color:var(--peach-d); }
