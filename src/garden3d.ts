@@ -194,13 +194,46 @@ export class Garden3D {
   /** Recul maximal : on voit le bas du sol (bord avant) et le haut du mur du fond, pas plus. La largeur peut déborder (on se déplace). */
   private roomFit(): number {
     const b = this.bounds(), t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
-    const pts = [[b.x0, 0, b.z1], [b.x1, 0, b.z1], [b.cx, 2.6, b.z0]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const front = [[b.x0, 0, b.z1], [b.x1, 0, b.z1]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const top = [[b.x0, 2.6, b.z0], [b.x1, 2.6, b.z0]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    let last = 3;
     for (let d = 3; d < 90; d += 0.1) {
       this.place(t, b.cx, b.cz, d);
-      const ys = pts.map((p) => p.clone().project(t).y);
-      if (Math.min(...ys) > -0.76 && Math.max(...ys) < 0.86) return d;   // le premier recul où tout le sol avant et le haut du mur rentrent
+      const span = Math.min(...top.map((p) => p.clone().project(t).y)) - Math.max(...front.map((p) => p.clone().project(t).y));
+      if (span < 0.86 + 0.76) return last;   // plus loin, on verrait du vide : bord avant du sol en bas, haut du mur en haut
+      last = d;
     }
     return 90;
+  }
+  private tcam: THREE.PerspectiveCamera | null = null;
+  /** Plage de la cible (x, z) autorisée à cette distance : les bords de la pièce ne dépassent jamais ceux de l'écran. */
+  private panRange(d: number) {
+    const b = this.bounds();
+    const t = (this.tcam ??= new THREE.PerspectiveCamera(55, 1, 0.05, 160));
+    t.fov = this.camera.fov; t.aspect = this.camera.aspect; t.updateProjectionMatrix();
+    const v = new THREE.Vector3();
+    const R = [[b.x1, 0, b.z1], [b.x1, 2.6, b.z1], [b.x1, 0, b.z0], [b.x1, 2.6, b.z0]], L = [[b.x0, 0, b.z1], [b.x0, 2.6, b.z1], [b.x0, 0, b.z0], [b.x0, 2.6, b.z0]];
+    const FR = [[b.x0, 0, b.z1], [b.x1, 0, b.z1]], TOP = [[b.x0, 2.6, b.z0], [b.x1, 2.6, b.z0]];
+    // projection d'un groupe de points ; ceux qui sont derrière la caméra sont ignorés (valeur par défaut si tous le sont)
+    const ndc = (tx: number, tz: number, pts: number[][], k: 'x' | 'y', fn: (...a: number[]) => number, none: number) => {
+      this.place(t, tx, tz, d);
+      const vals: number[] = [];
+      for (const [x, y, z] of pts) { v.set(x, y, z); if (v.clone().applyMatrix4(t.matrixWorldInverse).z > -0.05) continue; vals.push(v.project(t)[k]); }
+      return vals.length ? fn(...vals) : none;
+    };
+    // dichotomie sur une fonction monotone : plus grande valeur de s dans [lo, hi] telle que ok(s)
+    const maxOk = (lo: number, hi: number, ok: (s: number) => boolean) => { if (!ok(lo)) return lo; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return lo; };
+    const W = Math.max(b.x1 - b.x0, b.z1 - b.z0) + 8;
+    // bord droit de la pièce ≥ bord droit de l'écran  ⇒  cible.x ≤ x1max
+    const x1 = maxOk(b.cx - W, b.cx + W, (s) => ndc(s, b.cz, R, 'x', Math.max, -9) >= 1);
+    // bord gauche ≤ bord gauche de l'écran  ⇒  cible.x ≥ x0min  (on teste l'opposé)
+    const x0 = b.cx + W - maxOk(0, 2 * W, (s) => ndc(b.cx + W - s, b.cz, L, 'x', Math.min, 9) <= -1);
+    // bord avant du sol sous la ligne basse de l'écran  ⇒  cible.z ≤ z1max
+    const z1 = maxOk(b.cz - W, b.cz + W, (s) => ndc(b.cx, s, FR, 'y', Math.max, -9) <= -0.76);
+    // haut du mur du fond au-dessus de la ligne haute  ⇒  cible.z ≥ z0min
+    const z0 = b.cz + W - maxOk(0, 2 * W, (s) => ndc(b.cx, b.cz + W - s, TOP, 'y', Math.min, -9) >= 0.86);
+    const rx = x0 > x1 ? [b.cx, b.cx] : [x0, x1], rz = z0 > z1 ? [(z0 + z1) / 2, (z0 + z1) / 2] : [z0, z1];
+    return { x0: rx[0], x1: rx[1], z0: rz[0], z1: rz[1] };
   }
   /** reset : on recentre et on remet le zoom au maximum de recul ; sinon on met juste à jour la limite. */
   private refit(reset: boolean) {
@@ -720,14 +753,14 @@ export class Garden3D {
     this.haloMat.opacity = 0.65 + 0.3 * pu;
     this.glowMeshes.forEach((m) => { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.28 + 0.22 * pu; });
     this.controls.update();
-    // plus on est dézoomé, moins on peut déplacer la vue ; au zoom minimum le jardin reste centré
-    const bb = this.bounds(), t = this.controls.target;
-    const dist = this.camera.position.distanceTo(t), span = Math.max(0.001, this.controls.maxDistance - this.controls.minDistance);
-    const f = Math.min(1, Math.max(0, (this.controls.maxDistance - dist) / span));
-    const hx = ((bb.x1 - bb.x0) / 2 + 1) * f, hz = ((bb.z1 - bb.z0) / 2 + 1) * f;
-    const nx = bb.cx + Math.min(hx, Math.max(-hx, t.x - bb.cx)), nz = bb.cz + Math.min(hz, Math.max(-hz, t.z - bb.cz));
-    const dx = nx - t.x, dz = nz - t.z;
-    if (dx || dz || t.y) { t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.camera.position.y -= t.y; t.y = 0; }
+    // déplacement limité à la pièce : on va jusqu'aux bords gauche/droite, sans voir sous le sol du bas ni au-dessus du mur du fond
+    const t = this.controls.target;
+    if (!this.expand) {
+      const r = this.panRange(this.camera.position.distanceTo(t));
+      const nx = Math.min(r.x1, Math.max(r.x0, t.x)), nz = Math.min(r.z1, Math.max(r.z0, t.z));
+      const dx = nx - t.x, dz = nz - t.z;
+      if (dx || dz || t.y) { t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.camera.position.y -= t.y; t.y = 0; }
+    }
     this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.loop);
   }
