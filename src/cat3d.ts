@@ -144,8 +144,8 @@ function platform(hex: string): THREE.Mesh {
 }
 
 /** Image (data URL) d'un chat 3D sur son socle ; null si WebGL est indisponible. */
-export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits } = {}): string | null {
-  const key = `${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
+export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean } = {}): string | null {
+  const key = `${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
   if (tr === undefined) {
@@ -161,7 +161,7 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(1.5, 3, 2.5); scene.add(sun);
   const rig = buildCat(hex, eyes, opts.traits);
   rig.tail.forEach((s, i) => { s.rotation.z = (i - 1) * 0.1; });
-  scene.add(rig.group, platform(hex));
+  scene.add(rig.group); if (!opts.noBase) scene.add(platform(hex));
   if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); });
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   cam.position.set(1.1, 0.92, 1.8); cam.lookAt(0, 0.2, 0.02);

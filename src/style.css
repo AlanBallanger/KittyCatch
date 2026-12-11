@@ -334,3 +334,13 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .dbar .primary { flex:1; }
 .dbar .trash { flex:none; width:54px; display:grid; place-items:center; border:2px solid #f0c9cf; border-radius:18px; background:#fff; padding:0; }
 .dbar .trash.armed { flex:1; width:auto; padding:0 12px; }
+
+/* toilettes : scène plus riche */
+.wc-cat { z-index:1; }
+.wc-bowl { z-index:0; }
+.wc-front { position:absolute; left:22px; top:138px; width:126px; height:50px; background:#fff; border-radius:0 0 60px 60px; box-shadow:inset 0 -8px 0 rgba(0,0,0,.06); z-index:3; }
+.wc-say { position:absolute; left:50%; top:-54px; transform:translateX(-50%); z-index:6; background:#fff; border:3px solid #2c5560; color:#2c5560; font-weight:900; font-size:18px; padding:6px 14px; border-radius:18px; white-space:nowrap; opacity:0; pointer-events:none; }
+.wc-drop { position:absolute; left:50%; top:130px; z-index:5; font-size:22px; pointer-events:none; }
+.wc-lid { z-index:4; }
+.dbar .trash.neutral { color:var(--soft); border-color:var(--line); }
+.sheet.detail .found { padding:8px 10px; } .sheet.detail .found .mini { width:64px; height:64px; }

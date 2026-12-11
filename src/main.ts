@@ -74,8 +74,8 @@ function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; 
 const trashIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
-const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits) => {
-  const u = catThumb(hex, eyes, { silhouette, traits });
+const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false) => {
+  const u = catThumb(hex, eyes, { silhouette, traits, noBase });
   return u ? `<img class="cat3" src="${u}" alt=""${size ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
 };
 const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc83d" stroke="#e09a1a" stroke-width="1.5"/><circle cx="10" cy="10" r="5.2" fill="none" stroke="#e09a1a" stroke-width="1.5"/></svg>';
@@ -202,7 +202,7 @@ async function newCat(blob: Blob) {
   const fresh = !meta.families.includes(s.family);
   const num = meta.nextNum;
   m.innerHTML = `
-    <div class="overlay"><div class="sheet">
+    <div class="overlay"><div class="sheet detail">
       <div class="shot"><img src="${url}" alt="" /><div class="guide"></div></div>
       <div class="found">
         <span class="swatch" style="background:${s.hex}"></span>
@@ -213,8 +213,7 @@ async function newCat(blob: Blob) {
         <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
       </label>
       <div id="traits">${picker('court', 'ronde', 'moyen', s.hex)}</div>
-      <button class="primary" id="add">Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}</button>
-      <button class="ghost" id="cancel">Annuler</button>
+      <div class="dbar"><button class="primary" id="add">Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}</button><button class="danger trash neutral" id="cancel" aria-label="Annuler"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
   let coat: Coat = 'court', face: Face = 'ronde', body: Body = 'moyen';
@@ -507,36 +506,72 @@ function openDetail(id: string, backTo?: string) {
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
 }
 
-// Suppression : le chat est emmené aux toilettes, couvercle fermé, chasse tirée.
+// Suppression : le chat est emmené aux toilettes, couvercle fermé, chasse tirée (une vraie petite scène).
 async function flushFx(cat: Cat) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('animate' in HTMLElement.prototype)) return;
   const o = document.createElement('div');
   o.className = 'wcfx';
-  o.innerHTML = `<div class="wc-cap"><b>${esc(cat.name)}</b><span>file aux toilettes…</span></div>
+  o.innerHTML = `<div class="wc-cap"><b>${esc(cat.name)}</b><span id="wccap">file aux toilettes…</span></div>
     <div class="wc" id="wc">
-      <div class="wc-tank"><i class="wc-btn"></i></div>
+      <div class="wc-tank"><i class="wc-btn" id="wcbtn"></i></div>
       <div class="wc-lid" id="wclid"></div>
-      <div class="wc-cat" id="wccat">${catImg(cat.hex, cat.eyes, 110, false, traitsOf(cat))}</div>
       <div class="wc-bowl"><div class="wc-water" id="wcwater"></div></div>
+      <div class="wc-cat" id="wccat">${catImg(cat.hex, cat.eyes, 110, false, traitsOf(cat), true)}</div>
+      <div class="wc-front" id="wcfront"></div>
       <div class="wc-base"></div>
+      <div class="wc-say" id="wcsay"></div>
     </div><div class="wc-swirl" id="wcsw">🌀</div>`;
   document.body.appendChild(o);
   const A = (el: Element, k: Keyframe[], d: KeyframeAnimationOptions) => el.animate(k, { fill: 'forwards', ...d }).finished;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const Q = <T extends HTMLElement>(s: string) => o.querySelector<T>(s)!;
   try {
-    const wc = o.querySelector<HTMLElement>('#wc')!, cat3 = o.querySelector<HTMLElement>('#wccat')!, lid = o.querySelector<HTMLElement>('#wclid')!;
-    await A(o, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
-    await A(wc, [{ transform: 'translateY(40px) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 350, easing: 'ease-out' });
-    await A(lid, [{ transform: 'rotateX(0)' }, { transform: 'rotateX(-100deg)' }], { duration: 260 }); // couvercle ouvert
-    await A(cat3, [{ transform: 'translateY(-150px) rotate(-10deg)', opacity: 1 }, { transform: 'translateY(26px) rotate(0)', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.4,0,.9,.6)' });
-    await A(cat3, [{ transform: 'translateY(26px) scale(1)' }, { transform: 'translateY(34px) scaleY(.6)' }], { duration: 160 });
-    cat3.style.zIndex = '1';
-    await A(lid, [{ transform: 'rotateX(-100deg)' }, { transform: 'rotateX(0)' }], { duration: 300, easing: 'ease-in' }); // fermé
-    await A(wc, [{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 220 });
-    A(o.querySelector('.wc-btn')!, [{ transform: 'translateY(0)' }, { transform: 'translateY(4px)' }, { transform: 'translateY(0)' }], { duration: 300 });
-    const sw = o.querySelector<HTMLElement>('#wcsw')!;
-    A(sw, [{ opacity: 0, transform: 'rotate(0) scale(.4)' }, { opacity: 1, transform: 'rotate(720deg) scale(1.2)', offset: .6 }, { opacity: 0, transform: 'rotate(1200deg) scale(.2)' }], { duration: 1100 });
-    await A(wc, [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 900 });
-    await A(o, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 });
+    const wc = Q('#wc'), cat3 = Q('#wccat'), lid = Q('#wclid'), say = Q('#wcsay'), cap = Q('#wccap'), sw = Q('#wcsw');
+    const speak = (t: string, ms = 900) => { say.textContent = t; return A(say, [{ opacity: 0, transform: 'translateY(8px) scale(.5)' }, { opacity: 1, transform: 'translateY(0) scale(1.15)', offset: .3 }, { opacity: 1, transform: 'scale(1)', offset: .8 }, { opacity: 0, transform: 'translateY(-8px) scale(1)' }], { duration: ms }); };
+    const splash = (n: number, glyph: string, from: number) => {
+      for (let i = 0; i < n; i++) {
+        const d = document.createElement('span'); d.className = 'wc-drop'; d.textContent = glyph; wc.appendChild(d);
+        const a = (Math.PI * (0.15 + 0.7 * Math.random())), r = 50 + Math.random() * 70;
+        d.animate([{ transform: 'translate(0,0) scale(.5)', opacity: 1 }, { transform: `translate(${Math.cos(a) * r * (Math.random() < .5 ? -1 : 1)}px, ${-Math.sin(a) * r - from}px) scale(1.1)`, opacity: 1, offset: .55 }, { transform: `translate(${Math.cos(a) * r * 1.2 * (Math.random() < .5 ? -1 : 1)}px, 30px) scale(.8)`, opacity: 0 }], { duration: 750 + Math.random() * 300, easing: 'ease-out', fill: 'forwards' }).finished.then(() => d.remove());
+      }
+    };
+    await A(o, [{ opacity: 0 }, { opacity: 1 }], { duration: 350 });
+    await A(wc, [{ transform: 'translateY(60px) scale(.5)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .65 }, { transform: 'scale(.97)', offset: .85 }, { transform: 'none', opacity: 1 }], { duration: 650, easing: 'ease-out' });
+    await wait(250);
+    // 1. le chat est tenu au-dessus, il se débat
+    cap.textContent = 'Hé… on va où ?';
+    cat3.style.opacity = '1';
+    const struggle = cat3.animate([{ transform: 'translateY(-230px) rotate(-14deg)' }, { transform: 'translateY(-222px) rotate(14deg)' }, { transform: 'translateY(-230px) rotate(-14deg)' }], { duration: 380, iterations: 7, easing: 'ease-in-out' });
+    await Promise.all([struggle.finished, speak('Miaou ?!', 1100), wait(500).then(() => A(lid, [{ transform: 'rotateX(0)' }, { transform: 'rotateX(-112deg)' }, { transform: 'rotateX(-98deg)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.6,1)' }))]);
+    // 2. il comprend… et tremble
+    cap.textContent = 'Oh non… pas les toilettes !';
+    await A(cat3, [{ transform: 'translateY(-150px) rotate(0) scale(1)' }, { transform: 'translateY(-150px) rotate(-6deg) scale(1.08)' }, { transform: 'translateY(-150px) rotate(6deg) scale(1.08)' }, { transform: 'translateY(-150px) rotate(0) scale(1)' }], { duration: 700 });
+    await A(cat3, [{ transform: 'translateY(-150px) rotate(0)' }, { transform: 'translateY(-176px) rotate(-10deg)', offset: .35 }, { transform: 'translateY(46px) rotate(720deg)' }], { duration: 800, easing: 'cubic-bezier(.45,0,.85,.5)' });
+    // 3. plouf
+    await A(wc, [{ transform: 'translateY(0)' }, { transform: 'translateY(8px) scale(1.02,.97)' }, { transform: 'none' }], { duration: 220 });
+    splash(14, '💦', 30);
+    A(Q('#wcwater'), [{ transform: 'scale(1)' }, { transform: 'scale(1.35,1.6)' }, { transform: 'scale(1)' }], { duration: 450 });
+    await speak('PLOUF !', 1000);
+    cap.textContent = 'Ça sent bizarre ici…';
+    await A(cat3, [{ transform: 'translateY(46px) rotate(720deg)' }, { transform: 'translateY(40px) rotate(716deg)' }, { transform: 'translateY(46px) rotate(724deg)' }, { transform: 'translateY(40px) rotate(716deg)' }, { transform: 'translateY(46px) rotate(720deg)' }], { duration: 900 });
+    // 4. couvercle claqué
+    await A(lid, [{ transform: 'rotateX(-98deg)' }, { transform: 'rotateX(0)' }, { transform: 'rotateX(-14deg)', offset: .75 }, { transform: 'rotateX(0)' }], { duration: 420, easing: 'ease-in' });
+    A(wc, [{ transform: 'none' }, { transform: 'translateY(6px)' }, { transform: 'none' }], { duration: 200 });
+    await speak('Bonne nuit !', 800);
+    // 5. chasse
+    cap.textContent = 'Tire la chasse…';
+    await A(Q('#wcbtn'), [{ transform: 'translateY(0)' }, { transform: 'translateY(5px)' }, { transform: 'translateY(0)' }], { duration: 350 });
+    const shake = wc.animate([{ transform: 'translateX(0) rotate(0)' }, { transform: 'translateX(-5px) rotate(-1deg)' }, { transform: 'translateX(5px) rotate(1deg)' }, { transform: 'translateX(0) rotate(0)' }], { duration: 120, iterations: 18 });
+    lid.animate([{ transform: 'rotateX(0)' }, { transform: 'rotateX(-7deg)' }, { transform: 'rotateX(0)' }], { duration: 200, iterations: 9 });
+    A(sw, [{ opacity: 0, transform: 'rotate(0) scale(.3)' }, { opacity: 1, transform: 'rotate(900deg) scale(1.3)', offset: .55 }, { opacity: 1, transform: 'rotate(1500deg) scale(.9)', offset: .85 }, { opacity: 0, transform: 'rotate(1800deg) scale(.1)' }], { duration: 2100 });
+    for (let i = 0; i < 3; i++) { splash(6, '🫧', 60); await wait(300); }
+    speak('GLOU GLOU GLOU !', 1500);
+    await shake.finished;
+    // 6. calme plat
+    cat3.style.opacity = '0';
+    cap.textContent = 'Il est parti. Paix à sa moustache.';
+    await wait(900);
+    await A(o, [{ opacity: 1 }, { opacity: 0 }], { duration: 450 });
   } catch { /* animation interrompue */ }
   o.remove();
 }
