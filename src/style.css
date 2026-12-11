@@ -381,12 +381,6 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .qstrip li.ok .qt { text-decoration:line-through; color:var(--soft); }
 .qstrip li.ok em, .qlist li.ok em { color:#2f9e63; font-size:15px; }
 .quests { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
-.stampcard { background:#fff; border:2px solid var(--line); border-radius:20px; padding:12px; box-shadow:0 4px 0 var(--line); display:flex; flex-direction:column; gap:8px; align-items:center; text-align:center; }
-.stampcard small { color:var(--soft); font-weight:700; font-size:12px; }
-.stamps { display:grid; grid-template-columns:repeat(7, 1fr); gap:6px; width:100%; }
-.stamps span { aspect-ratio:1; border-radius:50%; border:2px dashed #d8c8b2; display:grid; place-items:center; font-size:18px; background:#fbf6ee; }
-.stamps span.on { border:2px solid var(--peach); background:#ffeadd; animation:stampin .35s ease-out; }
-@keyframes stampin { from { transform:scale(1.5) rotate(-20deg); opacity:0; } }
 .qlist li { display:flex; align-items:center; gap:10px; background:#fff; border:2px solid var(--line); border-radius:18px; padding:10px 12px; }
 .qlist li > div { flex:1; display:flex; flex-direction:column; gap:6px; }
 .qlist li b { font-size:14px; }

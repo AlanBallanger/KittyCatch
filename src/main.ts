@@ -8,7 +8,7 @@ import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
-import { ensureToday, applyEvent, questText, questIcon, doneCount, untilReset, isCapture, QUEST_REWARD, CARD_SIZE, CARD_REWARD, STAMP_AT, type QType } from './quests';
+import { ensureToday, applyEvent, questText, questIcon, doneCount, untilReset, isCapture, QUEST_REWARD, type QType } from './quests';
 import * as db from './store';
 import type { Cat, Meta } from './store';
 
@@ -659,8 +659,6 @@ async function quest(evs: [QType, string?, number?][]) {
     any = true;
     meta = { ...meta, quests: r.state, coins: meta.coins + r.coins };
     r.done.forEach((q) => toast(`✅ ${questText(q)} · +${QUEST_REWARD}`));
-    if (r.stamp && !r.card) toast(`🐾 Tampon du jour ! ${r.state.stamps}/${CARD_SIZE}`);
-    if (r.card) toast(`🎟️ Carte de tampons complète ! +${CARD_REWARD}`);
   }
   if (!any) return;
   await db.setMeta(meta); updateHeader();
@@ -676,21 +674,17 @@ const questRow = (q: NonNullable<Meta['quests']>['list'][number]) => {
 function updateQuestStrip() {
   const el = document.getElementById('qstrip'), q = meta.quests;
   if (!el || !q) return;
-  el.innerHTML = `<button class="qhead" id="qtoggle"><b>📋 Quêtes du jour</b><span>${doneCount(q)}/3 · 🐾 ${q.stamps}/${CARD_SIZE}</span><i>${qOpen ? '▴' : '▾'}</i></button>${qOpen ? `<ul>${q.list.map(questRow).join('')}</ul>` : ''}`;
+  el.innerHTML = `<button class="qhead" id="qtoggle"><b>📋 Quêtes du jour</b><span>${doneCount(q)}/3</span><i>${qOpen ? '▴' : '▾'}</i></button>${qOpen ? `<ul>${q.list.map(questRow).join('')}</ul>` : ''}`;
   $('#qtoggle').addEventListener('click', () => { qOpen = !qOpen; updateQuestStrip(); });
   el.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => { pview = 'qst'; go('profile'); }));
 }
-/** Onglet Quêtes du profil : carte de tampons, quêtes du jour, statistiques. */
+/** Onglet Quêtes du profil : quêtes du jour, statistiques. */
 function renderQuests(host: HTMLElement) {
   const q = meta.quests!, ms = untilReset(), h = Math.floor(ms / 3.6e6), mn = Math.floor((ms % 3.6e6) / 6e4);
   host.innerHTML = `<section class="quests">
-    <div class="stampcard">
-      <div class="stamps">${Array.from({ length: CARD_SIZE }, (_, i) => `<span class="${i < q.stamps ? 'on' : ''}">${i < q.stamps ? '🐾' : i === CARD_SIZE - 1 ? '🎁' : ''}</span>`).join('')}</div>
-      <small>${STAMP_AT} quêtes réussies dans la journée = 1 tampon · ${CARD_SIZE} tampons = +${CARD_REWARD} ${coinIcon}</small>
-    </div>
     <ul class="qlist">${q.list.map((x) => { const ok = x.have >= x.goal; return `<li class="${ok ? 'ok' : ''}"><span class="qi">${questIcon(x)}</span><div><b>${questText(x)}</b><div class="bar"><i style="width:${Math.round((100 * x.have) / x.goal)}%"></i></div></div><em>${ok ? '✓' : `+${QUEST_REWARD}`}</em></li>`; }).join('')}</ul>
     <p class="qreset">Nouvelles quêtes dans ${h} h ${String(mn).padStart(2, '0')}</p>
-    <div class="pchips qstats"><span>📋 <b>${q.total}</b> réussies</span><span>🌟 <b>${q.perfect}</b> parfaites</span><span>🎟️ <b>${q.cards}</b> cartes</span></div>
+    <div class="pchips qstats"><span>📋 <b>${q.total}</b> réussies</span><span>🌟 <b>${q.perfect}</b> journées parfaites</span></div>
   </section>`;
 }
 /** De temps en temps, un petit rappel discret d'une quête à faire dans la maison. */

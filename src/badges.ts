@@ -60,7 +60,6 @@ export const BADGES: Badge[] = [
   { id: 'q100', icon: '🕵️', name: 'Agent très spécial', desc: 'Réussir 100 quêtes', group: 'Quêtes', tier: 3, p: (x) => count(x.meta.quests?.total ?? 0, 100) },
   { id: 'perfect', icon: '🌟', name: 'Journée parfaite', desc: 'Réussir les 3 quêtes d’un même jour', group: 'Quêtes', tier: 1, p: (x) => count(x.meta.quests?.perfect ?? 0, 1) },
   { id: 'perfect5', icon: '✨', name: 'Semaine en or', desc: '5 journées parfaites', group: 'Quêtes', tier: 2, p: (x) => count(x.meta.quests?.perfect ?? 0, 5) },
-  { id: 'card1', icon: '🎟️', name: 'Carte complète', desc: 'Remplir une carte de 7 tampons', group: 'Quêtes', tier: 2, p: (x) => count(x.meta.quests?.cards ?? 0, 1) },
   { id: 'abc', icon: '🔤', name: 'Abécédaire', desc: '10 chats avec des initiales différentes', group: 'Insolites', tier: 1, p: (x) => count(initials(x), 10) },
   { id: 'day3', icon: '📸', name: 'Journée chargée', desc: '3 chats attrapés le même jour', group: 'Insolites', tier: 1, p: (x) => count(maxDay(x), 3) },
   { id: 'night', icon: '🦉', name: 'Chat de gouttière', desc: 'Attraper un chat entre minuit et 5 h', group: 'Insolites', tier: 1, p: (x) => count(n(x, (c) => hour(c) < 5), 1) },

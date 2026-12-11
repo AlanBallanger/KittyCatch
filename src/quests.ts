@@ -4,19 +4,16 @@ import { unlocked } from './rooms';
 
 /**
  * Quêtes du jour : 3 petites missions par jour (1 capture + 2 dans la maison), tirées au sort à partir de la date.
- * 2 quêtes réussies dans la journée = 1 tampon ; 7 tampons = carte complète et grosse récompense.
  */
 export type QType = 'cap' | 'fam' | 'coat' | 'body' | 'pet' | 'sleep' | 'grab' | 'perch' | 'drop' | 'buy' | 'grow' | 'move' | 'rename';
 export interface Quest { id: string; t: QType; arg?: string; goal: number; have: number }
 export interface QuestState {
   day: string; list: Quest[];
-  /** tampons sur la carte en cours (0 à 6) */
-  stamps: number; stampedDay?: string;
-  /** cartes complètes, quêtes réussies, journées parfaites (3/3) */
-  cards: number; total: number; perfect: number;
+  /** quêtes réussies, journées parfaites (3/3) */
+  total: number; perfect: number;
 }
 
-export const QUEST_REWARD = 15, CARD_REWARD = 200, CARD_SIZE = 7, STAMP_AT = 2;
+export const QUEST_REWARD = 15;
 
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** Millisecondes avant minuit (nouvelles quêtes). */
@@ -56,7 +53,7 @@ function draw(m: Meta, day: string, hasCats: boolean): Quest[] {
 export function ensureToday(m: Meta, hasCats: boolean): QuestState | null {
   const q = m.quests, day = today();
   if (q?.day === day) return null;
-  return { stamps: 0, cards: 0, total: 0, perfect: 0, ...(q ?? {}), day, list: draw(m, day, hasCats) };
+  return { total: q?.total ?? 0, perfect: q?.perfect ?? 0, day, list: draw(m, day, hasCats) };
 }
 
 const FAM_FEM: Record<string, string> = { noir: 'noir', gris: 'gris', blanc: 'blanc', roux: 'roux', creme: 'crème', brun: 'brun' };
@@ -82,7 +79,7 @@ export const questIcon = (q: Quest) => ({ cap: '📸', fam: '🎨', coat: '🦁'
 export const isCapture = (q: Quest) => q.t === 'cap' || q.t === 'fam' || q.t === 'coat' || q.t === 'body';
 export const doneCount = (s?: QuestState) => s?.list.filter((q) => q.have >= q.goal).length ?? 0;
 
-export interface Progress { state: QuestState; done: Quest[]; coins: number; stamp: boolean; card: boolean }
+export interface Progress { state: QuestState; done: Quest[]; coins: number }
 /** Applique un évènement de jeu aux quêtes du jour. */
 export function applyEvent(s: QuestState, t: QType, arg?: string, n = 1): Progress | null {
   let changed = false; const done: Quest[] = [];
@@ -95,12 +92,6 @@ export function applyEvent(s: QuestState, t: QType, arg?: string, n = 1): Progre
   });
   if (!changed) return null;
   let state: QuestState = { ...s, list, total: s.total + done.length };
-  let coins = done.length * QUEST_REWARD, stamp = false, card = false;
-  const count = doneCount(state);
-  if (done.length && count >= STAMP_AT && state.stampedDay !== state.day) {
-    stamp = true; state = { ...state, stampedDay: state.day, stamps: state.stamps + 1 };
-    if (state.stamps >= CARD_SIZE) { card = true; coins += CARD_REWARD; state = { ...state, stamps: 0, cards: state.cards + 1 }; }
-  }
-  if (done.length && count === state.list.length) state = { ...state, perfect: state.perfect + 1 };
-  return { state, done, coins, stamp, card };
+  if (done.length && doneCount(state) === state.list.length) state = { ...state, perfect: state.perfect + 1 };
+  return { state, done, coins: done.length * QUEST_REWARD };
 }
