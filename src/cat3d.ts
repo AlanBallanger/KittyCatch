@@ -77,20 +77,26 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   }
   group.add(head);
 
-  // queue : segments chaînés qui se courbent vers le haut
+  // queue : un seul tube lisse et effilé, déformé par une chaîne de 4 os qui se courbent vers le haut
   const tail: THREE.Group[] = [];
-  let parent: THREE.Object3D = group;
   const tf = long ? 1.8 : nu ? 0.6 : 1;
-  const angles = [-1.15, 0.5, 0.5, 0.45];
-  angles.forEach((a, i) => {
-    const seg = new THREE.Group();
-    seg.position.set(0, i === 0 ? 0.27 + lift : 0.1, i === 0 ? -0.23 * BM[2] : 0);
-    seg.rotation.x = a;
-    const r = 0.032 * tf - i * 0.002;
-    const m = new THREE.Mesh(capsule(r, 0.1), bodyM); m.position.y = 0.05;
-    seg.add(m);
-    parent.add(seg); parent = seg; tail.push(seg);
-  });
+  const angles = [-1.15, 0.5, 0.5, 0.45], SEG = 0.1, TL = SEG * angles.length;
+  const r0 = 0.034 * tf, r1 = 0.024 * tf;
+  const tg = new THREE.CylinderGeometry(r1, r0, TL, 12, 24, true); tg.translate(0, TL / 2, 0);
+  const tp = tg.getAttribute('position'), idx: number[] = [], wts: number[] = [];
+  for (let i = 0; i < tp.count; i++) {
+    const t = Math.min(angles.length - 1 - 1e-4, Math.max(0, tp.getY(i) / SEG - 0.5)), b0 = Math.floor(t), f = t - b0;
+    idx.push(b0, Math.min(b0 + 1, angles.length - 1), 0, 0); wts.push(1 - f, f, 0, 0);
+  }
+  tg.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4)); tg.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wts, 4));
+  const bones: THREE.Bone[] = [];
+  angles.forEach((_, i) => { const bn = new THREE.Bone(); bn.position.set(0, i === 0 ? 0 : SEG, 0); if (i) bones[i - 1].add(bn); bones.push(bn); });
+  const tailRoot = new THREE.Group(); tailRoot.position.set(0, 0.27 + lift, -0.23 * BM[2]);
+  const tailMesh = new THREE.SkinnedMesh(tg, bodyM); tailMesh.frustumCulled = false;
+  tailRoot.add(bones[0], tailMesh); group.add(tailRoot);
+  group.updateMatrixWorld(true); tailMesh.bind(new THREE.Skeleton(bones));
+  const tipBall = new THREE.Mesh(ball(r1, 12, 8), bodyM); tipBall.position.y = SEG; bones[bones.length - 1].add(tipBall); // bout arrondi
+  bones.forEach((bn, i) => { bn.rotation.x = angles[i]; tail.push(bn as unknown as THREE.Group); });
 
   return { group, body, torso, head, legs, tail, eyes, pose: { sit: 0, wash: 0, stretch: 0, sleep: 0, look: 0, scruff: 0 } };
 }
