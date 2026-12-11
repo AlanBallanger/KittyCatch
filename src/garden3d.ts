@@ -51,8 +51,30 @@ interface Agent {
   wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string; pitch: number;
 }
 export interface GardenOpts {
-  container: HTMLElement; cats: Cat[]; extra: string[];
+  container: HTMLElement; cats: Cat[]; extra: string[]; arriving?: string;
   onCat: (id: string) => void; onSelect: () => void;
+}
+
+const cardboard = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 });
+/** Boîte en carton 75 × 50 × 60 cm, rabats mobiles. */
+function makeBox() {
+  const W = 0.75, H = 0.5, D = 0.6, T = 0.03;
+  const g = new THREE.Group(), body = cardboard('#cf9f66'), inner = cardboard('#8a6238');
+  const part = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, par: THREE.Object3D = g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); par.add(o); return o; };
+  part(W, T, D, inner, 0, T / 2, 0);
+  part(W, H, T, body, 0, H / 2, D / 2 - T / 2); part(W, H, T, body, 0, H / 2, -D / 2 + T / 2);
+  part(T, H, D, body, -W / 2 + T / 2, H / 2, 0); part(T, H, D, body, W / 2 - T / 2, H / 2, 0);
+  const flaps: THREE.Group[] = [];
+  const flap = (px: number, pz: number, ox: number, oz: number, w: number, d: number, y: number, col: string) => {
+    const pv = new THREE.Group(); pv.position.set(px, H, pz); part(w, 0.02, d, cardboard(col), ox, y, oz, pv); g.add(pv); flaps.push(pv); return pv;
+  };
+  flap(0, D / 2, 0, -D / 4, W, D / 2, 0.01, '#dcae72');   // 0 : avant
+  flap(0, -D / 2, 0, D / 4, W, D / 2, 0.01, '#dcae72');   // 1 : arrière
+  flap(-W / 2, 0, W / 4, 0, W / 2, D, 0.035, '#e2b87e');   // 2 : gauche
+  flap(W / 2, 0, -W / 4, 0, W / 2, D, 0.035, '#e2b87e');   // 3 : droite
+  part(0.1, 0.006, D, cardboard('#f1e2bd'), 0, H + 0.07, 0, flaps[2]);                            // ruban (suit le rabat gauche, invisible une fois ouvert)
+  flaps[2].children[1].position.set(W / 2, 0.07, 0);
+  return { g, flaps };
 }
 
 export class Garden3D {
@@ -78,6 +100,7 @@ export class Garden3D {
   private readonly az = Math.PI / 4;
   private readonly polar = 1.0;
   private sized = false;
+  private arrive: { a: Agent; box: THREE.Group; flaps: THREE.Group[]; t0: number; px: number; pz: number; ex: number; ez: number; meowed: boolean } | null = null;
   private ids = new Set<number>();
   private pending: { a: Agent; x: number; y: number } | null = null;
   private held: Agent | null = null;
@@ -262,8 +285,56 @@ export class Garden3D {
       const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch };
       this.retarget(a, true);
       this.scene.add(rig.group, shadow); this.agents.set(c.id, a);
+      if (first && this.o.arriving === c.id) this.startArrival(a);
     });
   }
+  private startArrival(a: Agent) {
+    const [px, pz] = this.freePoint(), b = this.bounds();
+    const dx = b.cx - px, dz = b.cz - pz, n = Math.hypot(dx, dz) || 1;
+    let ex = px + (dx / n) * 0.65, ez = pz + (dz / n) * 0.65;
+    if (!this.free(ex, ez)) { ex = px; ez = pz; }
+    const { g, flaps } = makeBox();
+    g.position.set(px, 7, pz); g.rotation.y = Math.atan2(dx, dz); g.visible = false;
+    this.scene.add(g);
+    a.x = px; a.z = pz; a.yaw = Math.atan2(ex - px, ez - pz);
+    a.rig.group.visible = false; a.shadow.visible = false;
+    this.arrive = { a, box: g, flaps, t0: this.t + 0.4, px, pz, ex, ez, meowed: false };
+  }
+  /** La boîte tombe, s'ouvre, le chat en sort en sautant et se met à marcher. */
+  private updateArrive() {
+    const r = this.arrive; if (!r) return;
+    const t = this.t - r.t0;
+    if (t < 0) return;
+    const { box, a } = r, ease = (x: number) => x * x * (3 - 2 * x), clamp = (x: number) => Math.min(1, Math.max(0, x));
+    box.visible = true;
+    const fall = clamp(t / 0.7);
+    box.position.y = t < 0.7 ? 7 * (1 - fall * fall) : t < 1.05 ? 0.14 * Math.sin(((t - 0.7) / 0.35) * Math.PI) : 0;
+    if (t > 0.7 && t < 1.0) box.rotation.z = Math.sin(((t - 0.7) / 0.3) * Math.PI * 2) * 0.06; else box.rotation.z = 0;
+    const open = ease(clamp((t - 1.1) / 0.4)) * 1.95;
+    r.flaps[0].rotation.x = open; r.flaps[1].rotation.x = -open; r.flaps[2].rotation.z = open; r.flaps[3].rotation.z = -open;
+    // le chat sort
+    const v = clamp((t - 1.45) / 0.65);
+    if (t >= 1.45) {
+      if (!r.meowed) { r.meowed = true; meow(a.pitch); }
+      a.rig.group.visible = true; a.shadow.visible = v > 0.6;
+      const x = r.px + (r.ex - r.px) * ease(v), z = r.pz + (r.ez - r.pz) * ease(v);
+      a.x = x; a.z = z;
+      a.rig.group.position.set(x, 0.12 + Math.sin(v * Math.PI) * 0.55 * (1 - v * 0.2) - (1 - v) * 0.02, z);
+      a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(0.45 + 0.55 * Math.min(1, v * 2));
+      a.shadow.position.set(x, 0.012, z);
+      animateCat(a.rig, this.t, 0, a.phase, a.seed);
+    }
+    if (t > 2.2) { // c'est fini : la boîte rétrécit, le chat vit sa vie
+      const k = clamp((t - 2.2) / 0.5);
+      box.scale.setScalar(1 - ease(k));
+      if (k >= 1) {
+        this.scene.remove(box);
+        box.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+        this.arrive = null; a.wait = 0.5; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
+      }
+    }
+  }
+
   /** Point au hasard dans l'appartement, hors des meubles. */
   private freePoint(): [number, number] {
     for (let i = 0; i < 20; i++) {
@@ -287,8 +358,10 @@ export class Garden3D {
   }
 
   private update(dt: number) {
+    this.updateArrive();
     const list = [...this.agents.values()];
     for (const a of list) {
+      if (this.arrive?.a === a) continue;
       if (a === this.held) { a.walk = Math.max(0, a.walk - dt * 6); continue; }
       if (a.wait > 0) { a.wait -= dt; a.walk = Math.max(0, a.walk - dt * 4); }
       else {
@@ -305,10 +378,13 @@ export class Garden3D {
     }
     // les chats ne se traversent pas
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-      const A = list[i], B = list[j], dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
+      const A = list[i], B = list[j];
+      if (this.arrive && (A === this.arrive.a || B === this.arrive.a)) continue;
+      const dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
       if (d < 0.38 && d > 0.001) { const p = ((0.38 - d) / d) * 0.5 * Math.min(1, dt * 8); [[A, -1], [B, 1]].forEach(([c, s]) => { const nx = (c as Agent).x + dx * p * (s as number), nz = (c as Agent).z + dz * p * (s as number); if (this.free(nx, nz)) { (c as Agent).x = nx; (c as Agent).z = nz; } }); }
     }
     for (const a of list) {
+      if (this.arrive?.a === a) continue;
       const age = Math.min(1, (this.t - a.born) / 0.6), k = age >= 1 ? 1 : 1 + 2.2 * Math.pow(age - 1, 3) + 1.6 * Math.pow(age - 1, 2);
       a.rig.group.position.set(a.x, a === this.held ? 0.16 + Math.sin(this.t * 9) * 0.01 : 0, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k));
       a.shadow.position.set(a.x, 0.012, a.z); a.shadow.rotation.z = -a.yaw;

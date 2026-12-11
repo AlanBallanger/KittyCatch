@@ -179,3 +179,17 @@ main.full { padding:0; overflow:hidden; position:relative; }
 .panel .row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .panel .line { font-weight:700; color:var(--soft); } .panel .line b { color:var(--ink); font-size:18px; }
 .primary.sm { padding:10px 20px; font-size:15px; box-shadow:0 4px 0 var(--peach-d); }
+
+/* animation de capture : la boîte en carton */
+.boxfx { flex-direction:column; gap:22px; }
+.bxcap { color:#fff; text-align:center; display:flex; flex-direction:column; gap:2px; font-size:22px; }
+.bxcap span { font-size:17px; font-weight:800; opacity:.95; }
+.bx { position:relative; width:210px; height:190px; opacity:0; }
+.bx-in { position:absolute; left:6px; top:26px; width:198px; height:44px; border-radius:8px; background:#6f4c28; z-index:1; }
+.bx-cat { position:absolute; left:30px; top:-110px; width:150px; z-index:2; }
+.bx-front { position:absolute; left:0; right:0; top:48px; height:142px; background:#cf9f66; border-radius:4px 4px 12px 12px; z-index:3; box-shadow:inset 0 -12px 0 rgba(0,0,0,.08); display:flex; align-items:flex-end; justify-content:center; overflow:hidden; }
+.bx-front em { position:relative; font-style:normal; font-weight:900; font-size:13px; letter-spacing:.5px; color:rgba(90,55,25,.55); padding-bottom:10px; }
+.tape { position:absolute; left:50%; top:0; width:28px; height:100%; transform:translateX(-50%); background:rgba(255,240,205,.6); opacity:0; transform-origin:top; }
+.bx-flap { position:absolute; top:24px; width:104px; height:30px; background:#dcae72; border-radius:4px; z-index:4; box-shadow:inset 0 -4px 0 rgba(0,0,0,.07); }
+.bx-flap.l { left:3px; transform-origin:0 50%; transform:rotate(-115deg); }
+.bx-flap.r { right:3px; transform-origin:100% 50%; transform:rotate(115deg); }

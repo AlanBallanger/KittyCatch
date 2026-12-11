@@ -4,6 +4,7 @@ import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d'
 import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
+import { unlockAudio } from './meow';
 import * as db from './store';
 import type { Cat, Meta } from './store';
 
@@ -15,6 +16,7 @@ let cats: Cat[] = [];
 let meta: Meta;
 let stream: MediaStream | null = null;
 let garden: Garden3D | null = null;
+let arriving: string | null = null;
 let expanding = false;
 const urls = new Map<string, string>();
 
@@ -215,6 +217,7 @@ async function newCat(blob: Blob) {
   $('#dice').addEventListener('click', () => { name = suggestName(s.family, cats.map((c) => c.name), input.value); input.value = name; });
   $('#cancel').addEventListener('click', () => { URL.revokeObjectURL(url); m.innerHTML = ''; renderScreen(); });
   $('#add').addEventListener('click', async () => {
+    unlockAudio();
     const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now(), coat, face, body };
     const gain = REWARD_CAT + (fresh ? REWARD_FAMILY : 0);
     meta = { ...meta, coins: meta.coins + gain, nextNum: num + 1, families: fresh ? [...meta.families, s.family] : meta.families };
@@ -225,16 +228,38 @@ async function newCat(blob: Blob) {
   });
 }
 
-function celebrate(cat: Cat, gain: number, fresh: boolean) {
-  const m = $('#modal');
-  m.innerHTML = `<div class="overlay center" id="cel"><div class="party">
-    <div class="pop">${catImg(cat.hex, cat.eyes, 200, false, traitsOf(cat))}</div>
-    <h2>${esc(cat.name)} rejoint ta collection !</h2>
-    <p class="gain">+${gain} ${coinIcon}${fresh ? ' · nouvelle couleur' : ''}</p>
-    <p class="sub">Il s’installe dans ton salon.</p>
-    <small>Touche pour continuer</small></div></div>`;
+/** Le chat tombe dans une boîte en carton, qui se ferme et file vers l'onglet Salon, où elle s'ouvre. */
+async function celebrate(cat: Cat, gain: number, fresh: boolean) {
   updateHeader();
-  $('#cel').addEventListener('click', () => { m.innerHTML = ''; go('garden'); });
+  const m = $('#modal');
+  const arrive = () => { m.innerHTML = ''; arriving = cat.id; go('garden'); };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('animate' in HTMLElement.prototype)) { arrive(); return; }
+  m.innerHTML = `<div class="overlay center boxfx" id="boxfx">
+    <div class="bxcap" id="bxcap"><b>${esc(cat.name)}</b><span>+${gain} ${coinIcon}${fresh ? ' · nouvelle couleur !' : ''}</span></div>
+    <div class="bx" id="bx">
+      <div class="bx-in"></div>
+      <div class="bx-cat" id="bxcat">${catImg(cat.hex, cat.eyes, 150, false, traitsOf(cat))}</div>
+      <div class="bx-flap l" id="fl"></div><div class="bx-flap r" id="fr"></div>
+      <div class="bx-front"><i class="tape" id="tape"></i><em>Kittycatch</em></div>
+    </div></div>`;
+  const A = (el: Element, k: Keyframe[], o: KeyframeAnimationOptions) => el.animate(k, { fill: 'forwards', ...o }).finished;
+  try {
+    const bx = $('#bx'), fl = $('#fl'), fr = $('#fr');
+    await A(bx, [{ transform: 'scale(.2) translateY(60px)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'ease-out' });
+    await A($('#bxcat'), [{ transform: 'translateY(0)' }, { transform: 'translateY(154px)' }], { duration: 560, easing: 'cubic-bezier(.4,0,.9,.6)' });
+    await Promise.all([
+      A(fl, [{ transform: 'rotate(-115deg)' }, { transform: 'rotate(0deg)' }], { duration: 280, easing: 'ease-in' }),
+      A(fr, [{ transform: 'rotate(115deg)' }, { transform: 'rotate(0deg)' }], { duration: 280, easing: 'ease-in' }),
+    ]);
+    await A($('#tape'), [{ opacity: 0, transform: 'translateX(-50%) scaleY(0)' }, { opacity: 1, transform: 'translateX(-50%) scaleY(1)' }], { duration: 160 });
+    await A(bx, [{ transform: 'rotate(0)' }, { transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 260 });
+    A($('#bxcap'), [{ opacity: 1 }, { opacity: 0 }], { duration: 300 });
+    const to = document.querySelector('.tabs button[data-tab=garden]')!.getBoundingClientRect(), from = bx.getBoundingClientRect();
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    await A(bx, [{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.16) rotate(14deg)`, opacity: 0.9 }], { duration: 640, easing: 'cubic-bezier(.5,0,.75,.35)' });
+    await A($('#boxfx'), [{ opacity: 1 }, { opacity: 0 }], { duration: 180 });
+  } catch { /* animation interrompue : on enchaîne quand même */ }
+  arrive();
 }
 
 // ---------- jardin ----------
@@ -247,7 +272,8 @@ function renderGarden() {
       <div class="panel" id="gpanel"></div>
     </section>`;
   try {
-    garden = new Garden3D({ container: $('#g3d'), cats, extra: meta.cells, onCat: openDetail, onSelect: updateGardenPanel });
+    const arr = arriving; arriving = null;
+    garden = new Garden3D({ container: $('#g3d'), cats, extra: meta.cells, arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
