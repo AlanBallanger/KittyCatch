@@ -53,7 +53,7 @@ interface Agent {
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; extra: string[]; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
-  onCat: (id: string) => void; onSelect: () => void;
+  onCat: (id: string) => void; onSelect: () => void; home?: string;
 }
 
 const cardboard = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 });
@@ -248,10 +248,35 @@ export class Garden3D {
       });
     });
 
+    this.buildSign();
     this.buildFurn();
 
     this.walkable = cells;
     if (!first) this.agents.forEach((a) => this.retarget(a));
+  }
+
+  /** Enseigne en bois avec le nom du salon, sur le mur du fond (à gauche, au-dessus de la bibliothèque). */
+  private buildSign() {
+    const name = (this.o.home ?? '').trim();
+    if (!name) return;
+    const cells = [...this.cells].map(parse);
+    const zMin = Math.min(...cells.map(([, z]) => z));
+    const back = cells.filter(([x, z]) => z === zMin && !this.cells.has(key(x, z - 1)));
+    if (!back.length) return;
+    const [bx, bz] = back.sort((a, b) => Math.abs(a[0] + 0.5 - 1.6) - Math.abs(b[0] + 0.5 - 1.6))[0];
+    const W = 640, H = 180, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d')!;
+    c.fillStyle = '#b98a5a'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 26); c.fill();
+    c.strokeStyle = '#8f6a42'; c.lineWidth = 8; c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.12)'; for (let y = 28; y < H - 20; y += 38) c.fillRect(22, y, W - 44, 3);
+    let fs = 96; c.font = `900 ${fs}px ui-rounded, 'Nunito', system-ui, sans-serif`;
+    while (c.measureText(name).width > W - 90 && fs > 28) { fs -= 4; c.font = `900 ${fs}px ui-rounded, 'Nunito', system-ui, sans-serif`; }
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(80,50,25,.45)'; c.fillText(name, W / 2 + 3, H / 2 + 6);
+    c.fillStyle = '#fff4e2'; c.fillText(name, W / 2, H / 2 + 3);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0 * H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    m.position.set(bx + 0.5, 2.0, bz + 0.03); this.decor.add(m);
   }
 
   // ---------- meubles (grille de 20 cm) ----------

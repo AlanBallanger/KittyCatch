@@ -278,7 +278,7 @@ function renderGarden() {
     </section>`;
   try {
     const arr = arriving; arriving = null;
-    garden = new Garden3D({ container: $('#g3d'), cats, extra: meta.cells, arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
+    garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, extra: meta.cells, arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); } });
   } catch {
