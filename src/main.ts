@@ -294,6 +294,7 @@ function updateGardenPanel() {
   const area = BASE_SIZE * BASE_SIZE + meta.cells.length;
 
   const side = document.getElementById('gside');
+  p.classList.toggle('lite', !arranging && !expanding);
   if (side) side.innerHTML = '';
   if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
@@ -313,7 +314,8 @@ function updateGardenPanel() {
   const n = garden?.selectionCount() ?? 0;
   const cost = totalCost(meta.cells.length, n);
   if (!expanding) {
-    p.innerHTML = `<div class="row"><div class="line"><b>${area} m²</b> · ${cats.length} chat${cats.length > 1 ? 's' : ''}</div><div class="btns"><button class="opt big2" id="arr">Agencer</button><button class="primary sm" id="grow">Agrandir</button></div></div>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener dans ton salon.</p>'}`;
+    p.innerHTML = `<div class="row"><div class="pill"><b>${area} m²</b> · ${cats.length} 🐱</div>
+      <div class="fabs"><button class="fab" id="arr" aria-label="Agencer">🛋️</button><button class="fab main" id="grow" aria-label="Agrandir">⤢</button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
     document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;

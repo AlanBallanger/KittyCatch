@@ -264,3 +264,14 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .sidetabs button:active { transform:translateX(3px); background:#ffeadd; }
 .opt.ico { flex:none; width:52px; padding:8px 0; font-size:20px; text-align:center; }
 .panel .line.xl { font-size:14px; text-align:center; } .panel .line.xl b { font-size:14px; }
+
+/* panneau du salon discret */
+.full .panel.lite { background:none; border:0; box-shadow:none; padding:0; gap:6px; pointer-events:none; align-items:stretch; }
+.panel.lite > * { pointer-events:none; } .panel.lite .pill, .panel.lite .fab { pointer-events:auto; }
+.panel.lite .row { align-items:flex-end; }
+.pill { background:rgba(255,250,243,.92); border:2px solid var(--line); border-radius:99px; padding:7px 14px; font-weight:800; font-size:14px; color:var(--soft); box-shadow:0 3px 0 var(--line); width:fit-content; }
+.pill b { color:var(--ink); } .pill.soft { font-size:13px; align-self:center; }
+.fabs { display:flex; gap:10px; }
+.fab { width:52px; height:52px; border-radius:50%; background:rgba(255,250,243,.96); border:2px solid var(--line); box-shadow:0 4px 0 var(--line); font-size:24px; display:grid; place-items:center; }
+.fab.main { background:var(--peach); border-color:var(--peach-d); box-shadow:0 4px 0 var(--peach-d); color:#fff; font-size:26px; font-weight:900; }
+.fab:active { transform:translateY(2px); }
