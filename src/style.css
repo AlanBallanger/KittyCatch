@@ -312,3 +312,7 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .opt.ico.sq { flex:none; width:58px; height:50px; padding:0; display:grid; place-items:center; }
 .row.arrow .done { flex:1; width:auto; min-width:0; }
 .sidetabs { bottom:calc(172px + env(safe-area-inset-bottom)); }
+
+.fab { width:56px; height:56px; }
+.fab.mint { background:#6bbf99; border-color:#4fa77f; box-shadow:0 4px 0 #4fa77f; color:#fff; }
+.fab svg { width:28px; height:28px; }
