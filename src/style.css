@@ -197,7 +197,7 @@ main.full { padding:0; overflow:hidden; position:relative; }
 /* le salon occupe tout l'écran : bandeau du haut et barre du bas flottent par-dessus */
 #app { position:relative; }
 #app.immersive main.full { position:absolute; inset:0; z-index:0; }
-#app.immersive .top { position:absolute; top:0; left:0; right:0; z-index:5; background:linear-gradient(rgba(255,244,230,.9), rgba(255,244,230,0)); padding-bottom:20px; pointer-events:none; }
+#app.immersive .top { position:absolute; top:0; left:0; right:0; z-index:5; background:linear-gradient(#fff4e6 35%, rgba(255,244,230,0)); padding-bottom:20px; pointer-events:none; }
 #app.immersive .top .coins { pointer-events:auto; }
 #app.immersive .tabs { position:absolute; bottom:0; left:0; right:0; z-index:5; background:rgba(255,255,255,.93); }
 #app.immersive .full .panel { bottom:calc(86px + env(safe-area-inset-bottom)); }
