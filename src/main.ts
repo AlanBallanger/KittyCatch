@@ -88,7 +88,8 @@ const catImg = (hex: string, eyes: string, size?: number, silhouette = false, tr
   const u = catThumb(hex, eyes, { silhouette, traits, noBase });
   return u ? `<img class="cat3" src="${u}" alt=""${size ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
 };
-const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc83d" stroke="#e09a1a" stroke-width="1.5"/><circle cx="10" cy="10" r="5.2" fill="none" stroke="#e09a1a" stroke-width="1.5"/></svg>';
+/** Pièce : disque doré avec une empreinte de patte (gros coussinet + 4 doigts, lisible même tout petit). */
+const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc83d" stroke="#e09a1a" stroke-width="1.5"/><g fill="#d98a12"><ellipse cx="10" cy="12.6" rx="3.4" ry="2.8"/><circle cx="5.9" cy="8.9" r="1.45"/><circle cx="8.4" cy="6.4" r="1.5"/><circle cx="11.6" cy="6.4" r="1.5"/><circle cx="14.1" cy="8.9" r="1.45"/></g></svg>';
 
 const icons = {
   capture: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
