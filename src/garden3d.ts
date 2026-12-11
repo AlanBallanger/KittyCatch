@@ -49,7 +49,7 @@ const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShadin
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
   wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string; pitch: number;
-  act: Act; lift: number; zz: THREE.Sprite;
+  act: Act; lift: number; zz: THREE.Sprite; faceYaw?: number;
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; extra: string[]; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
@@ -99,7 +99,7 @@ export class Garden3D {
   private ro: ResizeObserver;
   private down: { x: number; y: number; t: number } | null = null;
   private readonly az = 0;
-  private readonly polar = 1.05;
+  private readonly polar = 0.65;
   private hit: THREE.Object3D[] = [];
   private items: Placed[] = [];
   private furn = new THREE.Group();
@@ -112,6 +112,8 @@ export class Garden3D {
   private arrive: { a: Agent; box: THREE.Group; flaps: THREE.Group[]; t0: number; px: number; pz: number; ex: number; ez: number; meowed: boolean } | null = null;
   private ids = new Set<number>();
   private pending: { a: Agent; x: number; y: number } | null = null;
+  private holdTimer = 0;
+  private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
   private candMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
@@ -462,8 +464,12 @@ export class Garden3D {
     for (const a of list) {
       if (this.arrive?.a === a) continue;
       if (a === this.held) { a.walk = Math.max(0, a.walk - dt * 6); continue; }
-      if (a.wait > 0) { a.wait -= dt; a.walk = Math.max(0, a.walk - dt * 4); }
+      if (a.wait > 0) {
+        a.wait -= dt; a.walk = Math.max(0, a.walk - dt * 4);
+        if (a.faceYaw !== undefined) { let dy = a.faceYaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 7); }
+      }
       else {
+        a.faceYaw = undefined;
         const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
         if (d < 0.1) { this.idle(a); this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
         else {
@@ -534,9 +540,24 @@ export class Garden3D {
     if (a) {
       unlockAudio();
       this.pending = { a, x: e.clientX, y: e.clientY };
-      this.controls.enabled = false; // le doigt sur un chat saisit le chat, il ne déplace pas la vue
-      try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      // appui long : le chat est saisi par la peau du cou ; avant, la vue peut encore bouger (toucher bref = pas de saisie)
+      clearTimeout(this.holdTimer);
+      this.holdTimer = window.setTimeout(() => this.grab(e.pointerId), 380);
     }
+  }
+  private grab(pointerId: number) {
+    const pd = this.pending;
+    if (!pd || this.held) return;
+    this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined;
+    this.controls.enabled = false;
+    try { this.renderer.domElement.setPointerCapture(pointerId); } catch { /* ignore */ }
+    meow(pd.a.pitch);
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
+  /** Toucher simple : le chat s'arrête et se tourne vers la caméra. */
+  private faceCamera(a: Agent) {
+    a.faceYaw = Math.atan2(this.camera.position.x - a.x, this.camera.position.z - a.z);
+    a.act = 'sit'; a.wait = Math.max(a.wait, 4);
   }
   private onMove(e: PointerEvent) {
     const pf = this.pendF;
@@ -553,15 +574,12 @@ export class Garden3D {
     }
     const pd = this.pending;
     if (!pd) return;
-    if (!this.held) {
-      if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) < 8) return;
-      this.held = pd.a; pd.a.walk = 0;
-      meow(pd.a.pitch);
-    }
+    if (!this.held) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 10) { clearTimeout(this.holdTimer); this.pending = null; } return; }
     const p = this.ground3(e);
     if (p && this.free(p.x, p.z)) { this.held.x = p.x; this.held.z = p.z; }
   }
   private cancelGrab() {
+    clearTimeout(this.holdTimer);
     if (this.held) { this.drop(this.held); }
     this.pending = null; this.controls.enabled = true;
   }
@@ -574,10 +592,15 @@ export class Garden3D {
     const pd = this.pending, d = this.down; this.down = null;
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
-      const wasDrag = !!this.held;
+      clearTimeout(this.holdTimer);
+      const wasHeld = !!this.held;
       if (this.held) this.drop(this.held);
       this.pending = null; this.controls.enabled = true;
-      if (!wasDrag && !cancelled) this.o.onCat(pd.a.id); // simple toucher : ouvre la fiche
+      if (!wasHeld && !cancelled) {
+        const now = performance.now(), lt = this.lastTap;
+        if (lt && lt.id === pd.a.id && now - lt.t < 400) { this.lastTap = null; this.o.onCat(pd.a.id); } // double toucher : la fiche
+        else { this.lastTap = { id: pd.a.id, t: now }; this.faceCamera(pd.a); }                         // toucher : il se tourne vers toi
+      }
       return;
     }
     if (cancelled || !this.expand || !d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 450) return;

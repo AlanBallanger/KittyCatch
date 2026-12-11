@@ -398,12 +398,48 @@ function openDetail(id: string, backTo?: string) {
   $('#del').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     if (!armed) { armed = true; b.textContent = `Oui, supprimer ${c.name}`; b.classList.add('armed'); return; }
+    b.disabled = true;
+    await flushFx(c);
     cats = cats.filter((x) => x.id !== id);
     await db.delCat(id);
     const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); }
     after();
   });
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+}
+
+// Suppression : le chat est emmené aux toilettes, couvercle fermé, chasse tirée.
+async function flushFx(cat: Cat) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('animate' in HTMLElement.prototype)) return;
+  const o = document.createElement('div');
+  o.className = 'wcfx';
+  o.innerHTML = `<div class="wc-cap"><b>${esc(cat.name)}</b><span>file aux toilettes…</span></div>
+    <div class="wc" id="wc">
+      <div class="wc-tank"><i class="wc-btn"></i></div>
+      <div class="wc-lid" id="wclid"></div>
+      <div class="wc-cat" id="wccat">${catImg(cat.hex, cat.eyes, 110, false, traitsOf(cat))}</div>
+      <div class="wc-bowl"><div class="wc-water" id="wcwater"></div></div>
+      <div class="wc-base"></div>
+    </div><div class="wc-swirl" id="wcsw">🌀</div>`;
+  document.body.appendChild(o);
+  const A = (el: Element, k: Keyframe[], d: KeyframeAnimationOptions) => el.animate(k, { fill: 'forwards', ...d }).finished;
+  try {
+    const wc = o.querySelector<HTMLElement>('#wc')!, cat3 = o.querySelector<HTMLElement>('#wccat')!, lid = o.querySelector<HTMLElement>('#wclid')!;
+    await A(o, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+    await A(wc, [{ transform: 'translateY(40px) scale(.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 350, easing: 'ease-out' });
+    await A(lid, [{ transform: 'rotateX(0)' }, { transform: 'rotateX(-100deg)' }], { duration: 260 }); // couvercle ouvert
+    await A(cat3, [{ transform: 'translateY(-150px) rotate(-10deg)', opacity: 1 }, { transform: 'translateY(26px) rotate(0)', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.4,0,.9,.6)' });
+    await A(cat3, [{ transform: 'translateY(26px) scale(1)' }, { transform: 'translateY(34px) scaleY(.6)' }], { duration: 160 });
+    cat3.style.zIndex = '1';
+    await A(lid, [{ transform: 'rotateX(-100deg)' }, { transform: 'rotateX(0)' }], { duration: 300, easing: 'ease-in' }); // fermé
+    await A(wc, [{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 220 });
+    A(o.querySelector('.wc-btn')!, [{ transform: 'translateY(0)' }, { transform: 'translateY(4px)' }, { transform: 'translateY(0)' }], { duration: 300 });
+    const sw = o.querySelector<HTMLElement>('#wcsw')!;
+    A(sw, [{ opacity: 0, transform: 'rotate(0) scale(.4)' }, { opacity: 1, transform: 'rotate(720deg) scale(1.2)', offset: .6 }, { opacity: 0, transform: 'rotate(1200deg) scale(.2)' }], { duration: 1100 });
+    await A(wc, [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(0)' }], { duration: 900 });
+    await A(o, [{ opacity: 1 }, { opacity: 0 }], { duration: 300 });
+  } catch { /* animation interrompue */ }
+  o.remove();
 }
 
 function toast(t: string) {
