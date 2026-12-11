@@ -37,18 +37,21 @@ const FACES: [Face, string][] = [['ronde', 'Ronde'], ['triangle', 'Triangulaire'
 const BODIES: [Body, string][] = [['trapu', 'Trapu'], ['moyen', 'Moyen'], ['fin', 'Fin'], ['costaud', 'Costaud']];
 const traitsOf = (c: { coat?: Coat; face?: Face; body?: Body }): Traits => ({ coat: c.coat, face: c.face, body: c.body });
 /** Coupe de peau : rose, avec des poils de la couleur du chat (aucun / courts / longs). */
-const coatIcon = (k: Coat, hex: string) => {
-  let hairs = '';
-  if (k !== 'nu') {
-    const n = k === 'court' ? 9 : 7, h = k === 'court' ? 9 : 22;
-    for (let i = 0; i < n; i++) {
-      const x = 6 + (i * 48) / (n - 1);
-      hairs += k === 'court'
-        ? `<path d="M${x} 24 L${x + (i % 2 ? 1 : -1)} ${24 - h}" />`
-        : `<path d="M${x} 24 C${x - 4} 16 ${x + 5} 10 ${x + (i % 2 ? 4 : -4)} ${24 - h}" />`;
-    }
+/** Poil : une tête de face, où le poil se voit le mieux — court (petites pointes aux joues), long (crinière), sans poil (plis). */
+const coatIcon = (k: Coat, _hex: string) => {
+  const face = '<g fill="#fff"><circle cx="18.5" cy="25" r="2.2"/><circle cx="29.5" cy="25" r="2.2"/><path d="M22 30 h4 l-2 2.4 z" fill="#ff9fb4"/></g>';
+  let back = '', ears = '<path d="M11 19 L10 6 L21 12 Z M37 19 L38 6 L27 12 Z"/>', head = '<circle cx="24" cy="25" r="13"/>', over = '';
+  if (k === 'court') {
+    head += '<path d="M11.5 26 l-3.5 1.5 l3 1.5 z M36.5 26 l3.5 1.5 l-3 1.5 z M11.8 30 l-3 2.2 l3.4 0.6 z M36.2 30 l3 2.2 l-3.4 0.6 z"/>';
+  } else if (k === 'long') {
+    // crinière : une couronne de touffes (plus pâle) derrière la tête, et des mèches dans les oreilles
+    back = '<g opacity=".5">' + Array.from({ length: 11 }, (_, i) => { const ang = -Math.PI * 0.15 + (i / 10) * Math.PI * 1.3; return `<circle cx="${(24 + Math.cos(ang) * 15.5).toFixed(1)}" cy="${(27 + Math.sin(ang) * 13).toFixed(1)}" r="5.2"/>`; }).join('') + '</g>';
+    over = '<g stroke="#fff" stroke-opacity=".8" stroke-width="1.3" stroke-linecap="round" fill="none"><path d="M13 15 l-1.2 -4 M14.5 14 l0 -3.6 M35 15 l1.2 -4 M33.5 14 l0 -3.6"/></g>';
+  } else {
+    ears = '<path d="M12 18 L7 1 L22 11 Z M36 18 L41 1 L26 11 Z"/>';
+    over = '<g stroke="#fff" stroke-opacity=".8" stroke-width="1.3" stroke-linecap="round" fill="none"><path d="M19 15.5 q5 -2.4 10 0 M20.5 18.5 q3.5 -1.8 7 0"/></g>';
   }
-  return `<svg viewBox="0 0 60 40" width="64" height="42"><rect x="2" y="24" width="56" height="9" rx="2" fill="#f4a9a8"/><rect x="2" y="33" width="56" height="5" rx="2" fill="#e68c8f"/><g fill="none" stroke="${mix(hex, '#3a2a2a', 0.45)}" stroke-width="4" stroke-linecap="round">${hairs}</g><g fill="none" stroke="${hex}" stroke-width="2" stroke-linecap="round">${hairs}</g></svg>`;
+  return `<svg viewBox="0 0 48 44" width="60" height="44"><g fill="currentColor">${back}${ears}${head}</g>${over}${face}</svg>`;
 };
 /** Silhouettes de profil pour le corps. */
 const bodyIcon = (k: Body) => {
