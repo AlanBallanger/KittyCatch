@@ -87,7 +87,7 @@ function renderShell() {
     <header class="top"><h1>Kitty<span>catch</span></h1><div class="coins" id="coins"></div></header>
     <main id="screen"></main>
     <nav class="tabs">
-      ${(['capture', 'garden', 'collection'] as Tab[]).map((t) => `<button data-tab="${t}">${icons[t]}<span>${{ capture: 'Capturer', garden: 'Maison', collection: 'Collection' }[t]}</span></button>`).join('')}
+      ${(['capture', 'garden', 'collection'] as Tab[]).map((t) => `<button data-tab="${t}">${icons[t]}<span>${{ capture: 'Capturer', garden: 'Salon', collection: 'Collection' }[t]}</span></button>`).join('')}
     </nav>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab as Tab)));
   updateHeader();
@@ -231,7 +231,7 @@ function celebrate(cat: Cat, gain: number, fresh: boolean) {
     <div class="pop">${catImg(cat.hex, cat.eyes, 200, false, traitsOf(cat))}</div>
     <h2>${esc(cat.name)} rejoint ta collection !</h2>
     <p class="gain">+${gain} ${coinIcon}${fresh ? ' · nouvelle couleur' : ''}</p>
-    <p class="sub">Il s’installe dans ta maison.</p>
+    <p class="sub">Il s’installe dans ton salon.</p>
     <small>Touche pour continuer</small></div></div>`;
   updateHeader();
   $('#cel').addEventListener('click', () => { m.innerHTML = ''; go('garden'); });
@@ -261,12 +261,12 @@ function updateGardenPanel() {
   const n = garden?.selectionCount() ?? 0;
   const cost = totalCost(meta.cells.length, n);
   if (!expanding) {
-    p.innerHTML = `<div class="row"><div class="line"><b>${area} m²</b> · ${cats.length} chat${cats.length > 1 ? 's' : ''}</div><button class="primary sm" id="grow">Agrandir</button></div>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener dans ta maison.</p>'}`;
+    p.innerHTML = `<div class="row"><div class="line"><b>${area} m²</b> · ${cats.length} chat${cats.length > 1 ? 's' : ''}</div><button class="primary sm" id="grow">Agrandir</button></div>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener dans ton salon.</p>'}`;
     document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
     return;
   }
   const ok = n > 0 && cost <= meta.coins;
-  p.innerHTML = `<p class="note"><b>Touche les cases blanches</b> pour ajouter 1 m² de parquet chacune. Elles doivent rester reliées à la maison.</p>
+  p.innerHTML = `<p class="note"><b>Touche les cases blanches</b> pour ajouter 1 m² de parquet chacune. Elles doivent rester reliées au salon.</p>
     <div class="stats"><div><b>+${n} m²</b><small>sélection</small></div><div><b class="${cost > meta.coins ? 'bad' : ''}">${cost} ${coinIcon}</b><small>sur ${meta.coins}</small></div></div>
     <button class="primary" id="ok" ${ok ? '' : 'disabled'}>Ajouter ${n || ''} m²</button>
     <button class="ghost" id="cancel">Annuler</button>`;
