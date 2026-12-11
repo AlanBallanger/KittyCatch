@@ -502,3 +502,9 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .tabs button { padding:4px 0 3px; gap:1px; }
 #app.immersive .full .panel { bottom:calc(72px + env(safe-area-inset-bottom)); }
 .sidetabs { bottom:calc(158px + env(safe-area-inset-bottom)); }
+.pchips span { display:inline-flex; align-items:center; gap:4px; } .pchips .pi { color:var(--peach-d); flex:none; }
+/* logo : tête de chat dans un viseur photo + nom */
+.top h1.logo { display:flex; align-items:center; gap:7px; font-size:23px; letter-spacing:-.6px; color:var(--ink); }
+.top h1.logo .mark { flex:none; display:block; }
+.top h1.logo .wm b { color:var(--peach-d); font-weight:900; }
+.top h1.logo .wm { color:var(--ink); }

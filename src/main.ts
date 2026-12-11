@@ -101,7 +101,7 @@ const icons = {
 // ---------- cadre ----------
 function renderShell() {
   $('#app').innerHTML = `
-    <header class="top"><h1>Kitty<span>catch</span></h1><div class="coins" id="coins"></div></header>
+    <header class="top"><h1 class="logo" aria-label="Kittycatch"><svg class="mark" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><path d="M4 12V7a3 3 0 0 1 3-3h5M28 4h5a3 3 0 0 1 3 3v5M36 28v5a3 3 0 0 1-3 3h-5M12 36H7a3 3 0 0 1-3-3v-5" stroke="#f27d55" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M12 19 L11.5 10 L18 14 Z M28 19 L28.5 10 L22 14 Z" fill="#5fb38d"/><circle cx="20" cy="22" r="8.5" fill="#5fb38d"/><circle cx="17" cy="21" r="1.5" fill="#fff"/><circle cx="23" cy="21" r="1.5" fill="#fff"/><path d="M19 24.5 h2 l-1 1.3 z" fill="#ffb3c6"/></svg><span class="wm">Kitty<b>catch</b></span></h1><div class="coins" id="coins"></div></header>
     <main id="screen"></main>
     <nav class="tabs">
       ${(['capture', 'garden', 'profile'] as Tab[]).map((t) => `<button data-tab="${t}">${icons[t]}<span>${{ capture: 'Capturer', garden: 'Salon', profile: 'Profil' }[t]}</span></button>`).join('')}
@@ -493,7 +493,7 @@ function renderProfile() {
         <div class="pav">${last ? catImg(last.hex, last.eyes, 60, false, traitsOf(last)) : '<span>🐾</span>'}</div>
         <div class="pinfo">
           <input id="home" maxlength="24" placeholder="Nom de ton salon" aria-label="Nom de ton salon" value="${esc(meta.home ?? '')}" />
-          <div class="pchips"><span>🐱 <b>${cats.length}</b></span><span>▦ <b>${totalArea(meta)}</b> m²</span><span>🏅 <b>${earned}</b></span></div>
+          <div class="pchips"><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8l1-7 4 3.5h4L18 5l1 7v8"/><path d="M5 20h14"/><circle cx="9.5" cy="13.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="13.5" r=".9" fill="currentColor"/></svg><b>${cats.length}</b></span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg><b>${totalArea(meta)}</b> m²</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="M9 14l-2 7 5-2.5 5 2.5-2-7"/></svg><b>${earned}</b></span></div>
         </div>
       </div>
       <div class="seg">
