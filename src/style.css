@@ -475,3 +475,10 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .growrow .primary.go .coin { width:18px; height:18px; }
 .unlockbox .rq { display:inline-flex; align-items:center; gap:4px; } .unlockbox .rq svg { width:18px; height:18px; color:var(--soft); }
 .growrow .primary.go svg:not(.coin) { width:22px; height:22px; }
+/* icônes des pièces plus grandes */
+.rtabs .opt.rtab svg:not(.lk svg) { width:36px; height:36px; }
+.rtabs .opt.rtab { padding:8px 0 5px; }
+.rtabs .rtab .lk { right:calc(50% - 28px); }
+.rtabs .rtab.rdy .lk { right:calc(50% - 24px); }
+.growrow .primary.go svg:not(.coin) { width:28px; height:28px; }
+.growrow .primary.go .coin { width:22px; height:22px; }
