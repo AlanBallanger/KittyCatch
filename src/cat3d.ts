@@ -13,10 +13,6 @@ const soft = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness
 // formes arrondies : assez de faces pour être lisses, assez peu pour rester légères (~3 000 triangles par chat)
 const ball = (r: number, w = 18, h = 12) => new THREE.SphereGeometry(r, w, h);
 const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, Math.max(0.005, len), 3, 9);
-/** Touffe de poils : petite boule déformée. */
-const puff = (r: number, m: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
-  const o = new THREE.Mesh(ball(r, 10, 7), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); return o;
-};
 
 /** Chat chibi tout rond (≈ 45 cm de long, grosse tête, touffes de poils). Avant du chat = +Z, sol = Y 0. */
 export type Coat = 'court' | 'long' | 'nu';
@@ -46,8 +42,6 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const belly = new THREE.Mesh(ball(1, 14, 9), lightM);
   belly.scale.set(0.1 * BM[0], 0.06, 0.17 * BM[2]); belly.position.set(0, 0.17 + lift, 0.03);
   body.add(torso, belly);
-  // touffes : plastron clair sous la tête ; poils longs : flancs et croupe bien fournis
-  if (!nu) body.add(puff(long ? 0.1 : 0.075, lightM, 0, 0.27 + lift, 0.17 * BM[2] + 0.04, 1, 1.1, 0.6));
   group.add(body);
 
   const lt = (long ? 1.2 : nu ? 0.85 : 1) * lw;
@@ -65,11 +59,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const muzzle = new THREE.Mesh(ball(0.075, 14, 10), lightM); if (plate) { muzzle.position.set(0, -0.035, 0.115); muzzle.scale.set(1.3, 0.75, 0.5); } else if (tri) { muzzle.position.set(0, -0.05, 0.16); muzzle.scale.set(0.85, 0.75, 1.1); } else { muzzle.position.set(0, -0.045, 0.14); muzzle.scale.set(1.25, 0.8, 0.9); }
   const nose = new THREE.Mesh(ball(0.02, 10, 7), pinkM); nose.position.set(0, plate ? 0.005 : -0.005, plate ? 0.16 : tri ? 0.235 : 0.208); nose.scale.set(1.2, 0.75, 0.8);
   head.add(skull, muzzle, nose);
-  // joues duveteuses de chaque côté (plus fournies en poils longs, aucune sans poil)
-  if (!nu) for (const s of [-1, 1]) {
-    const cx = s * (plate ? 0.17 : tri ? 0.13 : 0.16), cy = tri ? -0.06 : -0.045, cz = plate ? 0.03 : 0.05, k = long ? 1.3 : 1;
-    head.add(puff(0.045 * k, bodyM, cx, cy, cz, 1.2, 0.85, 0.9), puff(0.032 * k, bodyM, cx + s * 0.035 * k, cy - 0.025, cz - 0.01, 1.1, 0.8, 0.9));
-  }
+
   const eyes: THREE.Group[] = [];
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.14, 10), bodyM); ear.position.set(s * 0.105, nu ? 0.175 : 0.16, -0.01); ear.rotation.z = -s * 0.28; if (nu) ear.scale.setScalar(1.5); else if (tri) ear.scale.setScalar(1.3);
@@ -79,15 +69,11 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     const p = new THREE.Mesh(ball(0.02, 10, 8), pupilM); p.position.z = 0.014; p.scale.set(0.6, 1.3, 0.5);
     const hl = new THREE.Mesh(new THREE.SphereGeometry(0.009, 4, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl.position.set(-0.012, 0.016, 0.026);
     eg.add(e, p, hl); eg.lookAt(s * 0.078 + s * 0.15, 0.02, 1);
-    // petite touffe claire au creux de l'oreille
-    if (!nu) head.add(puff(0.022, lightM, s * 0.1, 0.13, 0.03, 0.8, 1.3, 0.6));
     head.add(ear, inner, eg); eyes.push(eg);
   }
-  if (long) { // collerette : une couronne de touffes autour du cou
-    for (let i = 0; i < 5; i++) {
-      const a = -1.6 + (i / 4) * 3.2;
-      head.add(puff(0.085, bodyM, Math.sin(a) * 0.12, -0.11, -0.06 + Math.cos(a) * 0.07, 1, 0.95, 0.9));
-    }
+  if (long) { // poils longs : collerette lisse autour du cou
+    const ruff = new THREE.Mesh(ball(0.2, 18, 12), bodyM); ruff.scale.set(1.1, 0.85, 0.75); ruff.position.set(0, -0.07, -0.07);
+    head.add(ruff);
   }
   group.add(head);
 
@@ -103,7 +89,6 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     const r = 0.032 * tf - i * 0.002;
     const m = new THREE.Mesh(capsule(r, 0.1), bodyM); m.position.y = 0.05;
     seg.add(m);
-    if (i === angles.length - 1 && !nu) seg.add(puff(r * (long ? 1.6 : 1.25), long ? lightM : bodyM, 0, 0.12, 0)); // bout de queue arrondi
     parent.add(seg); parent = seg; tail.push(seg);
   });
 
