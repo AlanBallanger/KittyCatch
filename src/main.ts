@@ -219,8 +219,10 @@ function openDetail(id: string) {
     m.innerHTML = ''; renderScreen();
   };
   $('#ok').addEventListener('click', close);
-  $('#del').addEventListener('click', async () => {
-    if (!confirm(`Supprimer ${c.name} ? Les pièces gagnées sont conservées.`)) return;
+  let armed = false;
+  $('#del').addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement;
+    if (!armed) { armed = true; b.textContent = `Oui, supprimer ${c.name}`; b.classList.add('armed'); return; }
     cats = cats.filter((x) => x.id !== id);
     await db.delCat(id);
     const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); }

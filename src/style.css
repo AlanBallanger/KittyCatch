@@ -116,3 +116,5 @@ input:focus { border-color:var(--peach); }
 @keyframes up { from { transform:translateY(40px); opacity:.6 } }
 @keyframes float { 50% { transform:translateY(-6px) } }
 @media (prefers-reduced-motion:reduce) { .cat-breathe,.cat-head,.cat-tail,.cat-eye,.empty div { animation:none } }
+
+.danger.armed { background:#d1495b; color:#fff; border-radius:16px; padding:12px; }
