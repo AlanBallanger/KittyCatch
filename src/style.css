@@ -155,3 +155,7 @@ input:focus { border-color:var(--peach); }
 .opt { padding:8px 14px; border-radius:99px; background:#fff; border:2px solid var(--line); font-weight:800; font-size:14px; }
 .opt.on { background:#ffeadd; border-color:var(--peach); color:var(--peach-d); }
 #traits { display:flex; flex-direction:column; gap:8px; }
+
+.coats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.opt.big { display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 4px; border-radius:18px; }
+.opt.big span { font-size:13px; }

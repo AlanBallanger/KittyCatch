@@ -24,9 +24,19 @@ const photoUrl = (c: Cat) => { let u = urls.get(c.id); if (!u) { u = URL.createO
 const COATS: [Coat, string][] = [['court', 'Court'], ['long', 'Long'], ['nu', 'Sans poil']];
 const FACES: [Face, string][] = [['ronde', 'Ronde'], ['plate', 'Plate']];
 const traitsOf = (c: { coat?: Coat; face?: Face }): Traits => ({ coat: c.coat, face: c.face });
-/** Deux rangées de choix simples : poil et tête. */
+/** Icônes simples (tête de chat) pour les 3 types de poil. */
+const coatIcon = (k: Coat) => {
+  const ears = k === 'nu' ? 'M6 14 L5 3 L13 9 Z M26 14 L27 3 L19 9 Z' : 'M7 13 L7 5 L13 9 Z M25 13 L25 5 L19 9 Z';
+  const head = k === 'long'
+    ? 'M16 8c3 0 3-2 6 0s2 3 4 5-2 3 0 5-2 4-4 5-2 3-6 3-4-1-6-3-6-3-4-5-2-3 0-5 3-3 4-5 3 2 6 0z'
+    : 'M16 8c6 0 11 4 11 10s-5 10-11 10S5 24 5 18 10 8 16 8z';
+  const face = '<circle cx="12" cy="18" r="1.4" fill="currentColor"/><circle cx="20" cy="18" r="1.4" fill="currentColor"/><path d="M15 21.5l1 1 1-1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>';
+  const fur = k === 'court' ? '<path d="M9 12l1.5 1.5M23 12l-1.5 1.5M16 9.5v2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>' : '';
+  return `<svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="${ears}"/><path d="${head}"/>${face}${fur}</svg>`;
+};
+/** Poil : 3 boutons côte à côte avec icône ; tête : 2 choix. */
 const picker = (coat: Coat, face: Face) => `
-  <div class="pick"><span>Poil</span>${COATS.map(([v, l]) => `<button type="button" class="opt ${v === coat ? 'on' : ''}" data-coat="${v}">${l}</button>`).join('')}</div>
+  <div class="coats">${COATS.map(([v, l]) => `<button type="button" class="opt big ${v === coat ? 'on' : ''}" data-coat="${v}">${coatIcon(v)}<span>${l}</span></button>`).join('')}</div>
   <div class="pick"><span>Tête</span>${FACES.map(([v, l]) => `<button type="button" class="opt ${v === face ? 'on' : ''}" data-face="${v}">${l}</button>`).join('')}</div>`;
 function bindPicker(root: ParentNode, onChange: (coat?: Coat, face?: Face) => void) {
   root.querySelectorAll<HTMLButtonElement>('.opt').forEach((b) => b.addEventListener('click', () => {
