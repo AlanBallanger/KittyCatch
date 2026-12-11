@@ -497,7 +497,7 @@ function renderProfile() {
         </div>
       </div>
       <div class="seg">
-        <button data-v="col" aria-label="Collection" class="${pview === 'col' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>${new Set(cats.map((c) => c.family)).size}/${FAMILIES.length}</button>
+        <button data-v="col" aria-label="Collection" class="${pview === 'col' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17.5V6a3 3 0 0 1 3-3h10" opacity=".6"/><rect x="7.5" y="6.5" width="14" height="15" rx="3"/><g fill="currentColor" stroke="none"><circle cx="14.5" cy="15.6" r="3.9"/><path d="M10.9 14.4 l.4 -4.6 l3.2 2.6 z M18.1 14.4 l-.4 -4.6 l-3.2 2.6 z"/></g></svg>${new Set(cats.map((c) => c.family)).size}/${FAMILIES.length}</button>
         <button data-v="bad" aria-label="Badges" class="${pview === 'bad' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="9" r="6"/><path d="M8 14l-2 7 6-3 6 3-2-7z"/></svg>${earned}/${BADGES.length}</button>
         <button data-v="qst" aria-label="Quêtes" class="${pview === 'qst' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6M9 10l1.5 1.5L14 8M9 16h6"/></svg>${doneCount(meta.quests)}/3</button>
       </div>
