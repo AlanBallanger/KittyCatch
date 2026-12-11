@@ -56,6 +56,14 @@ export interface GardenOpts {
   onCat: (id: string) => void; onSelect: () => void; home?: string;
 }
 
+/** Halo vert doux autour d'un rectangle w × d (m) : le halo dépasse le meuble de ~12 cm, flou compris. */
+function haloTexture(w: number, d: number) {
+  const S = 80, c = document.createElement('canvas'); c.width = Math.ceil(w * S); c.height = Math.ceil(d * S);
+  const x = c.getContext('2d')!, inset = 0.2 * S;
+  x.shadowColor = '#3ddc84'; x.shadowBlur = 0.16 * S; x.fillStyle = '#6fe6a0';
+  for (let i = 0; i < 2; i++) { x.beginPath(); x.roundRect(inset, inset, c.width - inset * 2, c.height - inset * 2, 0.1 * S); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 const cardboard = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 });
 /** Boîte en carton 75 × 50 × 60 cm, rabats mobiles. */
 function makeBox() {
@@ -300,13 +308,27 @@ export class Garden3D {
     for (const s of this.surfs) if (x > s.x0 + 0.04 && x < s.x1 - 0.04 && z > s.z0 + 0.04 && z < s.z1 - 0.04) h = Math.max(h, s.h);
     return h;
   }
+  private haloMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false });
+  private glowMeshes: THREE.Mesh[] = [];
   private buildFOverlay() {
     this.fOverlay.children.slice().forEach((c) => { this.fOverlay.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); });
+    // on retire d'abord toute lueur précédente
+    this.glowMeshes.forEach((m) => { const mt = m.material as THREE.MeshStandardMaterial; mt.emissive.set(m.userData.e0 ?? '#000000'); mt.emissiveIntensity = m.userData.i0 ?? 1; });
+    this.glowMeshes = [];
     const it = this.items.find((p) => p.id === this.selId);
     if (!this.layout || !it) return;
-    const f = footprint(it);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(f.x1 - f.x0 + 0.1, f.z1 - f.z0 + 0.1), new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.55, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2; m.position.set((f.x0 + f.x1) / 2, 0.03, (f.z0 + f.z1) / 2); this.fOverlay.add(m);
+    const f = footprint(it), px = 0.34;
+    const w = f.x1 - f.x0 + px * 2, d = f.z1 - f.z0 + px * 2;
+    this.haloMat.map?.dispose(); this.haloMat.map = haloTexture(w, d); this.haloMat.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.haloMat);
+    m.rotation.x = -Math.PI / 2; m.position.set((f.x0 + f.x1) / 2, 0.035, (f.z0 + f.z1) / 2); this.fOverlay.add(m);
+    // le meuble lui-même s'illumine en vert
+    this.fMap.get(it.id)?.traverse((o) => {
+      const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+      const mt = mesh.material as THREE.MeshStandardMaterial; if (!mt.emissive) return;
+      mesh.userData.e0 = mt.emissive.getHex(); mesh.userData.i0 = mt.emissiveIntensity;
+      mt.emissive.set('#35d27a'); this.glowMeshes.push(mesh);
+    });
   }
   /** Les chats qui se retrouvent dans un meuble sont repositionnés. */
   private ejectCats() { this.agents.forEach((a) => { if (!a.perched && !this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; this.retarget(a, true); } }); }
@@ -694,6 +716,9 @@ export class Garden3D {
     this.last = now; this.t += dt;
     this.update(dt);
     this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
+    const pu = 0.5 + 0.5 * Math.sin(this.t * 4);
+    this.haloMat.opacity = 0.65 + 0.3 * pu;
+    this.glowMeshes.forEach((m) => { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.28 + 0.22 * pu; });
     this.controls.update();
     // plus on est dézoomé, moins on peut déplacer la vue ; au zoom minimum le jardin reste centré
     const bb = this.bounds(), t = this.controls.target;
