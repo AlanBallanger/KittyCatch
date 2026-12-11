@@ -255,3 +255,11 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .settings { display:flex; flex-direction:column; gap:8px; }
 .settings .row { display:flex; justify-content:space-between; align-items:center; background:#fff; border:2px solid var(--line); border-radius:16px; padding:10px 14px; font-weight:800; }
 .settings .row input { width:auto; accent-color:var(--peach); transform:scale(1.4); }
+
+/* agencer : onglets d'icônes à droite */
+.sidetabs { position:absolute; right:0; top:84px; bottom:calc(168px + env(safe-area-inset-bottom)); z-index:3; display:flex; flex-direction:column; gap:6px; overflow-y:auto; scrollbar-width:none; padding:2px 0; }
+.sidetabs::-webkit-scrollbar { display:none; }
+.sidetabs:empty { display:none; }
+.sidetabs button { flex:none; width:48px; height:48px; font-size:24px; display:grid; place-items:center; background:rgba(255,250,243,.96); border:2px solid var(--line); border-right:0; border-radius:16px 0 0 16px; box-shadow:0 3px 0 var(--line); }
+.sidetabs button:active { transform:translateX(3px); background:#ffeadd; }
+.opt.ico { flex:none; width:52px; padding:8px 0; font-size:20px; text-align:center; }

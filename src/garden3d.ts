@@ -309,7 +309,19 @@ export class Garden3D {
   }
 
   // ---------- mode agrandir ----------
-  setExpand(on: boolean) { this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
+  /** Agrandir : on cache les murs et on dézoome pour voir la pièce et les cases voisines. */
+  private expandView() {
+    const b = this.bounds(), pad = 1.3, t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
+    const corners = [[b.x0 - pad, b.z0 - pad], [b.x1 + pad, b.z0 - pad], [b.x0 - pad, b.z1 + pad], [b.x1 + pad, b.z1 + pad]];
+    let d = 3;
+    for (; d < 80; d += 0.25) {
+      this.place(t, b.cx, b.cz, d);
+      if (corners.every(([x, z]) => { const v = new THREE.Vector3(x, 0, z).project(t); return Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; })) break;
+    }
+    this.controls.maxDistance = Math.max(d, this.controls.maxDistance);
+    this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); this.controls.update();
+  }
+  setExpand(on: boolean) { this.decor.visible = !on; if (on) this.expandView(); else this.refit(true); this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
   selection(): string[] { return [...this.selected]; }
   selectionCount() { return this.selected.size; }
   clearSelection() { this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }

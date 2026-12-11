@@ -272,7 +272,8 @@ function renderGarden() {
   $('#screen').classList.add('full'); $('#app').classList.add('immersive');
   $('#screen').innerHTML = `
     <section class="garden-screen">
-      <div class="stage3d" id="g3d"><p class="hint3d">Pince pour zoomer · glisse un chat pour le déplacer</p></div>
+      <div class="stage3d" id="g3d"></div>
+      <div class="sidetabs" id="gside"></div>
       <div class="panel" id="gpanel"></div>
     </section>`;
   try {
@@ -286,18 +287,23 @@ function renderGarden() {
   updateGardenPanel();
 }
 
+const FURN_ICON: Record<string, string> = { canape: '🛋️', table: '☕', tapis: '🟫', arbre: '🌳', panier: '🧺', plante: '🪴', biblio: '📚', lampe: '💡', gamelles: '🥣' };
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
   const area = BASE_SIZE * BASE_SIZE + meta.cells.length;
 
-  if (arranging) { // Agencer : ajouter, déplacer, pivoter, retirer
+  const side = document.getElementById('gside');
+  if (side) side.innerHTML = '';
+  if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
-    p.innerHTML = `<p class="note"><b>Agencer</b> · ${sel ? 'glisse le meuble pour le déplacer (cases de 20 cm)' : 'touche un meuble pour le déplacer, ou ajoutes-en un'}</p>
-      <div class="catalog">${CATALOG.map((c) => `<button class="chip" data-add="${c.k}">+ ${c.label}</button>`).join('')}</div>
-      ${sel ? '<div class="row"><button class="opt" id="rot">Pivoter</button><button class="opt" id="rm">Retirer</button></div>' : ''}
-      <button class="primary sm" id="done">Terminé</button>`;
-    p.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => { if (!garden?.addFurniture(b.dataset.add as never)) toast('Plus de place pour ce meuble.'); }));
+    if (side) {
+      side.innerHTML = CATALOG.map((c) => `<button data-add="${c.k}" aria-label="${c.label}">${FURN_ICON[c.k] ?? '▫️'}</button>`).join('');
+      side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => { if (!garden?.addFurniture(b.dataset.add as never)) toast('Plus de place pour ce meuble.'); }));
+    }
+    p.innerHTML = `<div class="row">
+      ${sel ? '<button class="opt ico" id="rot" aria-label="Pivoter">⟳</button><button class="opt ico" id="rm" aria-label="Retirer">🗑️</button>' : ''}
+      <button class="primary sm" id="done">Terminé</button></div>`;
     document.getElementById('rot')?.addEventListener('click', () => garden?.rotateSelected());
     document.getElementById('rm')?.addEventListener('click', () => garden?.removeSelected());
     document.getElementById('done')!.addEventListener('click', () => { arranging = false; garden?.setLayout(false); updateGardenPanel(); });
