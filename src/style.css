@@ -316,3 +316,21 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .fab { width:56px; height:56px; }
 .fab.mint { background:#6bbf99; border-color:#4fa77f; box-shadow:0 4px 0 #4fa77f; color:#fff; }
 .fab svg { width:28px; height:28px; }
+
+/* fiche chat compacte */
+.sheet.detail { gap:8px; padding-top:12px; }
+.hero { height:150px; } .hero .cat3 { width:140px; height:140px; }
+.hero .polaroid { width:54px; height:54px; top:8px; right:10px; border-width:3px; }
+.detail .field { gap:3px; font-size:12px; } .detail .field input { padding:8px 12px; font-size:16px; border-radius:14px; }
+#traits { gap:7px; }
+.pgroup h4 { margin:0 0 3px; font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+.opt.big { padding:5px 2px 4px; border-radius:14px; gap:0; }
+.opt.big svg { width:auto; max-width:100%; height:34px; }
+.grid4 .opt.big svg { width:auto; max-width:100%; height:34px; }
+.opt.big span, .grid4 .opt.big span { font-size:11.5px; }
+.grid3, .grid4 { gap:6px; }
+.facts { gap:6px; } .facts span { padding:3px 10px; font-size:12.5px; }
+.dbar { display:flex; gap:8px; align-items:stretch; }
+.dbar .primary { flex:1; }
+.dbar .trash { flex:none; width:54px; display:grid; place-items:center; border:2px solid #f0c9cf; border-radius:18px; background:#fff; padding:0; }
+.dbar .trash.armed { flex:1; width:auto; padding:0 12px; }

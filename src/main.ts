@@ -71,6 +71,7 @@ function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; 
     onChange({ [k]: b.dataset[k] } as { coat?: Coat; face?: Face; body?: Body });
   }));
 }
+const trashIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
 const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits) => {
@@ -471,8 +472,7 @@ function openDetail(id: string, backTo?: string) {
     <label class="field">Nom<input id="nm" maxlength="20" value="${esc(c.name)}" /></label>
     <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
-    <button class="primary" id="ok">Fermer</button>
-    <button class="danger" id="del">Supprimer ce chat</button>
+    <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
   const after = () => {
     m.innerHTML = '';
@@ -485,7 +485,7 @@ function openDetail(id: string, backTo?: string) {
     if (v && v !== c.name) { c.name = v; await db.putCat(c); }
     after();
   };
-  $('#ok').addEventListener('click', close);
+  $('#ok').addEventListener('click', () => { if (armed) { armed = false; $('#del').classList.remove('armed'); $('#del').innerHTML = trashIcon; $('#ok').textContent = 'Fermer'; return; } void close(); });
   bindPicker($('#traits'), async (v) => {
     c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body;
     $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));
@@ -494,7 +494,7 @@ function openDetail(id: string, backTo?: string) {
   let armed = false;
   $('#del').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
-    if (!armed) { armed = true; b.textContent = `Oui, supprimer ${c.name}`; b.classList.add('armed'); return; }
+    if (!armed) { armed = true; b.textContent = `Oui, supprimer ${c.name}`; b.classList.add('armed'); $('#ok').textContent = 'Annuler'; return; }
     b.disabled = true;
     await flushFx(c);
     cats = cats.filter((x) => x.id !== id);
