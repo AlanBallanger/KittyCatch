@@ -497,3 +497,8 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .capture .qstrip.open .qtoggle { border-radius:20px 20px 0 0; box-shadow:none; }
 .capture .qdrop { position:absolute; top:100%; left:0; right:0; background:#fff; border:2px solid #f6c7ad; border-top:0; border-radius:0 0 20px 20px; box-shadow:0 10px 24px rgba(120,80,50,.18), 0 4px 0 #f2b393; animation:qdrop .2s ease-out; }
 @keyframes qdrop { from { opacity:0; transform:translateY(-6px); } }
+/* barre du bas plus compacte : moins de marge autour des boutons */
+.tabs { padding:4px 10px calc(4px + env(safe-area-inset-bottom)); gap:4px; }
+.tabs button { padding:4px 0 3px; gap:1px; }
+#app.immersive .full .panel { bottom:calc(72px + env(safe-area-inset-bottom)); }
+.sidetabs { bottom:calc(158px + env(safe-area-inset-bottom)); }
