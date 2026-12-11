@@ -182,20 +182,21 @@ export class Garden3D {
     for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (covered(m)) lo = m; else hi = m; }
     return lo;
   }
-  /** Recul minimal pour voir toute la pièce (murs compris) avec une marge, entre l'en-tête et le panneau. */
-  private roomFit(pad: number): number {
+  /** Recul maximal : on voit le bas du sol (bord avant) et le haut du mur du fond, pas plus. La largeur peut déborder (on se déplace). */
+  private roomFit(): number {
     const b = this.bounds(), t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
-    const pts = [[b.x0 - pad, 0, b.z0 - pad], [b.x1 + pad, 0, b.z0 - pad], [b.x0 - pad, 2.7, b.z0], [b.x1 + pad, 2.7, b.z0], [b.x0 - pad, 0, b.z1 + pad], [b.x1 + pad, 0, b.z1 + pad]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
-    for (let d = 3; d < 90; d += 0.25) {
+    const pts = [[b.x0, 0, b.z1], [b.x1, 0, b.z1], [b.cx, 2.6, b.z0]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    for (let d = 3; d < 90; d += 0.1) {
       this.place(t, b.cx, b.cz, d);
-      if (pts.every((p) => { const v = p.clone().project(t); return Math.abs(v.x) < 0.95 && v.y > -0.8 && v.y < 0.8; })) return d;
+      const ys = pts.map((p) => p.clone().project(t).y);
+      if (Math.min(...ys) < -0.86 || Math.max(...ys) > 0.78) return Math.max(3, d - 0.1);
     }
     return 90;
   }
   /** reset : on recentre et on remet le zoom au maximum de recul ; sinon on met juste à jour la limite. */
   private refit(reset: boolean) {
     const b = this.bounds();
-    const d = Math.max(this.fitDistance(), this.roomFit(0.5));  // au moins toute la pièce visible, quitte à voir un peu de fond autour
+    const d = this.roomFit();
     this.controls.maxDistance = d;
     if (reset) { this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); }
     this.controls.update();
