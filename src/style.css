@@ -119,7 +119,7 @@ input:focus { border-color:var(--peach); }
 
 /* ---- 3D ---- */
 .cat3 { display:block; width:100%; height:auto; aspect-ratio:1; object-fit:contain; }
-.stage3d { position:relative; height:47dvh; min-height:280px; border-radius:28px; overflow:hidden; border:3px solid #fff; box-shadow:0 5px 0 var(--line); background:linear-gradient(#bfe6ff, #e6f6ff 55%, #f3f7e8); }
+.stage3d { position:relative; height:47dvh; min-height:280px; border-radius:28px; overflow:hidden; border:3px solid #fff; box-shadow:0 5px 0 var(--line); background:radial-gradient(circle at 50% 35%, #fff3e2, #f6dcc4 70%, #eac9ae); }
 .hint3d { position:absolute; left:0; right:0; bottom:8px; margin:0; text-align:center; font-size:12px; font-weight:700; color:rgba(70,60,60,.6); pointer-events:none; z-index:1; }
 .note { margin:0; text-align:center; color:var(--soft); font-weight:700; font-size:14px; line-height:1.35; }
 .note b { color:var(--ink); }
