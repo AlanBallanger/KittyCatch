@@ -415,7 +415,7 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .bigname { display:flex; align-items:center; justify-content:center; gap:6px; margin-top:2px; }
 .bigname input { width:auto; max-width:78%; field-sizing:content; min-width:3ch; text-align:center; font:inherit; font-size:26px; font-weight:900; color:var(--ink); background:transparent; border:2px solid transparent; border-radius:14px; padding:2px 8px; }
 .bigname input:focus { outline:none; border-color:var(--line); background:#fff; }
-.bigname span { font-size:15px; opacity:.55; pointer-events:none; }
+.bigname .pen { font-size:15px; opacity:.55; padding:4px; }
 .sheet.detail .facts { justify-content:center; margin-top:-2px; }
 .dbar .trash.armed { min-height:54px; border-radius:18px; box-shadow:0 4px 0 #a8303f; }
 /* icônes des quêtes */

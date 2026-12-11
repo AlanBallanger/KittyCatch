@@ -567,7 +567,7 @@ function openDetail(id: string, backTo?: string) {
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
     <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
-    <label class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><span>✏️</span></label>
+    <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">✏️</button></div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
     <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
@@ -578,6 +578,7 @@ function openDetail(id: string, backTo?: string) {
     else renderScreen();
     if (backTo && cats.some((x) => x.family === backTo)) openFamily(backTo);
   };
+  $('#pen').addEventListener('click', () => { const i = $<HTMLInputElement>('#nm'); i.focus(); i.select(); });
   const close = async () => {
     const v = $<HTMLInputElement>('#nm').value.trim();
     if (v && v !== c.name) { c.name = v; await db.putCat(c); void quest([['rename']]); }
