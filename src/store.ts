@@ -1,6 +1,7 @@
 export interface Cat {
   id: string; num: number; name: string; hex: string; family: string;
   eyes: string; photo: Blob; date: number;
+  coat?: 'court' | 'long' | 'nu'; face?: 'ronde' | 'plate';
 }
 export interface Meta { coins: number; cells: string[]; nextNum: number; families: string[] }
 const DEFAULT_META: Meta = { coins: 0, cells: [], nextNum: 1, families: [] };

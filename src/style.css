@@ -149,3 +149,9 @@ input:focus { border-color:var(--peach); }
 
 .nocam p { margin:6px 0 0; } .nocam .alt { opacity:.8; font-size:13px; }
 .retry { margin-top:12px; background:#fff; color:var(--ink); font-weight:800; padding:10px 18px; border-radius:99px; border:2px solid var(--line); }
+
+.pick { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.pick > span { width:48px; font-weight:800; font-size:14px; color:var(--soft); }
+.opt { padding:8px 14px; border-radius:99px; background:#fff; border:2px solid var(--line); font-weight:800; font-size:14px; }
+.opt.on { background:#ffeadd; border-color:var(--peach); color:var(--peach-d); }
+#traits { display:flex; flex-direction:column; gap:8px; }

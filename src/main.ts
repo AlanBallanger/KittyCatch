@@ -1,6 +1,6 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
-import { catThumb } from './cat3d';
+import { catThumb, type Coat, type Face, type Traits } from './cat3d';
 import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
@@ -21,10 +21,24 @@ const urls = new Map<string, string>();
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const photoUrl = (c: Cat) => { let u = urls.get(c.id); if (!u) { u = URL.createObjectURL(c.photo); urls.set(c.id, u); } return u; };
+const COATS: [Coat, string][] = [['court', 'Court'], ['long', 'Long'], ['nu', 'Sans poil']];
+const FACES: [Face, string][] = [['ronde', 'Ronde'], ['plate', 'Plate']];
+const traitsOf = (c: { coat?: Coat; face?: Face }): Traits => ({ coat: c.coat, face: c.face });
+/** Deux rangées de choix simples : poil et tête. */
+const picker = (coat: Coat, face: Face) => `
+  <div class="pick"><span>Poil</span>${COATS.map(([v, l]) => `<button type="button" class="opt ${v === coat ? 'on' : ''}" data-coat="${v}">${l}</button>`).join('')}</div>
+  <div class="pick"><span>Tête</span>${FACES.map(([v, l]) => `<button type="button" class="opt ${v === face ? 'on' : ''}" data-face="${v}">${l}</button>`).join('')}</div>`;
+function bindPicker(root: ParentNode, onChange: (coat?: Coat, face?: Face) => void) {
+  root.querySelectorAll<HTMLButtonElement>('.opt').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.coat ? 'coat' : 'face';
+    root.querySelectorAll<HTMLButtonElement>(`.opt[data-${k}]`).forEach((x) => x.classList.toggle('on', x === b));
+    onChange(b.dataset.coat as Coat | undefined, b.dataset.face as Face | undefined);
+  }));
+}
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
-const catImg = (hex: string, eyes: string, size?: number, silhouette = false) => {
-  const u = catThumb(hex, eyes, { silhouette });
+const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits) => {
+  const u = catThumb(hex, eyes, { silhouette, traits });
   return u ? `<img class="cat3" src="${u}" alt=""${size ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
 };
 const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc83d" stroke="#e09a1a" stroke-width="1.5"/><circle cx="10" cy="10" r="5.2" fill="none" stroke="#e09a1a" stroke-width="1.5"/></svg>';
@@ -160,14 +174,17 @@ async function newCat(blob: Blob) {
       <label class="field">Nom
         <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
       </label>
+      <div id="traits">${picker('court', 'ronde')}</div>
       <button class="primary" id="add">Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}</button>
       <button class="ghost" id="cancel">Annuler</button>
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
+  let coat: Coat = 'court', face: Face = 'ronde';
+  bindPicker($('#traits'), (c, f) => { if (c) coat = c; if (f) face = f; $('.found .mini').innerHTML = catImg(s.hex, eyes, 76, false, { coat, face }); });
   $('#dice').addEventListener('click', () => { name = suggestName(s.family, cats.map((c) => c.name), input.value); input.value = name; });
   $('#cancel').addEventListener('click', () => { URL.revokeObjectURL(url); m.innerHTML = ''; renderScreen(); });
   $('#add').addEventListener('click', async () => {
-    const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now() };
+    const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now(), coat, face };
     const gain = REWARD_CAT + (fresh ? REWARD_FAMILY : 0);
     meta = { ...meta, coins: meta.coins + gain, nextNum: num + 1, families: fresh ? [...meta.families, s.family] : meta.families };
     cats.push(cat);
@@ -180,7 +197,7 @@ async function newCat(blob: Blob) {
 function celebrate(cat: Cat, gain: number, fresh: boolean) {
   const m = $('#modal');
   m.innerHTML = `<div class="overlay center" id="cel"><div class="party">
-    <div class="pop">${catImg(cat.hex, cat.eyes, 200)}</div>
+    <div class="pop">${catImg(cat.hex, cat.eyes, 200, false, traitsOf(cat))}</div>
     <h2>${esc(cat.name)} rejoint ta collection !</h2>
     <p class="gain">+${gain} ${coinIcon}${fresh ? ' · nouvelle couleur' : ''}</p>
     <p class="sub">Il s’installe dans ton jardin.</p>
@@ -242,7 +259,7 @@ function renderCollection() {
       <div class="dex">${FAMILIES.map((f, i) => {
         const l = by.get(f.id) ?? [];
         const rep = l[l.length - 1];
-        const art = rep ? catImg(rep.hex, rep.eyes) : catImg(f.hex, '#cccccc', undefined, true);
+        const art = rep ? catImg(rep.hex, rep.eyes, undefined, false, traitsOf(rep)) : catImg(f.hex, '#cccccc', undefined, true);
         return `<button class="dcard ${rep ? '' : 'locked'}" data-f="${f.id}" style="--c:${mix(f.hex, '#fff7ec', 0.72)}" ${rep ? '' : 'disabled'}>
           <span class="no">${String(i + 1).padStart(2, '0')}</span>
           <div class="art">${art}</div>
@@ -261,7 +278,7 @@ function openFamily(fid: string) {
     <h2 class="fh"><i style="background:${f.hex}"></i>${f.label} <small>${list.length}</small></h2>
     <div class="grid">${list.map((c) => `
       <button class="card" data-id="${c.id}" style="--c:${mix(c.hex, '#fff7ec', 0.7)}">
-        <span class="no">${pad(c.num)}</span><div class="stage">${catImg(c.hex, c.eyes)}</div>
+        <span class="no">${pad(c.num)}</span><div class="stage">${catImg(c.hex, c.eyes, undefined, false, traitsOf(c))}</div>
         <b>${esc(c.name)}</b>
       </button>`).join('')}</div>
     <button class="ghost" id="close">Fermer</button>
@@ -277,8 +294,9 @@ function openDetail(id: string, backTo?: string) {
   if (!c) return;
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
-    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}">${catImg(c.hex, c.eyes, 200)}<img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
+    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
     <label class="field">Nom<input id="nm" maxlength="20" value="${esc(c.name)}" /></label>
+    <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde')}</div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <button class="primary" id="ok">Fermer</button>
     <button class="danger" id="del">Supprimer ce chat</button>
@@ -295,6 +313,11 @@ function openDetail(id: string, backTo?: string) {
     after();
   };
   $('#ok').addEventListener('click', close);
+  bindPicker($('#traits'), async (co, fa) => {
+    if (co) c.coat = co; if (fa) c.face = fa;
+    $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));
+    await db.putCat(c);
+  });
   let armed = false;
   $('#del').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;

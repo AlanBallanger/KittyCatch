@@ -22,7 +22,7 @@ const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShadin
 
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
-  wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh;
+  wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string;
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; extra: string[];
@@ -197,11 +197,20 @@ export class Garden3D {
     const ids = new Set(cats.map((c) => c.id));
     this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow); this.agents.delete(id); } });
     cats.forEach((c) => {
-      if (this.agents.has(c.id)) return;
-      const rig = buildCat(c.hex, c.eyes); rig.group.userData.id = c.id;
+      const sig = `${c.coat ?? ''}|${c.face ?? ''}`;
+      const old = this.agents.get(c.id);
+      if (old) {
+        if (old.sig !== sig) { // poil ou tête modifiés : on reconstruit le chat à la même place
+          this.scene.remove(old.rig.group);
+          old.rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face }); old.rig.group.userData.id = c.id; old.sig = sig;
+          this.scene.add(old.rig.group);
+        }
+        return;
+      }
+      const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face }); rig.group.userData.id = c.id;
       const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(1.5, 1, 1);
       const w = this.walkable[Math.floor(Math.random() * this.walkable.length)] ?? [2, 2];
-      const a: Agent = { id: c.id, rig, x: w[0] + 0.5 + (Math.random() - 0.5) * 0.6, z: w[1] + 0.5 + (Math.random() - 0.5) * 0.6, yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow };
+      const a: Agent = { id: c.id, rig, x: w[0] + 0.5 + (Math.random() - 0.5) * 0.6, z: w[1] + 0.5 + (Math.random() - 0.5) * 0.6, yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig };
       this.retarget(a, true);
       this.scene.add(rig.group, shadow); this.agents.set(c.id, a);
     });
