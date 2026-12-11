@@ -1,6 +1,7 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
-import { gardenSVG, capacity, upgradeCost, MAX_GARDEN, blockBackdrop } from './garden';
+import { catThumb } from './cat3d';
+import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
 import * as db from './store';
@@ -12,14 +13,20 @@ const REWARD_CAT = 20, REWARD_FAMILY = 40;
 let tab: Tab = 'capture';
 let cats: Cat[] = [];
 let meta: Meta;
-let filter: string | null = null;
 let stream: MediaStream | null = null;
+let garden: Garden3D | null = null;
+let expanding = false;
 const urls = new Map<string, string>();
 
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const photoUrl = (c: Cat) => { let u = urls.get(c.id); if (!u) { u = URL.createObjectURL(c.photo); urls.set(c.id, u); } return u; };
 const pad = (n: number) => String(n).padStart(3, '0');
+/** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
+const catImg = (hex: string, eyes: string, size?: number, silhouette = false) => {
+  const u = catThumb(hex, eyes, { silhouette });
+  return u ? `<img class="cat3" src="${u}" alt=""${size ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
+};
 const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc83d" stroke="#e09a1a" stroke-width="1.5"/><circle cx="10" cy="10" r="5.2" fill="none" stroke="#e09a1a" stroke-width="1.5"/></svg>';
 
 const icons = {
@@ -45,7 +52,7 @@ function updateHeader() {
   $('#coins').innerHTML = `${coinIcon}<b>${meta.coins}</b>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
-function go(t: Tab) { tab = t; stopCamera(); updateHeader(); renderScreen(); }
+function go(t: Tab) { tab = t; stopCamera(); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
   if (tab === 'capture') renderCapture();
   else if (tab === 'garden') renderGarden();
@@ -93,7 +100,7 @@ async function startCamera() {
       c.toBlob((b) => b && newCat(b), 'image/jpeg', 0.92);
     });
   } catch {
-    vf.innerHTML = `<div class="nocam"><div class="nocam-cat">${catSVG('#e8b27a', '#7ccf6a', { size: 110 })}</div><p>Caméra indisponible ici.<br/>Prends une photo avec l’appareil de ton téléphone.</p></div>`;
+    vf.innerHTML = `<div class="nocam"><div class="nocam-cat">${catImg('#e8b27a', '#7ccf6a', 130)}</div><p>Caméra indisponible ici.<br/>Prends une photo avec l’appareil de ton téléphone.</p></div>`;
     const sh = $('#shutter');
     sh.replaceWith(Object.assign(document.createElement('label'), { className: 'shutter', innerHTML: '<input type="file" accept="image/*" capture="environment" hidden />' }));
     $<HTMLInputElement>('.shutter input').addEventListener('change', (e) => {
@@ -122,7 +129,7 @@ async function newCat(blob: Blob) {
       <div class="found">
         <span class="swatch" style="background:${s.hex}"></span>
         <div><b>Pelage ${fam.label}</b>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}<small>n° ${pad(num)}</small></div>
-        <div class="mini">${catSVG(s.hex, eyes, { size: 76 })}</div>
+        <div class="mini">${catImg(s.hex, eyes, 76)}</div>
       </div>
       <label class="field">Nom
         <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
@@ -146,12 +153,11 @@ async function newCat(blob: Blob) {
 
 function celebrate(cat: Cat, gain: number, fresh: boolean) {
   const m = $('#modal');
-  const placed = cats.indexOf(cat) < capacity(meta.garden);
   m.innerHTML = `<div class="overlay center" id="cel"><div class="party">
-    <div class="pop">${catSVG(cat.hex, cat.eyes, { size: 190 })}</div>
+    <div class="pop">${catImg(cat.hex, cat.eyes, 200)}</div>
     <h2>${esc(cat.name)} rejoint ta collection !</h2>
     <p class="gain">+${gain} ${coinIcon}${fresh ? ' · nouvelle couleur' : ''}</p>
-    <p class="sub">${placed ? 'Il s’installe dans ton jardin.' : 'Plus de place au jardin : agrandis-le !'}</p>
+    <p class="sub">Il s’installe dans ton jardin.</p>
     <small>Touche pour continuer</small></div></div>`;
   updateHeader();
   $('#cel').addEventListener('click', () => { m.innerHTML = ''; go('garden'); });
@@ -159,64 +165,108 @@ function celebrate(cat: Cat, gain: number, fresh: boolean) {
 
 // ---------- jardin ----------
 function renderGarden() {
-  const n = meta.garden, cap = capacity(n);
-  const { svg } = gardenSVG(cats, n);
-  const waiting = Math.max(0, cats.length - cap);
-  const cost = upgradeCost(n);
-  const can = n < MAX_GARDEN && meta.coins >= cost;
+  garden?.dispose(); garden = null; expanding = false;
   $('#screen').innerHTML = `
     <section class="garden-screen">
-      <div class="sky">${cats.length ? svg : `<div class="empty"><div>${catSVG('#e8b27a', '#7ccf6a', { size: 120 })}</div><p>Ton jardin est vide.<br/>Capture un chat pour l’y installer !</p></div>`}</div>
-      <div class="panel">
-        <div class="stats"><div><b>${n}×${n}</b><small>jardin</small></div><div><b>${Math.min(cats.length, cap)}/${cap}</b><small>places</small></div>${waiting ? `<div><b>${waiting}</b><small>en attente</small></div>` : ''}</div>
-        ${n >= MAX_GARDEN ? '<p class="maxed">Jardin au maximum !</p>' : `<button class="primary" id="grow" ${can ? '' : 'disabled'}>Agrandir en ${n + 1}×${n + 1} · ${cost} ${coinIcon}</button>`}
-      </div>
+      <div class="stage3d" id="g3d"><p class="hint3d">Glisse pour tourner · pince pour zoomer</p></div>
+      <div class="panel" id="gpanel"></div>
     </section>`;
-  document.querySelectorAll<SVGElement>('.garden .cat').forEach((el) => el.addEventListener('click', () => openDetail(el.dataset.id!)));
-  document.getElementById('grow')?.addEventListener('click', async () => {
-    meta = { ...meta, coins: meta.coins - cost, garden: n + 1 };
-    await db.setMeta(meta); updateHeader(); renderGarden();
+  try {
+    garden = new Garden3D({ container: $('#g3d'), cats, extra: meta.cells, onCat: openDetail, onSelect: updateGardenPanel });
+  } catch {
+    $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
+  }
+  updateGardenPanel();
+}
+
+function updateGardenPanel() {
+  const p = document.getElementById('gpanel');
+  if (!p) return;
+  const area = BASE_SIZE * BASE_SIZE + meta.cells.length;
+  const n = garden?.selectionCount() ?? 0;
+  const cost = totalCost(meta.cells.length, n);
+  const stats = `<div class="stats"><div><b>${area} m²</b><small>jardin</small></div><div><b>${cats.length}</b><small>chat${cats.length > 1 ? 's' : ''}</small></div></div>`;
+  if (!expanding) {
+    p.innerHTML = `${stats}<button class="primary" id="grow">Agrandir le jardin</button>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener ici.</p>'}`;
+    document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
+    return;
+  }
+  const ok = n > 0 && cost <= meta.coins;
+  p.innerHTML = `<p class="note"><b>Touche les cases blanches</b> pour ajouter 1 m² chacune. Elles doivent rester reliées au jardin.</p>
+    <div class="stats"><div><b>+${n} m²</b><small>sélection</small></div><div><b class="${cost > meta.coins ? 'bad' : ''}">${cost} ${coinIcon}</b><small>sur ${meta.coins}</small></div></div>
+    <button class="primary" id="ok" ${ok ? '' : 'disabled'}>Ajouter ${n || ''} m²</button>
+    <button class="ghost" id="cancel">Annuler</button>`;
+  document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
+  document.getElementById('ok')!.addEventListener('click', async () => {
+    if (!garden || !ok) return;
+    meta = { ...meta, coins: meta.coins - cost, cells: [...meta.cells, ...garden.selection()] };
+    await db.setMeta(meta);
+    expanding = false; garden.setCells(meta.cells); garden.setExpand(false);
+    updateHeader(); updateGardenPanel();
   });
 }
 
-// ---------- collection ----------
+// ---------- collection : une page, 7 cartes (une par couleur) ----------
 function renderCollection() {
-  const counts = new Map<string, number>();
-  cats.forEach((c) => counts.set(c.family, (counts.get(c.family) ?? 0) + 1));
-  const list = filter ? cats.filter((c) => c.family === filter) : cats;
+  const by = new Map<string, Cat[]>();
+  cats.forEach((c) => by.set(c.family, [...(by.get(c.family) ?? []), c]));
   $('#screen').innerHTML = `
     <section class="collection">
-      <div class="total"><b>${cats.length}</b> chat${cats.length > 1 ? 's' : ''} · ${counts.size}/${FAMILIES.length} couleurs</div>
-      <div class="chips">
-        <button class="chip ${filter === null ? 'on' : ''}" data-f="">Tous</button>
-        ${FAMILIES.map((f) => { const n = counts.get(f.id) ?? 0; return `<button class="chip ${filter === f.id ? 'on' : ''} ${n ? '' : 'unk'}" data-f="${f.id}"><i style="background:${n ? f.hex : '#d9d2c8'}"></i>${n ? f.label : '???'}<b>${n}</b></button>`; }).join('')}
-      </div>
-      ${list.length ? `<div class="grid">${[...list].reverse().map((c) => `
-        <button class="card" data-id="${c.id}" style="--c:${mix(c.hex, '#fff7ec', 0.7)}">
-          <span class="no">${pad(c.num)}</span>
-          <div class="stage">${blockBackdrop(c.hex)}${catSVG(c.hex, c.eyes, { delay: -(c.num * 0.9) % 4 })}</div>
-          <b>${esc(c.name)}</b><small>${familyById(c.family).label}</small>
-        </button>`).join('')}</div>` : `<div class="empty"><div>${catSVG('#cfd3da', '#4fb0d8', { size: 110 })}</div><p>${cats.length ? 'Aucun chat de cette couleur.' : 'Ta collection est vide.<br/>Capture ton premier chat !'}</p></div>`}
+      <div class="total"><b>${cats.length}</b> chat${cats.length > 1 ? 's' : ''} · ${by.size}/${FAMILIES.length} couleurs</div>
+      <div class="dex">${FAMILIES.map((f, i) => {
+        const l = by.get(f.id) ?? [];
+        const rep = l[l.length - 1];
+        const art = rep ? catImg(rep.hex, rep.eyes) : catImg(f.hex, '#cccccc', undefined, true);
+        return `<button class="dcard ${rep ? '' : 'locked'}" data-f="${f.id}" style="--c:${mix(f.hex, '#fff7ec', 0.72)}" ${rep ? '' : 'disabled'}>
+          <span class="no">${String(i + 1).padStart(2, '0')}</span>
+          <div class="art">${art}</div>
+          <b>${rep ? f.label : '???'}</b>
+          <small>${rep ? `${l.length} chat${l.length > 1 ? 's' : ''}` : 'à découvrir'}</small>
+        </button>`;
+      }).join('')}</div>
     </section>`;
-  document.querySelectorAll<HTMLButtonElement>('.chip').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.f || null; renderCollection(); }));
-  document.querySelectorAll<HTMLButtonElement>('.card').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.id!)));
+  document.querySelectorAll<HTMLButtonElement>('.dcard:not(.locked)').forEach((b) => b.addEventListener('click', () => openFamily(b.dataset.f!)));
 }
 
-function openDetail(id: string) {
+function openFamily(fid: string) {
+  const f = familyById(fid), list = cats.filter((c) => c.family === fid).reverse();
+  const m = $('#modal');
+  m.innerHTML = `<div class="overlay"><div class="sheet">
+    <h2 class="fh"><i style="background:${f.hex}"></i>${f.label} <small>${list.length}</small></h2>
+    <div class="grid">${list.map((c) => `
+      <button class="card" data-id="${c.id}" style="--c:${mix(c.hex, '#fff7ec', 0.7)}">
+        <span class="no">${pad(c.num)}</span><div class="stage">${catImg(c.hex, c.eyes)}</div>
+        <b>${esc(c.name)}</b>
+      </button>`).join('')}</div>
+    <button class="ghost" id="close">Fermer</button>
+  </div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  $('#close').addEventListener('click', close);
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+  m.querySelectorAll<HTMLButtonElement>('.card').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.id!, fid)));
+}
+
+function openDetail(id: string, backTo?: string) {
   const c = cats.find((x) => x.id === id);
   if (!c) return;
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
-    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}">${blockBackdrop(c.hex)}${catSVG(c.hex, c.eyes, { size: 170 })}<img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
+    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}">${catImg(c.hex, c.eyes, 200)}<img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
     <label class="field">Nom<input id="nm" maxlength="20" value="${esc(c.name)}" /></label>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <button class="primary" id="ok">Fermer</button>
     <button class="danger" id="del">Supprimer ce chat</button>
   </div></div>`;
+  const after = () => {
+    m.innerHTML = '';
+    if (tab === 'garden') garden?.setCats(cats), updateGardenPanel();
+    else renderScreen();
+    if (backTo && cats.some((x) => x.family === backTo)) openFamily(backTo);
+  };
   const close = async () => {
     const v = $<HTMLInputElement>('#nm').value.trim();
     if (v && v !== c.name) { c.name = v; await db.putCat(c); }
-    m.innerHTML = ''; renderScreen();
+    after();
   };
   $('#ok').addEventListener('click', close);
   let armed = false;
@@ -226,7 +276,7 @@ function openDetail(id: string) {
     cats = cats.filter((x) => x.id !== id);
     await db.delCat(id);
     const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); }
-    m.innerHTML = ''; renderScreen();
+    after();
   });
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
 }

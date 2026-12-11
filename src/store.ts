@@ -2,8 +2,8 @@ export interface Cat {
   id: string; num: number; name: string; hex: string; family: string;
   eyes: string; photo: Blob; date: number;
 }
-export interface Meta { coins: number; garden: number; nextNum: number; families: string[] }
-const DEFAULT_META: Meta = { coins: 0, garden: 3, nextNum: 1, families: [] };
+export interface Meta { coins: number; cells: string[]; nextNum: number; families: string[] }
+const DEFAULT_META: Meta = { coins: 0, cells: [], nextNum: 1, families: [] };
 
 let dbp: Promise<IDBDatabase> | null = null;
 const memCats = new Map<string, Cat>();
