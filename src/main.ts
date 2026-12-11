@@ -294,7 +294,7 @@ function renderGarden() {
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
       onEvent: (t, arg) => void quest([[t, arg]]),
       onRoom: () => { if (arranging) updateGardenPanel(); },
-      onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); } });
+      onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
@@ -363,7 +363,7 @@ function updateGardenPanel() {
       const it = garden?.selectedFurniture(); if (!it || !garden) return;
       garden.removeSelected();
       meta = { ...meta, stock: { ...(meta.stock ?? {}), [it.k]: (meta.stock?.[it.k] ?? 0) + 1 } }; void db.setMeta(meta);
-      updateGardenPanel();
+      toast('Rangé dans ton stock'); updateGardenPanel();
     });
     document.getElementById('done')!.addEventListener('click', () => { arranging = false; garden?.setLayout(false); updateGardenPanel(); });
     return;
@@ -711,7 +711,8 @@ function toast(t: string, icon?: string) {
     const el = document.createElement('div');
     el.className = 'toast'; if (icon) el.innerHTML = `${icon}<span>${esc(t)}</span>`; else el.textContent = t;
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 2100);
+    setTimeout(() => el.classList.add('out'), 1900);
+    setTimeout(() => el.remove(), 2200);
   }, start - now);
 }
 

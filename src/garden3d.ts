@@ -8,6 +8,8 @@ import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, E
 
 export { BASE_SIZE, key };
 /** Identifiant d'un bord entre deux cases voisines (sans ordre). */
+/** Hauteur (m) à laquelle on tient un chat : sa nuque se place sous le doigt à cette hauteur. */
+const GRIP_Y = 1.0;
 const edge = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -164,6 +166,10 @@ export class Garden3D {
   private holdTimer = 0;
   private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
+  /** Chat tenu : point visé par le doigt (à hauteur de prise) et décalage mesuré entre le corps et la nuque. */
+  private gripTarget: THREE.Vector3 | null = null;
+  private gripOff = new THREE.Vector3();
+  private tmpV = new THREE.Vector3();
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
@@ -764,9 +770,16 @@ export class Garden3D {
       const sh = this.surfAt(a.x, a.z);
       if (a.perched && sh === 0 && this.free(a.x, a.z)) a.perched = false;   // redescendu sur le sol
       a.y += ((a.perched ? sh : 0) - a.y) * Math.min(1, dt * 10);
-      const y = a.y + a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
+      let y = a.y + a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
+      if (a === this.held && this.gripTarget) {
+        // la nuque du chat (et non ses pattes) reste sous le doigt : on corrige la position avec le décalage mesuré
+        const gx = this.gripTarget.x - this.gripOff.x, gz = this.gripTarget.z - this.gripOff.z;
+        if (this.inGarden(gx, gz)) { a.x = gx; a.z = gz; }
+        y = a.y + a.lift * (GRIP_Y - this.gripOff.y - a.y) + Math.sin(this.t * 7) * 0.015 * a.lift;
+      }
       a.rig.group.position.set(a.x, y, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k) * (1 + 0.6 * a.lift));
       a.shadow.position.set(a.x, a.y + 0.012, a.z); a.shadow.rotation.z = -a.yaw; a.shadow.scale.set(1.5 * (1 - 0.35 * a.lift), 1 - 0.35 * a.lift, 1);
+      if (a === this.held) { a.rig.group.updateMatrixWorld(true); a.rig.head.getWorldPosition(this.tmpV); this.gripOff.copy(this.tmpV).sub(a.rig.group.position); this.gripOff.y += 0.06; }
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
       // « z » au-dessus d'un chat endormi
@@ -780,10 +793,10 @@ export class Garden3D {
     const r = this.renderer.domElement.getBoundingClientRect();
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   }
-  private ground3(e: PointerEvent): THREE.Vector3 | null {
-    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
+  private ground3(e: { clientX: number; clientY: number }, h = 0): THREE.Vector3 | null {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e as PointerEvent), this.camera);
     const p = new THREE.Vector3();
-    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? p : null;
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -h), p) ? p : null;
   }
   private pickAgent(e: PointerEvent): Agent | null {
     const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
@@ -821,6 +834,7 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd || this.held) return;
     this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined;
+    this.gripOff.set(0, 0, 0); this.gripTarget = this.ground3({ clientX: pd.x, clientY: pd.y }, GRIP_Y);
     this.controls.enabled = false;
     try { this.renderer.domElement.setPointerCapture(pointerId); } catch { /* ignore */ }
     meow(pd.a.pitch);
@@ -848,8 +862,7 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd) return;
     if (!this.held) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 10) { clearTimeout(this.holdTimer); this.pending = null; } return; }
-    const p = this.ground3(e);
-    if (p && this.inGarden(p.x - 0.14, p.z) && this.inGarden(p.x + 0.14, p.z) && this.inGarden(p.x, p.z - 0.14) && this.inGarden(p.x, p.z + 0.14)) { this.held.x = p.x; this.held.z = p.z; }
+    this.gripTarget = this.ground3(e, GRIP_Y);
   }
   private cancelGrab() {
     clearTimeout(this.holdTimer);
@@ -857,7 +870,7 @@ export class Garden3D {
     this.pending = null; this.controls.enabled = true;
   }
   private drop(a: Agent) {
-    this.held = null; a.act = 'sit';
+    this.held = null; this.gripTarget = null; a.act = 'sit';
     const room = this.roomAt(a.x, a.z);
     if (this.surfAt(a.x, a.z) > 0) { a.perched = true; a.wait = 6 + Math.random() * 6; this.o.onEvent?.('perch'); }       // posé sur un meuble : il y reste un moment
     else if (!this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; a.wait = 1.2; } // sur un meuble sans surface : il se retrouve à côté
