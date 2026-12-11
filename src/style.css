@@ -492,3 +492,9 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .toast.out { opacity:0; transform:translate(-50%, -8px); }
 .toast .qsvg { color:#2f9e63; }
 @keyframes toastin { from { opacity:0; transform:translate(-50%, -10px); } }
+/* bandeau des quêtes sur Capturer : seul l'en-tête prend de la place, la liste dépliée passe par-dessus la photo */
+.capture .qstrip { position:relative; z-index:6; overflow:visible; background:none; border:0; box-shadow:none; }
+.capture .qstrip .qtoggle { border-radius:20px; overflow:hidden; border:2px solid #f6c7ad; box-shadow:0 4px 0 #f2b393; }
+.capture .qstrip.open .qtoggle { border-radius:20px 20px 0 0; box-shadow:none; }
+.capture .qdrop { position:absolute; top:100%; left:0; right:0; background:#fff; border:2px solid #f6c7ad; border-top:0; border-radius:0 0 20px 20px; box-shadow:0 10px 24px rgba(120,80,50,.18), 0 4px 0 #f2b393; animation:qdrop .2s ease-out; }
+@keyframes qdrop { from { opacity:0; transform:translateY(-6px); } }

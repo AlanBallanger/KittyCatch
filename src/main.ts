@@ -14,7 +14,7 @@ import type { Cat, Meta } from './store';
 
 type Tab = 'capture' | 'garden' | 'profile';
 let pview: 'col' | 'bad' | 'qst' = 'col';
-let qOpen = true;          // liste des quêtes dépliée sur l'écran Capturer
+let qOpen = false;         // liste des quêtes dépliée sur l'écran Capturer (elle passe par-dessus la photo)
 let lastNudge = 0;         // dernier petit rappel de quête dans le salon
 const REWARD_CAT = 20, REWARD_FAMILY = 40;
 
@@ -781,7 +781,8 @@ const questHead = (q: NonNullable<Meta['quests']>, toggle: boolean) => `<div cla
 function updateQuestStrip() {
   const el = document.getElementById('qstrip'), q = meta.quests;
   if (!el || !q) return;
-  el.innerHTML = `<button class="qtoggle" id="qtoggle">${questHead(q, true)}</button>${qOpen ? `<ul class="qboard">${q.list.map(questRow).join('')}</ul>` : ''}`;
+  el.classList.toggle('open', qOpen);
+  el.innerHTML = `<button class="qtoggle" id="qtoggle">${questHead(q, true)}</button>${qOpen ? `<ul class="qboard qdrop">${q.list.map(questRow).join('')}</ul>` : ''}`;
   $('#qtoggle').addEventListener('click', () => { qOpen = !qOpen; updateQuestStrip(); });
   el.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => { pview = 'qst'; go('profile'); }));
 }
