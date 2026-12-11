@@ -8,7 +8,7 @@ import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
-import { ensureToday, applyEvent, questText, questIcon, doneCount, untilReset, isCapture, QUEST_REWARD, type QType } from './quests';
+import { ensureToday, applyEvent, questText, doneCount, untilReset, isCapture, QUEST_REWARD, type QType } from './quests';
 import * as db from './store';
 import type { Cat, Meta } from './store';
 
@@ -637,14 +637,41 @@ async function flushFx(cat: Cat) {
   o.remove();
 }
 
+// ---------- icônes des quêtes (pas d'emojis : traits arrondis, couleur du texte) ----------
+const qsvg = (d: string, extra = '') => `<svg class="qsvg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"${extra}>${d}</svg>`;
+const QI = {
+  cap: qsvg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  coat: qsvg('<path d="M5 20c0-5 3-7 1-14M10 20c0-5 3-7 1-14M15 20c0-5 3-7 1-14M20 20c0-5 2-6 0-12"/>'),
+  pet: qsvg('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V5a1.5 1.5 0 0 1 3 0v6M14 11V6.5a1.5 1.5 0 0 1 3 0V13M17 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-4.6-2.2L5 15.5a1.6 1.6 0 0 1 2.4-2.1L8 14"/>'),
+  sleep: qsvg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15 4h4l-4 4h4" stroke-width="1.8"/>'),
+  grab: qsvg('<path d="M12 20V7M7 11l5-5 5 5"/><path d="M8 3h8"/>'),
+  perch: qsvg('<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/>'),
+  drop: qsvg('<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.5" cy="12.5" r="1" fill="currentColor"/>'),
+  buy: qsvg('<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'),
+  grow: qsvg('<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><path d="M17 14v6M14 17h6"/>'),
+  move: qsvg('<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>'),
+  rename: qsvg('<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>'),
+  list: qsvg('<rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6M9 10l1.5 1.5L14 8M9 16h6"/>'),
+  check: qsvg('<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="3"/>'),
+  clock: qsvg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  chev: qsvg('<path d="M6 9.5l6 6 6-6" stroke-width="2.8"/>'),
+  star: qsvg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>'),
+};
+/** Icône d'une quête ; couleur : pastille de la couleur demandée ; corps : la silhouette du sélecteur. */
+const questIcon = (q: { t: QType; arg?: string }) => {
+  if (q.t === 'fam') return `<span class="qdot" style="background:${familyById(q.arg!).hex}"></span>`;
+  if (q.t === 'body') return `<span class="qbody">${bodyIcon(q.arg as Body)}</span>`;
+  return QI[q.t as keyof typeof QI] ?? QI.list;
+};
+
 /** Messages en file d'attente : ils s'affichent l'un après l'autre au lieu de se superposer. */
 let toastAt = 0;
-function toast(t: string) {
+function toast(t: string, icon?: string) {
   const now = Date.now(), start = Math.max(now, toastAt);
   toastAt = start + 2200;
   setTimeout(() => {
     const el = document.createElement('div');
-    el.className = 'toast'; el.textContent = t;
+    el.className = 'toast'; if (icon) el.innerHTML = `${icon}<span>${esc(t)}</span>`; else el.textContent = t;
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 2100);
   }, start - now);
@@ -665,7 +692,7 @@ async function quest(evs: [QType, string?, number?][]) {
     if (!r) continue;
     any = true;
     meta = { ...meta, quests: r.state, coins: meta.coins + r.coins };
-    r.done.forEach((q) => toast(`✅ ${questText(q)} · +${QUEST_REWARD}`));
+    r.done.forEach((q) => toast(`${questText(q)} · +${QUEST_REWARD}`, QI.check));
   }
   if (!any) return;
   await db.setMeta(meta); updateHeader();
@@ -673,25 +700,30 @@ async function quest(evs: [QType, string?, number?][]) {
   if (tab === 'profile') renderProfile();
   void awardBadges();
 }
+/** Une quête façon « quêtes du jour » : icône, intitulé, grosse barre de progression, récompense au bout. */
 const questRow = (q: NonNullable<Meta['quests']>['list'][number]) => {
-  const ok = q.have >= q.goal;
-  return `<li class="${ok ? 'ok' : ''}"><span class="qi">${questIcon(q)}</span><span class="qt">${questText(q)}</span><em>${ok ? '✓' : `${q.have}/${q.goal}`}</em></li>`;
+  const ok = q.have >= q.goal, pct = Math.round((100 * q.have) / q.goal);
+  return `<li class="quest ${ok ? 'ok' : ''}"><span class="qi">${questIcon(q)}</span>
+    <div class="qmid"><b>${questText(q)}</b><div class="qbar"><i style="width:${pct}%"></i><span>${ok ? 'Terminé' : `${q.have} / ${q.goal}`}</span></div></div>
+    <span class="qrew">${ok ? QI.check : `+${QUEST_REWARD}${coinIcon}`}</span></li>`;
 };
+const timeLeft = () => { const ms = untilReset(), h = Math.floor(ms / 3.6e6), m = Math.floor((ms % 3.6e6) / 6e4); return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`; };
+/** En-tête du tableau des quêtes : titre, avancement, temps restant. */
+const questHead = (q: NonNullable<Meta['quests']>, toggle: boolean) => `<div class="qboardhead">${QI.list}<b>Quêtes du jour</b><span class="qcount">${doneCount(q)}/${q.list.length}</span><span class="qtime">${QI.clock}${timeLeft()}</span>${toggle ? `<span class="qchev ${qOpen ? 'up' : ''}">${QI.chev}</span>` : ''}</div>`;
 /** Bandeau des quêtes en haut de l'écran Capturer (repliable). */
 function updateQuestStrip() {
   const el = document.getElementById('qstrip'), q = meta.quests;
   if (!el || !q) return;
-  el.innerHTML = `<button class="qhead" id="qtoggle"><b>📋 Quêtes du jour</b><span>${doneCount(q)}/3</span><i>${qOpen ? '▴' : '▾'}</i></button>${qOpen ? `<ul>${q.list.map(questRow).join('')}</ul>` : ''}`;
+  el.innerHTML = `<button class="qtoggle" id="qtoggle">${questHead(q, true)}</button>${qOpen ? `<ul class="qboard">${q.list.map(questRow).join('')}</ul>` : ''}`;
   $('#qtoggle').addEventListener('click', () => { qOpen = !qOpen; updateQuestStrip(); });
   el.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => { pview = 'qst'; go('profile'); }));
 }
 /** Onglet Quêtes du profil : quêtes du jour, statistiques. */
 function renderQuests(host: HTMLElement) {
-  const q = meta.quests!, ms = untilReset(), h = Math.floor(ms / 3.6e6), mn = Math.floor((ms % 3.6e6) / 6e4);
+  const q = meta.quests!;
   host.innerHTML = `<section class="quests">
-    <ul class="qlist">${q.list.map((x) => { const ok = x.have >= x.goal; return `<li class="${ok ? 'ok' : ''}"><span class="qi">${questIcon(x)}</span><div><b>${questText(x)}</b><div class="bar"><i style="width:${Math.round((100 * x.have) / x.goal)}%"></i></div></div><em>${ok ? '✓' : `+${QUEST_REWARD}`}</em></li>`; }).join('')}</ul>
-    <p class="qreset">Nouvelles quêtes dans ${h} h ${String(mn).padStart(2, '0')}</p>
-    <div class="pchips qstats"><span>📋 <b>${q.total}</b> réussies</span><span>🌟 <b>${q.perfect}</b> journées parfaites</span></div>
+    <div class="qstrip big">${questHead(q, false)}<ul class="qboard">${q.list.map(questRow).join('')}</ul></div>
+    <div class="pchips qstats"><span>${QI.check}<b>${q.total}</b> réussies</span><span>${QI.star}<b>${q.perfect}</b> journée${q.perfect > 1 ? "s" : ""} parfaite${q.perfect > 1 ? "s" : ""}</span></div>
   </section>`;
 }
 /** De temps en temps, un petit rappel discret d'une quête à faire dans la maison. */

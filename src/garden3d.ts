@@ -736,7 +736,7 @@ export class Garden3D {
           if (ok(nx, nz)) { a.x = nx; a.z = nz; } else if (ok(nx, a.z)) a.x = nx; else if (ok(a.x, nz)) a.z = nz; else { this.retarget(a, true); a.wait = 0.4; a.act = 'sit'; }
           let dy = Math.atan2(dx, dz) - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           a.yaw += dy * Math.min(1, dt * 6);
-          a.walk = Math.min(1, a.walk + dt * 4); a.phase += dt * speed * 20;
+          a.walk = Math.min(1, a.walk + dt * 4); a.phase += dt * speed * 13; // cadence des pattes calée sur la vitesse (pas plus longs, moins de piétinement)
         }
       }
     }

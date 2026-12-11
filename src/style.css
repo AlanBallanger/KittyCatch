@@ -369,17 +369,6 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 
 /* ---------- quêtes du jour ---------- */
 .qstrip:empty { display:none; }
-.qstrip { background:var(--card); border:2px solid var(--line); border-radius:20px; box-shadow:0 4px 0 var(--line); padding:8px 12px; flex:none; }
-.qstrip .qhead { width:100%; display:flex; align-items:center; gap:8px; font-size:14px; }
-.qstrip .qhead b { flex:1; text-align:left; }
-.qstrip .qhead span { color:var(--soft); font-weight:800; font-size:13px; }
-.qstrip .qhead i { font-style:normal; color:var(--soft); }
-.qstrip ul, .qlist { list-style:none; margin:6px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; }
-.qstrip li { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; }
-.qstrip li .qt { flex:1; }
-.qstrip li em, .qlist li em { font-style:normal; font-weight:900; color:var(--soft); font-size:12px; }
-.qstrip li.ok .qt { text-decoration:line-through; color:var(--soft); }
-.qstrip li.ok em, .qlist li.ok em { color:#2f9e63; font-size:15px; }
 .quests { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
 .qlist li { display:flex; align-items:center; gap:10px; background:#fff; border:2px solid var(--line); border-radius:18px; padding:10px 12px; }
 .qlist li > div { flex:1; display:flex; flex-direction:column; gap:6px; }
@@ -429,3 +418,46 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .bigname span { font-size:15px; opacity:.55; pointer-events:none; }
 .sheet.detail .facts { justify-content:center; margin-top:-2px; }
 .dbar .trash.armed { min-height:54px; border-radius:18px; box-shadow:0 4px 0 #a8303f; }
+/* icônes des quêtes */
+.qsvg { flex:none; display:block; }
+.qi { width:30px; height:30px; flex:none; display:grid; place-items:center; border-radius:10px; background:#ffeadd; color:var(--peach-d); }
+.qlist .qi { width:38px; height:38px; border-radius:12px; } .qlist .qi .qsvg { width:22px; height:22px; }
+.qok .qi, li.ok .qi { background:#dff5e8; color:#2f9e63; }
+.qdot { width:14px; height:14px; border-radius:50%; box-shadow:0 0 0 2px #fff, 0 0 0 3.5px rgba(0,0,0,.15); }
+.qbody svg { width:24px; height:auto; display:block; }
+.qstats span { display:inline-flex; align-items:center; gap:5px; } .qstats .qsvg { width:16px; height:16px; color:var(--peach-d); }
+.qpop .qsvg, .qpop .qbody svg { width:18px; height:18px; color:var(--peach-d); }
+.toast { display:flex; align-items:center; gap:8px; } .toast .qsvg { width:18px; height:18px; color:#8fe3b0; }
+
+/* ---------- tableau des quêtes (inspiré des quêtes du jour Duolingo / Pokémon GO) ---------- */
+.qstrip { flex:none; border-radius:22px; overflow:hidden; background:#fff; border:2px solid #f6c7ad; box-shadow:0 4px 0 #f2b393; }
+.qtoggle { display:block; width:100%; padding:0; text-align:left; }
+.qboardhead { display:flex; align-items:center; gap:8px; padding:9px 12px; background:linear-gradient(135deg,#ffb48f,#ff8f6b); color:#fff; }
+.qboardhead > .qsvg { width:20px; height:20px; }
+.qboardhead b { flex:1; font-size:16px; font-weight:900; letter-spacing:-.2px; text-shadow:0 1px 0 rgba(180,70,40,.35); }
+.qcount { background:rgba(255,255,255,.25); border-radius:99px; padding:2px 9px; font-weight:900; font-size:13px; }
+.qtime { display:inline-flex; align-items:center; gap:4px; font-weight:800; font-size:12.5px; opacity:.95; }
+.qtime .qsvg { width:15px; height:15px; }
+.qchev { display:grid; place-items:center; transition:transform .2s; } .qchev .qsvg { width:18px; height:18px; } .qchev.up { transform:rotate(180deg); }
+.qboard { list-style:none; margin:0; padding:6px 10px 10px; display:flex; flex-direction:column; gap:6px; }
+.quest { display:flex; align-items:center; gap:10px; padding:6px 2px; }
+.quest + .quest { border-top:1.5px dashed #f1e3d2; padding-top:8px; }
+.quest .qi { width:36px; height:36px; border-radius:12px; background:#ffeadd; color:var(--peach-d); }
+.quest .qi .qsvg { width:21px; height:21px; }
+.qmid { flex:1; min-width:0; display:flex; flex-direction:column; gap:5px; }
+.qmid b { font-size:13.5px; font-weight:800; line-height:1.15; }
+.qbar { position:relative; height:16px; border-radius:99px; background:#f3e9dc; overflow:hidden; box-shadow:inset 0 2px 0 rgba(0,0,0,.05); }
+.qbar i { position:absolute; inset:0 auto 0 0; border-radius:99px; background:linear-gradient(#ffc95c,#f6a623); box-shadow:inset 0 -3px 0 rgba(0,0,0,.08); min-width:16px; }
+.qbar i[style="width:0%"] { min-width:0; }
+.qbar span { position:relative; display:block; text-align:center; font-size:11px; font-weight:900; line-height:16px; color:#6b4b2a; }
+.qrew { flex:none; min-width:52px; display:inline-flex; align-items:center; justify-content:center; gap:3px; padding:5px 8px; border-radius:12px; background:#fff6dc; border:2px solid #f6dfa0; font-weight:900; font-size:13px; color:#a8741a; }
+.qrew svg { width:16px; height:16px; }
+.quest.ok .qi { background:#dff5e8; color:#2f9e63; }
+.quest.ok .qbar i { background:linear-gradient(#7ee2a6,#3ccb77); }
+.quest.ok .qbar span { color:#fff; }
+.quest.ok b { color:var(--soft); }
+.quest.ok .qrew { background:#e3f7eb; border-color:#bfe8cf; color:#2f9e63; }
+.quest.ok .qrew .qsvg { width:18px; height:18px; }
+.qstrip.big .qboard { padding:8px 12px 12px; gap:8px; }
+.qstrip.big .quest .qi { width:42px; height:42px; } .qstrip.big .qmid b { font-size:14.5px; } .qstrip.big .qbar { height:18px; } .qstrip.big .qbar span { line-height:18px; font-size:12px; }
+.toast { justify-content:center; }

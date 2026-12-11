@@ -64,7 +64,7 @@ export function questText(q: Quest): string {
     case 'fam': return `Attrape un chat ${FAM_FEM[q.arg!] ?? familyById(q.arg!).label.toLowerCase()}`;
     case 'coat': return 'Attrape un chat à poil long';
     case 'body': return `Attrape un chat ${q.arg}`;
-    case 'pet': return `Caresse ${n} chat${s} (touche-les)`;
+    case 'pet': return `Caresse ${n} chat${s}`;
     case 'sleep': return 'Caresse un chat qui dort';
     case 'grab': return `Soulève ${n} chat${s} par la peau du cou`;
     case 'perch': return n > 1 ? `Pose ${n} chats sur des meubles` : 'Pose un chat sur un meuble';
@@ -75,7 +75,6 @@ export function questText(q: Quest): string {
     case 'rename': return 'Renomme un de tes chats';
   }
 }
-export const questIcon = (q: Quest) => ({ cap: '📸', fam: '🎨', coat: '🦁', body: '🐈', pet: '🤚', sleep: '💤', grab: '✊', perch: '🛋️', drop: '🚪', buy: '🛒', grow: '📐', move: '🔀', rename: '✏️' }[q.t]);
 export const isCapture = (q: Quest) => q.t === 'cap' || q.t === 'fam' || q.t === 'coat' || q.t === 'body';
 export const doneCount = (s?: QuestState) => s?.list.filter((q) => q.have >= q.goal).length ?? 0;
 
