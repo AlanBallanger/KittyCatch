@@ -365,11 +365,11 @@ function updateGardenPanel() {
   }).join('')}</div>`;
   if (growRoom !== 'salon' && !unlocked(meta, growRoom)) {
     const r = growRoom as ExtraRoom, reqs = requirements(meta, r), met = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
-    p.innerHTML = `${tabs}<div class="unlockbox">
-      <small>${r === 'cuisine' ? 'À droite du salon' : 'À gauche du salon'}, derrière une porte</small>
-      ${reqs.map((q) => `<div class="req"><span class="rq">${ROOM_ICON[q.label === 'Salon' ? 'salon' : 'cuisine']}≥ ${q.need} m²</span><div class="bar"><i style="width:${Math.min(100, Math.round((100 * q.have) / q.need))}%"></i></div><em class="${q.have >= q.need ? 'okq' : ''}">${Math.min(q.have, q.need)}/${q.need}</em></div>`).join('')}
-    </div>
-    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go" id="unlock" ${met && rich ? '' : 'disabled'}>Débloquer · ${UNLOCK_PRICE} ${coinIcon}</button></div>`;
+    // pas de texte entre les onglets et les boutons : tant que les conditions manquent, le bouton les montre (icône de la pièce + m²)
+    const miss = reqs.find((q) => q.have < q.need);
+    const label = miss ? `${ROOM_ICON[miss.label === 'Salon' ? 'salon' : 'cuisine']} ${Math.min(miss.have, miss.need)} / ${miss.need} m²` : `Débloquer · ${UNLOCK_PRICE} ${coinIcon}`;
+    p.innerHTML = `${tabs}
+    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go" id="unlock" ${met && rich ? '' : 'disabled'}>${label}</button></div>`;
     p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
     document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
     document.getElementById('unlock')!.addEventListener('click', () => void unlockRoom(r));

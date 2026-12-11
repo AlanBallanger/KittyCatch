@@ -474,3 +474,4 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .growrow .primary.go { flex:2.2; padding:14px 16px; font-size:18px; font-weight:900; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 4px 0 var(--peach-d); }
 .growrow .primary.go .coin { width:18px; height:18px; }
 .unlockbox .rq { display:inline-flex; align-items:center; gap:4px; } .unlockbox .rq svg { width:18px; height:18px; color:var(--soft); }
+.growrow .primary.go svg:not(.coin) { width:22px; height:22px; }
