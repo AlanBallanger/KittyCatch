@@ -2,6 +2,7 @@ import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
+import { CATALOG, defaultLayout, type Placed } from './furniture';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
 import { unlockAudio } from './meow';
@@ -18,6 +19,7 @@ let stream: MediaStream | null = null;
 let garden: Garden3D | null = null;
 let arriving: string | null = null;
 let expanding = false;
+let arranging = false;
 const urls = new Map<string, string>();
 
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -264,7 +266,7 @@ async function celebrate(cat: Cat, gain: number, fresh: boolean) {
 
 // ---------- jardin ----------
 function renderGarden() {
-  garden?.dispose(); garden = null; expanding = false;
+  garden?.dispose(); garden = null; expanding = false; arranging = false;
   $('#screen').classList.add('full'); $('#app').classList.add('immersive');
   $('#screen').innerHTML = `
     <section class="garden-screen">
@@ -273,7 +275,9 @@ function renderGarden() {
     </section>`;
   try {
     const arr = arriving; arriving = null;
-    garden = new Garden3D({ container: $('#g3d'), cats, extra: meta.cells, arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel });
+    garden = new Garden3D({ container: $('#g3d'), cats, extra: meta.cells, arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
+      furniture: meta.furniture ?? defaultLayout(),
+      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
@@ -284,11 +288,26 @@ function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
   const area = BASE_SIZE * BASE_SIZE + meta.cells.length;
+
+  if (arranging) { // Agencer : ajouter, déplacer, pivoter, retirer
+    const sel = garden?.selectedFurniture() ?? null;
+    p.innerHTML = `<p class="note"><b>Agencer</b> · ${sel ? 'glisse le meuble pour le déplacer (cases de 20 cm)' : 'touche un meuble pour le déplacer, ou ajoutes-en un'}</p>
+      <div class="catalog">${CATALOG.map((c) => `<button class="chip" data-add="${c.k}">+ ${c.label}</button>`).join('')}</div>
+      ${sel ? '<div class="row"><button class="opt" id="rot">Pivoter</button><button class="opt" id="rm">Retirer</button></div>' : ''}
+      <button class="primary sm" id="done">Terminé</button>`;
+    p.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => { if (!garden?.addFurniture(b.dataset.add as never)) toast('Plus de place pour ce meuble.'); }));
+    document.getElementById('rot')?.addEventListener('click', () => garden?.rotateSelected());
+    document.getElementById('rm')?.addEventListener('click', () => garden?.removeSelected());
+    document.getElementById('done')!.addEventListener('click', () => { arranging = false; garden?.setLayout(false); updateGardenPanel(); });
+    return;
+  }
+
   const n = garden?.selectionCount() ?? 0;
   const cost = totalCost(meta.cells.length, n);
   if (!expanding) {
-    p.innerHTML = `<div class="row"><div class="line"><b>${area} m²</b> · ${cats.length} chat${cats.length > 1 ? 's' : ''}</div><button class="primary sm" id="grow">Agrandir</button></div>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener dans ton salon.</p>'}`;
+    p.innerHTML = `<div class="row"><div class="line"><b>${area} m²</b> · ${cats.length} chat${cats.length > 1 ? 's' : ''}</div><div class="btns"><button class="opt big2" id="arr">Agencer</button><button class="primary sm" id="grow">Agrandir</button></div></div>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener dans ton salon.</p>'}`;
     document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
+    document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;
   }
   const ok = n > 0 && cost <= meta.coins;

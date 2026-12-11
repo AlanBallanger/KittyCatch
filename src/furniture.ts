@@ -4,10 +4,10 @@ import * as THREE from 'three';
 export const GRID = 0.2;
 
 export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'gamelles';
-export interface Placed { k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
+export interface Placed { id: string; k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
 
 /** Aménagement de départ (la pièce de base fait 5 m × 5 m = 25 × 25 cases). rot : quart de tour, 0 = face vers +Z. */
-export const LAYOUT: Placed[] = [
+const LAYOUT: Omit<Placed, 'id'>[] = [
   { k: 'fenetre', gx: 17, gz: 0, rot: 0 },    // sur le mur du fond, au-dessus du canapé
   { k: 'biblio', gx: 8, gz: 1, rot: 0 },      // contre le mur du fond
   { k: 'canape', gx: 17, gz: 3, rot: 0 },     // contre le mur du fond, face à la caméra
@@ -18,6 +18,13 @@ export const LAYOUT: Placed[] = [
   { k: 'gamelles', gx: 22, gz: 9, rot: 0 },
   { k: 'panier', gx: 21, gz: 18, rot: 0 },
   { k: 'plante', gx: 3, gz: 21, rot: 0 },
+];
+
+export const defaultLayout = (): Placed[] => LAYOUT.map((p, i) => ({ ...p, id: `d${i}` }));
+/** Meubles proposés dans « Agencer » (la fenêtre reste fixée au mur). */
+export const CATALOG: { k: Kind; label: string }[] = [
+  { k: 'canape', label: 'Canapé' }, { k: 'table', label: 'Table basse' }, { k: 'tapis', label: 'Tapis' }, { k: 'arbre', label: 'Arbre à chat' },
+  { k: 'panier', label: 'Panier' }, { k: 'plante', label: 'Plante' }, { k: 'biblio', label: 'Bibliothèque' }, { k: 'lampe', label: 'Lampadaire' }, { k: 'gamelles', label: 'Gamelles' },
 ];
 
 /** Emprise au sol (m) avant rotation : largeur sur X, profondeur sur Z ; block = les chats ne passent pas. */

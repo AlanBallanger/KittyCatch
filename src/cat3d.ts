@@ -4,6 +4,7 @@ import { mix, lum } from './color';
 export interface CatRig {
   group: THREE.Group; body: THREE.Group; torso: THREE.Mesh; head: THREE.Group;
   legs: THREE.Group[]; tail: THREE.Group[]; eyes: THREE.Group[];
+  pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff', number>;
 }
 
 const flat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, metalness: 0 });
@@ -27,7 +28,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const pinkM = flat('#f19ab0');
   const pupilM = flat('#241519');
   const eyeM = new THREE.MeshStandardMaterial({ color: eyeHex, flatShading: true, roughness: 0.5, emissive: eyeHex, emissiveIntensity: 0.25 });
-  const group = new THREE.Group();
+  const group = new THREE.Group(); group.rotation.order = 'YXZ';
 
   const body = new THREE.Group();
   const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), bodyM);
@@ -83,22 +84,53 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     seg.add(m); parent.add(seg); parent = seg; tail.push(seg);
   });
 
-  return { group, body, torso, head, legs, tail, eyes };
+  return { group, body, torso, head, legs, tail, eyes, pose: { sit: 0, wash: 0, stretch: 0, sleep: 0, look: 0, scruff: 0 } };
 }
 
-/** walk : 0 (à l'arrêt) → 1 (marche) ; phase : cycle de marche ; t : temps pour les petits mouvements. */
-export function animateCat(r: CatRig, t: number, walk: number, phase: number, seed = 0): void {
-  const breathe = 1 + Math.sin(t * 2.1 + seed) * 0.03 * (1 - walk * 0.6);
+export type Act = '' | 'sit' | 'look' | 'wash' | 'stretch' | 'sleep' | 'held';
+
+/**
+ * walk : 0 (à l'arrêt) → 1 (marche) ; phase : cycle de marche ; t : temps ; act : action en cours (poses douces) ;
+ * dt : durée de l'image, pour fondre d'une pose à l'autre. Pattes avant = 0 et 2, pattes arrière = 1 et 3.
+ */
+export function animateCat(r: CatRig, t: number, walk: number, phase: number, seed = 0, act: Act = '', dt = 0.016): void {
+  const P = r.pose, k = 1 - Math.exp(-dt * 6);
+  const target = { sit: act === 'sit' || act === 'wash' || act === 'look' ? 1 : 0, wash: act === 'wash' ? 1 : 0, stretch: act === 'stretch' ? 1 : 0, sleep: act === 'sleep' ? 1 : 0, look: act === 'look' ? 1 : 0, scruff: act === 'held' ? 1 : 0 };
+  (Object.keys(target) as (keyof typeof target)[]).forEach((n) => { P[n] += (target[n] - P[n]) * k; });
+  const w = walk * (1 - P.scruff) * (1 - P.sit) * (1 - P.sleep);
+  const sitK = P.sit * (1 - P.sleep) * (1 - P.stretch);
+
+  const breathe = 1 + Math.sin(t * (2.1 - P.sleep * 0.8) + seed) * (0.03 + 0.035 * P.sleep) * (1 - w * 0.6);
   r.torso.scale.y = (r.torso.userData.sy ?? 0.14) * breathe;
-  const bob = Math.abs(Math.sin(phase)) * 0.018 * walk;
-  r.body.position.y = bob;
-  r.head.position.y = (r.head.userData.hy ?? 0.43) + bob + Math.sin(t * 2.1 + seed) * 0.004;
-  r.head.rotation.x = Math.sin(phase * 2) * 0.05 * walk;
-  r.legs.forEach((l, i) => { l.rotation.x = Math.sin(phase + (i < 2 ? 0 : Math.PI)) * 0.75 * walk; });
-  r.tail.forEach((s, i) => { s.rotation.z = Math.sin(t * 2.3 + seed + i * 0.6) * (0.14 + 0.12 * (1 - walk)); });
+  const bob = Math.abs(Math.sin(phase)) * 0.018 * w;
+  r.body.position.y = bob - 0.05 * sitK - 0.09 * P.sleep;
+  r.body.rotation.x = -0.32 * sitK + 0.25 * P.stretch;
+  const hy = r.head.userData.hy ?? 0.43;
+  r.head.position.y = hy + bob + Math.sin(t * 2.1 + seed) * 0.004 - 0.06 * P.wash - 0.1 * P.stretch - 0.15 * P.sleep - 0.04 * sitK;
+  r.head.position.z = (r.head.position.z * 0 + (r.head.userData.hz ?? (r.head.userData.hz = r.head.position.z))) + 0.04 * P.stretch - 0.04 * P.sleep;
+  r.head.rotation.x = Math.sin(phase * 2) * 0.05 * w + (0.55 + Math.sin(t * 10) * 0.12) * P.wash + 0.55 * P.sleep + 0.8 * P.scruff;
+  r.head.rotation.y = Math.sin(t * 1.1 + seed) * 0.8 * P.look;
+
+  r.legs.forEach((l, i) => {
+    const front = i === 0 || i === 2;
+    let rx = Math.sin(phase + (i < 2 ? 0 : Math.PI)) * 0.75 * w;
+    if (!front) rx += -1.1 * sitK;                                   // assis : pattes arrière repliées
+    if (front) rx += -1.0 * P.stretch;                               // étirement : pattes avant tendues
+    if (i === 0) rx += -1.4 * P.wash + Math.sin(t * 10) * 0.15 * P.wash; // toilette : une patte levée
+    rx += (front ? 0.7 : 1.4) * P.scruff + Math.sin(t * 6 + i) * 0.08 * P.scruff; // tenu par la peau du cou : pattes qui pendent
+    l.rotation.x = rx;
+    l.scale.y = 1 - 0.55 * P.sleep;
+    const by = l.userData.by ?? (l.userData.by = l.position.y);        // hanches plus basses : assis / couché, les pattes touchent le sol
+    l.position.y = by - (front ? 0 : 0.09) * sitK - 0.08 * P.sleep;
+  });
+  r.tail.forEach((s, i) => { s.rotation.z = Math.sin(t * 2.3 + seed + i * 0.6) * (0.14 + 0.12 * (1 - w)) * (1 - 0.6 * P.sleep); });
+  r.group.rotation.x = -1.15 * P.scruff;                             // le chat pend, tête en haut
+  r.group.rotation.z = Math.sin(t * 7) * 0.07 * P.scruff;
+
   const c = (t * 0.6 + seed) % 5;
-  const lid = c > 4.82 ? Math.max(0.1, Math.abs((c - 4.91) / 0.09)) : 1;
-  r.eyes.forEach((e) => { e.scale.y = lid * (e.userData.s ?? 1); });
+  let lid = c > 4.82 ? Math.max(0.1, Math.abs((c - 4.91) / 0.09)) : 1;
+  lid = Math.min(lid, 1 - 0.9 * P.sleep, 1 - 0.45 * P.scruff);       // il dort / il boude
+  r.eyes.forEach((e) => { e.scale.y = Math.max(0.08, lid) * (e.userData.s ?? 1); });
 }
 
 // ---------- miniatures 3D (une seule instance WebGL partagée) ----------

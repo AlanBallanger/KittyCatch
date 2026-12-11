@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { buildCat, animateCat, type CatRig } from './cat3d';
+import { buildCat, animateCat, type CatRig, type Act } from './cat3d';
 import { meow, unlockAudio } from './meow';
-import { LAYOUT, GRID, buildFurniture, footprint } from './furniture';
+import { GRID, buildFurniture, footprint, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 
 export const BASE_SIZE = 5; // 5 m × 5 m au départ
@@ -49,9 +49,10 @@ const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShadin
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
   wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string; pitch: number;
+  act: Act; lift: number; zz: THREE.Sprite;
 }
 export interface GardenOpts {
-  container: HTMLElement; cats: Cat[]; extra: string[]; arriving?: string;
+  container: HTMLElement; cats: Cat[]; extra: string[]; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
   onCat: (id: string) => void; onSelect: () => void;
 }
 
@@ -100,6 +101,13 @@ export class Garden3D {
   private readonly az = 0;
   private readonly polar = 1.05;
   private hit: THREE.Object3D[] = [];
+  private items: Placed[] = [];
+  private furn = new THREE.Group();
+  private fOverlay = new THREE.Group();
+  private fMap = new Map<string, THREE.Group>();
+  private layout = false;
+  private selId: string | null = null;
+  private pendF: { id: string; dx: number; dz: number; moved: boolean } | null = null;
   private sized = false;
   private arrive: { a: Agent; box: THREE.Group; flaps: THREE.Group[]; t0: number; px: number; pz: number; ex: number; ez: number; meowed: boolean } | null = null;
   private ids = new Set<number>();
@@ -122,7 +130,8 @@ export class Garden3D {
     this.camera = new THREE.PerspectiveCamera(55, w / h, 0.05, 160);
     this.scene.add(new THREE.HemisphereLight(0xe4f2ff, 0x9fb27a, 1.9));
     const sun = new THREE.DirectionalLight(0xfff1d8, 2.3); sun.position.set(6, 12, 4); this.scene.add(sun);
-    this.scene.add(this.ground, this.decor, this.overlay);
+    this.scene.add(this.ground, this.decor, this.overlay, this.furn, this.fOverlay);
+    this.items = o.furniture.map((p) => ({ ...p }));
 
     this.setCells(o.extra, true);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -224,21 +233,81 @@ export class Garden3D {
       });
     });
 
-    // meubles, posés sur la grille de 20 cm
-    this.blocks = [];
-    LAYOUT.forEach((p) => {
-      const f = buildFurniture(p.k);
-      f.position.set(p.gx * GRID, 0, p.gz * GRID); f.rotation.y = (p.rot * Math.PI) / 2;
-      this.decor.add(f);
-      const fp = footprint(p); if (fp.block) this.blocks.push(fp);
-    });
+    this.buildFurn();
 
     this.walkable = cells;
     if (!first) this.agents.forEach((a) => this.retarget(a));
   }
 
+  // ---------- meubles (grille de 20 cm) ----------
+  private buildFurn() {
+    this.furn.children.slice().forEach((c) => { this.furn.remove(c); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); } }); });
+    this.fMap.clear();
+    this.items.forEach((p) => {
+      const g = buildFurniture(p.k);
+      g.position.set(p.gx * GRID, 0, p.gz * GRID); g.rotation.y = (p.rot * Math.PI) / 2; g.userData.fid = p.id;
+      this.furn.add(g); this.fMap.set(p.id, g);
+    });
+    this.updateBlocks(); this.buildFOverlay(); this.ejectCats();
+  }
+  private updateBlocks() { this.blocks = this.items.map(footprint).filter((f) => f.block); }
+  private buildFOverlay() {
+    this.fOverlay.children.slice().forEach((c) => { this.fOverlay.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); });
+    const it = this.items.find((p) => p.id === this.selId);
+    if (!this.layout || !it) return;
+    const f = footprint(it);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(f.x1 - f.x0 + 0.1, f.z1 - f.z0 + 0.1), new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.55, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set((f.x0 + f.x1) / 2, 0.03, (f.z0 + f.z1) / 2); this.fOverlay.add(m);
+  }
+  /** Les chats qui se retrouvent dans un meuble sont repositionnés. */
+  private ejectCats() { this.agents.forEach((a) => { if (!this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; this.retarget(a, true); } }); }
+  private valid(p: Placed): boolean {
+    const f = footprint(p), e = 0.01;
+    for (let x = f.x0 + e; x <= f.x1 - e + 1e-6; x += 0.1) for (let z = f.z0 + e; z <= f.z1 - e + 1e-6; z += 0.1) if (!this.inGarden(x, z)) return false;
+    for (const [x, z] of [[f.x1 - e, f.z0 + e], [f.x0 + e, f.z1 - e], [f.x1 - e, f.z1 - e]]) if (!this.inGarden(x, z)) return false;
+    if (!f.block) return true;
+    return !this.items.some((o) => { if (o.id === p.id) return false; const g = footprint(o); return g.block && f.x0 < g.x1 - 0.001 && f.x1 > g.x0 + 0.001 && f.z0 < g.z1 - 0.001 && f.z1 > g.z0 + 0.001; });
+  }
+  setLayout(on: boolean) {
+    this.layout = on; if (on) { this.expand = false; this.selected.clear(); this.buildOverlay(); } else this.selId = null;
+    this.buildFOverlay(); this.o.onSelect();
+  }
+  selectedFurniture(): Placed | null { return this.items.find((p) => p.id === this.selId) ?? null; }
+  furnitureCount() { return this.items.length; }
+  private emitFurn() { this.o.onFurniture(this.items.map((p) => ({ ...p }))); }
+  /** Ajoute un meuble à la place libre la plus proche du centre de la pièce. */
+  addFurniture(k: Kind): boolean {
+    const b = this.bounds(), cx = Math.round(b.cx / GRID), cz = Math.round(b.cz / GRID);
+    for (let r = 0; r < 60; r++) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const p: Placed = { id: `u${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, k, gx: cx + dx, gz: cz + dz, rot: 0 };
+      if (this.valid(p)) { this.items.push(p); this.selId = p.id; this.buildFurn(); this.emitFurn(); this.o.onSelect(); return true; }
+    }
+    return false;
+  }
+  rotateSelected() {
+    const it = this.items.find((p) => p.id === this.selId); if (!it) return;
+    for (let i = 1; i <= 3; i++) {
+      const t: Placed = { ...it, rot: ((it.rot + i) % 4) as Placed['rot'] };
+      if (this.valid(t)) { it.rot = t.rot; this.buildFurn(); this.emitFurn(); return; }
+    }
+  }
+  removeSelected() {
+    if (!this.selId) return;
+    this.items = this.items.filter((p) => p.id !== this.selId); this.selId = null;
+    this.buildFurn(); this.emitFurn(); this.o.onSelect();
+  }
+  private pickFurniture(e: PointerEvent): string | null {
+    const gs = this.items.filter((p) => p.k !== 'fenetre').map((p) => this.fMap.get(p.id)!).filter(Boolean);
+    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
+    const hit = ray.intersectObjects(gs, true)[0];
+    let n: THREE.Object3D | null = hit?.object ?? null;
+    while (n && !n.userData.fid) n = n.parent;
+    return n ? n.userData.fid : null;
+  }
+
   // ---------- mode agrandir ----------
-  setExpand(on: boolean) { this.expand = on; if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
+  setExpand(on: boolean) { this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
   selection(): string[] { return [...this.selected]; }
   selectionCount() { return this.selected.size; }
   clearSelection() { this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
@@ -276,7 +345,7 @@ export class Garden3D {
   setCats(cats: Cat[]) { this.syncCats(cats, false); }
   private syncCats(cats: Cat[], first: boolean) {
     const ids = new Set(cats.map((c) => c.id));
-    this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow); this.agents.delete(id); } });
+    this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow, a.zz); this.agents.delete(id); } });
     cats.forEach((c) => {
       const sig = `${c.coat ?? ''}|${c.face ?? ''}|${c.body ?? ''}`;
       const base = 0.85 + ([...c.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40) / 100;
@@ -293,9 +362,9 @@ export class Garden3D {
       const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body }); rig.group.userData.id = c.id;
       const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(1.5, 1, 1);
       const w = this.freePoint();
-      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch };
+      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ() };
       this.retarget(a, true);
-      this.scene.add(rig.group, shadow); this.agents.set(c.id, a);
+      this.scene.add(rig.group, shadow, a.zz); this.agents.set(c.id, a);
       if (first && this.o.arriving === c.id) this.startArrival(a);
     });
   }
@@ -341,9 +410,28 @@ export class Garden3D {
       if (k >= 1) {
         this.scene.remove(box);
         box.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
-        this.arrive = null; a.wait = 0.5; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
+        this.arrive = null; a.wait = 0.5; a.act = 'sit'; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
       }
     }
+  }
+
+  private zTex: THREE.CanvasTexture | null = null;
+  /** Petit « z » qui monte au-dessus d'un chat endormi. */
+  private makeZ(): THREE.Sprite {
+    if (!this.zTex) {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d')!; g.font = '900 44px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 6; g.strokeStyle = '#ffffff'; g.strokeText('z', 32, 34); g.fillStyle = '#7a8cc8'; g.fillText('z', 32, 34);
+      this.zTex = new THREE.CanvasTexture(c); this.zTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.zTex, transparent: true, depthWrite: false }));
+    sp.scale.setScalar(0.2); sp.visible = false; return sp;
+  }
+  /** Petite pause : le chat s'assoit, regarde autour de lui, se lave, s'étire ou fait la sieste. */
+  private idle(a: Agent) {
+    const r = Math.random();
+    const [act, lo, hi]: [Act, number, number] = r < 0.28 ? ['sit', 3, 6] : r < 0.5 ? ['look', 2.5, 4.5] : r < 0.7 ? ['wash', 3, 5.5] : r < 0.82 ? ['stretch', 2.2, 3.2] : ['sleep', 9, 16];
+    a.act = act; a.wait = lo + Math.random() * (hi - lo);
   }
 
   /** Point au hasard dans l'appartement, hors des meubles. */
@@ -377,10 +465,10 @@ export class Garden3D {
       if (a.wait > 0) { a.wait -= dt; a.walk = Math.max(0, a.walk - dt * 4); }
       else {
         const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
-        if (d < 0.1) { a.wait = 1.5 + Math.random() * 5; this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
+        if (d < 0.1) { this.idle(a); this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
         else {
           const speed = 0.42, nx = a.x + (dx / d) * speed * dt, nz = a.z + (dz / d) * speed * dt;
-          if (this.free(nx, nz)) { a.x = nx; a.z = nz; } else if (this.free(nx, a.z)) a.x = nx; else if (this.free(a.x, nz)) a.z = nz; else { this.retarget(a, true); a.wait = 0.4; }
+          if (this.free(nx, nz)) { a.x = nx; a.z = nz; } else if (this.free(nx, a.z)) a.x = nx; else if (this.free(a.x, nz)) a.z = nz; else { this.retarget(a, true); a.wait = 0.4; a.act = 'sit'; }
           let dy = Math.atan2(dx, dz) - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           a.yaw += dy * Math.min(1, dt * 6);
           a.walk = Math.min(1, a.walk + dt * 4); a.phase += dt * speed * 20;
@@ -397,9 +485,15 @@ export class Garden3D {
     for (const a of list) {
       if (this.arrive?.a === a) continue;
       const age = Math.min(1, (this.t - a.born) / 0.6), k = age >= 1 ? 1 : 1 + 2.2 * Math.pow(age - 1, 3) + 1.6 * Math.pow(age - 1, 2);
-      a.rig.group.position.set(a.x, a === this.held ? 0.16 + Math.sin(this.t * 9) * 0.01 : 0, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k));
-      a.shadow.position.set(a.x, 0.012, a.z); a.shadow.rotation.z = -a.yaw;
-      animateCat(a.rig, this.t, a.walk, a.phase, a.seed);
+      a.lift += ((a === this.held ? 1 : 0) - a.lift) * Math.min(1, dt * 9);       // tenu par la peau du cou : soulevé et agrandi
+      const y = a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
+      a.rig.group.position.set(a.x, y, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k) * (1 + 0.6 * a.lift));
+      a.shadow.position.set(a.x, 0.012, a.z); a.shadow.rotation.z = -a.yaw; a.shadow.scale.set(1.5 * (1 - 0.35 * a.lift), 1 - 0.35 * a.lift, 1);
+      const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
+      animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
+      // « z » au-dessus d'un chat endormi
+      const z = a.rig.pose.sleep > 0.7 && a.lift < 0.1, ph = (this.t * 0.35 + a.seed) % 1;
+      a.zz.visible = z; if (z) { a.zz.position.set(a.x + 0.12 * Math.sin(ph * 6), 0.55 + ph * 0.4, a.z); a.zz.material.opacity = Math.sin(ph * Math.PI); }
     }
   }
 
@@ -424,6 +518,17 @@ export class Garden3D {
     this.ids.add(e.pointerId);
     this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
     if (this.ids.size > 1) { this.cancelGrab(); return; } // deux doigts : zoom / déplacement de la vue
+    if (this.layout) {
+      const id = this.pickFurniture(e);
+      if (id) {
+        const it = this.items.find((p) => p.id === id)!, gp = this.ground3(e);
+        this.selId = id; this.buildFOverlay(); this.o.onSelect();
+        this.pendF = { id, dx: gp ? gp.x - it.gx * GRID : 0, dz: gp ? gp.z - it.gz * GRID : 0, moved: false };
+        this.controls.enabled = false;
+        try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      return;
+    }
     if (this.expand) return;
     const a = this.pickAgent(e);
     if (a) {
@@ -434,6 +539,18 @@ export class Garden3D {
     }
   }
   private onMove(e: PointerEvent) {
+    const pf = this.pendF;
+    if (pf) { // déplacement d'un meuble, calé sur la grille de 20 cm
+      const it = this.items.find((p) => p.id === pf.id), gp = this.ground3(e);
+      if (!it || !gp) return;
+      const t: Placed = { ...it, gx: Math.round((gp.x - pf.dx) / GRID), gz: Math.round((gp.z - pf.dz) / GRID) };
+      if ((t.gx !== it.gx || t.gz !== it.gz) && this.valid(t)) {
+        it.gx = t.gx; it.gz = t.gz; pf.moved = true;
+        const g = this.fMap.get(it.id); if (g) g.position.set(it.gx * GRID, 0, it.gz * GRID);
+        this.updateBlocks(); this.buildFOverlay();
+      }
+      return;
+    }
     const pd = this.pending;
     if (!pd) return;
     if (!this.held) {
@@ -449,11 +566,13 @@ export class Garden3D {
     this.pending = null; this.controls.enabled = true;
   }
   private drop(a: Agent) {
-    this.held = null; a.wait = 1.2; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
+    this.held = null; a.wait = 1.2; a.act = 'sit'; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
   }
   private onUp(e: PointerEvent, cancelled = false) {
     this.ids.delete(e.pointerId);
+    if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); } return; }
     const pd = this.pending, d = this.down; this.down = null;
+    if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
       const wasDrag = !!this.held;
       if (this.held) this.drop(this.held);
