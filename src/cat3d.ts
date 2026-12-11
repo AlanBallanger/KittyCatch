@@ -152,12 +152,16 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 
-function platform(hex: string): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.56, 0.1, 6), flat(mix(hex, '#fff6e8', 0.6)));
-  m.position.y = -0.05; m.rotation.y = Math.PI / 6; return m;
+/** Petite ombre douce sous le chat (plus de socle). */
+function softShadow(): THREE.Mesh {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(60,40,30,0.32)'); gr.addColorStop(1, 'rgba(60,40,30,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; return m;
 }
 
-/** Image (data URL) d'un chat 3D sur son socle ; null si WebGL est indisponible. */
+/** Image (data URL) d'un chat 3D (sans socle, avec une ombre douce) ; null si WebGL est indisponible. */
 export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean } = {}): string | null {
   const key = `${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
   const hit = cache.get(key);
@@ -175,7 +179,7 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(1.5, 3, 2.5); scene.add(sun);
   const rig = buildCat(hex, eyes, opts.traits);
   rig.tail.forEach((s, i) => { s.rotation.z = (i - 1) * 0.1; });
-  scene.add(rig.group); if (!opts.noBase) scene.add(platform(hex));
+  scene.add(rig.group); if (!opts.silhouette) scene.add(softShadow());
   if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); });
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   cam.position.set(1.1, 0.92, 1.8); cam.lookAt(0, 0.2, 0.02);

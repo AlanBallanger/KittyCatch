@@ -8,8 +8,8 @@ import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, E
 
 export { BASE_SIZE, key };
 /** Identifiant d'un bord entre deux cases voisines (sans ordre). */
-/** Hauteur (m) à laquelle on tient un chat : sa nuque se place sous le doigt à cette hauteur. */
-const GRIP_Y = 1.0;
+/** Hauteur (m) visée par le doigt quand on tient un chat (≈ milieu du chat soulevé). */
+const HOLD_Y = 0.85;
 const edge = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -83,6 +83,8 @@ interface Agent {
   act: Act; lift: number; zz: THREE.Sprite; faceYaw?: number; y: number; perched: boolean;
   /** étapes avant d'atteindre la cible (portes à franchir pour changer de pièce) */
   path: [number, number][];
+  /** anti-blocage : meilleure distance à l'étape en cours, temps sans progrès, côté de contournement préféré */
+  best: number; stuck: number; side: number;
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; house: House; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
@@ -166,10 +168,7 @@ export class Garden3D {
   private holdTimer = 0;
   private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
-  /** Chat tenu : point visé par le doigt (à hauteur de prise) et décalage mesuré entre le corps et la nuque. */
-  private gripTarget: THREE.Vector3 | null = null;
-  private gripOff = new THREE.Vector3();
-  private tmpV = new THREE.Vector3();
+
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
@@ -609,7 +608,7 @@ export class Garden3D {
       const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body }); rig.group.userData.id = c.id;
       const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(1.5, 1, 1);
       const w = this.freePoint();
-      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ(), y: 0, perched: false, path: [] };
+      const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ(), y: 0, perched: false, path: [], best: 1e9, stuck: 0, side: 1 };
       this.retarget(a, true);
       this.scene.add(rig.group, shadow, a.zz); this.agents.set(c.id, a);
       if (first && this.o.arriving === c.id) this.startArrival(a);
@@ -692,10 +691,28 @@ export class Garden3D {
   }
   /** Nouvelle destination ; si elle est dans une autre pièce, le chat passe par les portes (via le salon). */
   private retarget(a: Agent, quiet = false) {
-    const [x, z] = this.freePoint();
-    a.tx = x; a.tz = z;
-    a.path = this.route(this.roomAt(a.x, a.z), this.roomAt(x, z));
+    // on préfère une destination atteignable en ligne droite (jusqu'à la porte si elle est dans une autre pièce)
+    let x = 0, z = 0, path: [number, number][] = [];
+    for (let i = 0; i < 10; i++) {
+      [x, z] = this.freePoint();
+      path = this.route(this.roomAt(a.x, a.z), this.roomAt(x, z));
+      const [fx, fz] = path[0] ?? [x, z];
+      if (a.perched || this.clearLine(a.x, a.z, fx, fz)) break;
+    }
+    a.tx = x; a.tz = z; a.path = path;
+    a.best = 1e9; a.stuck = 0; a.side = Math.random() < 0.5 ? 1 : -1;
     if (!quiet) a.wait = 0;
+  }
+  /** Ligne droite libre (ni meuble, ni mur, ni cloison) entre deux points. */
+  private clearLine(x0: number, z0: number, x1: number, z1: number) {
+    const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 0.15);
+    let px = x0, pz = z0;
+    for (let i = 1; i <= n; i++) {
+      const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n;
+      if (!this.free(x, z) || !this.passable(px, pz, x, z)) return false;
+      px = x; pz = z;
+    }
+    return true;
   }
   private route(from?: RoomId, to?: RoomId): [number, number][] {
     if (!from || !to || from === to) return [];
@@ -744,14 +761,27 @@ export class Garden3D {
         a.faceYaw = undefined;
         const [gx, gz] = a.path[0] ?? [a.tx, a.tz];
         const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
-        if (d < 0.1 && a.path.length) a.path.shift();   // étape franchie (porte) : on continue
+        if (d < 0.1 && a.path.length) { a.path.shift(); a.best = 1e9; a.stuck = 0; }   // étape franchie (porte) : on continue
         else if (d < 0.1) { this.idle(a); this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
         else {
-          const speed = 0.42, nx = a.x + (dx / d) * speed * dt, nz = a.z + (dz / d) * speed * dt;
+          const speed = 0.42, step = speed * dt;
           const ok = (x: number, z: number) => (a.perched ? this.inGarden(x, z) : this.free(x, z)) && this.passable(a.x, a.z, x, z);
-          if (ok(nx, nz)) { a.x = nx; a.z = nz; } else if (ok(nx, a.z)) a.x = nx; else if (ok(a.x, nz)) a.z = nz; else { this.retarget(a, true); a.wait = 0.4; a.act = 'sit'; }
-          let dy = Math.atan2(dx, dz) - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-          a.yaw += dy * Math.min(1, dt * 6);
+          // contournement : tout droit si possible, sinon on tourne de plus en plus (du côté préféré d'abord)
+          const base = Math.atan2(dx, dz);
+          let moved = false, heading = base;
+          for (const off of [0, 0.45, 0.9, 1.35, 1.8]) {
+            for (const sgn of off ? [a.side, -a.side] : [1]) {
+              const h = base + off * sgn, nx = a.x + Math.sin(h) * step, nz = a.z + Math.cos(h) * step;
+              if (ok(nx, nz)) { a.x = nx; a.z = nz; heading = h; moved = true; if (off) a.side = sgn; break; }
+            }
+            if (moved) break;
+          }
+          // pas de progrès vers l'étape depuis un moment (coincé contre un meuble, un mur, un autre chat) : il renonce
+          if (d < a.best - 0.04) { a.best = d; a.stuck = 0; } else a.stuck += dt;
+          if (!moved || a.stuck > 1.6) { this.retarget(a, true); a.wait = 0.5 + Math.random() * 0.8; a.act = 'sit'; continue; }
+          // il regarde là où il marche (et non l'objectif derrière l'obstacle)
+          let dy = heading - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          a.yaw += dy * Math.min(1, dt * 7);
           a.walk = Math.min(1, a.walk + dt * 4); a.phase += dt * speed * 13; // cadence des pattes calée sur la vitesse (pas plus longs, moins de piétinement)
         }
       }
@@ -770,16 +800,9 @@ export class Garden3D {
       const sh = this.surfAt(a.x, a.z);
       if (a.perched && sh === 0 && this.free(a.x, a.z)) a.perched = false;   // redescendu sur le sol
       a.y += ((a.perched ? sh : 0) - a.y) * Math.min(1, dt * 10);
-      let y = a.y + a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
-      if (a === this.held && this.gripTarget) {
-        // la nuque du chat (et non ses pattes) reste sous le doigt : on corrige la position avec le décalage mesuré
-        const gx = this.gripTarget.x - this.gripOff.x, gz = this.gripTarget.z - this.gripOff.z;
-        if (this.inGarden(gx, gz)) { a.x = gx; a.z = gz; }
-        y = a.y + a.lift * (GRIP_Y - this.gripOff.y - a.y) + Math.sin(this.t * 7) * 0.015 * a.lift;
-      }
+      const y = a.y + a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
       a.rig.group.position.set(a.x, y, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k) * (1 + 0.6 * a.lift));
       a.shadow.position.set(a.x, a.y + 0.012, a.z); a.shadow.rotation.z = -a.yaw; a.shadow.scale.set(1.5 * (1 - 0.35 * a.lift), 1 - 0.35 * a.lift, 1);
-      if (a === this.held) { a.rig.group.updateMatrixWorld(true); a.rig.head.getWorldPosition(this.tmpV); this.gripOff.copy(this.tmpV).sub(a.rig.group.position); this.gripOff.y += 0.06; }
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
       // « z » au-dessus d'un chat endormi
@@ -834,7 +857,6 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd || this.held) return;
     this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined;
-    this.gripOff.set(0, 0, 0); this.gripTarget = this.ground3({ clientX: pd.x, clientY: pd.y }, GRIP_Y);
     this.controls.enabled = false;
     try { this.renderer.domElement.setPointerCapture(pointerId); } catch { /* ignore */ }
     meow(pd.a.pitch);
@@ -862,7 +884,9 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd) return;
     if (!this.held) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 10) { clearTimeout(this.holdTimer); this.pending = null; } return; }
-    this.gripTarget = this.ground3(e, GRIP_Y);
+    // le doigt vise à hauteur du chat soulevé (et non le sol) : le chat reste sous le doigt au lieu d'être dessiné au-dessus
+    const p = this.ground3(e, HOLD_Y);
+    if (p && this.inGarden(p.x - 0.14, p.z) && this.inGarden(p.x + 0.14, p.z) && this.inGarden(p.x, p.z - 0.14) && this.inGarden(p.x, p.z + 0.14)) { this.held.x = p.x; this.held.z = p.z; }
   }
   private cancelGrab() {
     clearTimeout(this.holdTimer);
@@ -870,7 +894,7 @@ export class Garden3D {
     this.pending = null; this.controls.enabled = true;
   }
   private drop(a: Agent) {
-    this.held = null; this.gripTarget = null; a.act = 'sit';
+    this.held = null; a.act = 'sit';
     const room = this.roomAt(a.x, a.z);
     if (this.surfAt(a.x, a.z) > 0) { a.perched = true; a.wait = 6 + Math.random() * 6; this.o.onEvent?.('perch'); }       // posé sur un meuble : il y reste un moment
     else if (!this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; a.wait = 1.2; } // sur un meuble sans surface : il se retrouve à côté
