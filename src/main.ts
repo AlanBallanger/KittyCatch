@@ -314,7 +314,7 @@ function updateGardenPanel() {
   const cost = totalCost(meta.cells.length, n);
   if (!expanding) {
     p.innerHTML = `<div class="row" style="justify-content:flex-end">
-      <div class="fabs"><button class="fab" id="arr" aria-label="Agencer">🛋️</button><button class="fab main" id="grow" aria-label="Agrandir">⤢</button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
+      <div class="fabs"><button class="fab" id="arr" aria-label="Agencer">🛋️</button><button class="fab main" id="grow" aria-label="Agrandir"><svg viewBox="0 0 24 24" width="28" height="28"><rect x="3" y="3" width="8" height="8" rx="2" fill="#fff"/><rect x="3" y="13" width="8" height="8" rx="2" fill="#fff"/><rect x="13" y="3" width="8" height="8" rx="2" fill="#fff"/><path d="M17 13v8M13 17h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
     document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;
@@ -391,6 +391,7 @@ function renderProfile() {
       <div class="settings">
         <h3>Réglages</h3>
         <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
+        <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
         <button class="danger" id="reset">Tout effacer</button>
       </div>
     </section>`;
@@ -403,6 +404,9 @@ function renderProfile() {
   $<HTMLInputElement>('#snd').addEventListener('change', async (e) => {
     meta = { ...meta, mute: !(e.target as HTMLInputElement).checked }; setMuted(!!meta.mute); await db.setMeta(meta);
   });
+  document.querySelectorAll<HTMLButtonElement>('[data-give]').forEach((b) => b.addEventListener('click', async () => {
+    meta = { ...meta, coins: meta.coins + Number(b.dataset.give) }; await db.setMeta(meta); updateHeader(); void awardBadges();
+  }));
   let armed = false;
   $('#reset').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;

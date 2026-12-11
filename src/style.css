@@ -275,3 +275,5 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .fab { width:52px; height:52px; border-radius:50%; background:rgba(255,250,243,.96); border:2px solid var(--line); box-shadow:0 4px 0 var(--line); font-size:24px; display:grid; place-items:center; }
 .fab.main { background:var(--peach); border-color:var(--peach-d); box-shadow:0 4px 0 var(--peach-d); color:#fff; font-size:26px; font-weight:900; }
 .fab:active { transform:translateY(2px); }
+
+.cbtns { display:flex; gap:6px; } .cbtns .opt { padding:6px 10px; font-size:14px; }
