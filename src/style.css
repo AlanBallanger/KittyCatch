@@ -277,3 +277,11 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .fab:active { transform:translateY(2px); }
 
 .cbtns { display:flex; gap:6px; } .cbtns .opt { padding:6px 10px; font-size:14px; }
+
+.sidetabs button { height:58px; flex-direction:column; gap:0; padding:3px 0 2px; }
+.sidetabs .ic { font-size:24px; line-height:1.1; }
+.sidetabs small { font-size:11px; font-weight:800; color:var(--soft); display:flex; align-items:center; gap:2px; line-height:1; }
+.sidetabs small .coin { width:11px; height:11px; vertical-align:0; }
+.sidetabs small.stk { color:#2f9e63; font-size:12px; }
+.sidetabs button.poor { opacity:.55; }
+.sidetabs { bottom:calc(150px + env(safe-area-inset-bottom)); }

@@ -106,3 +106,6 @@ export function footprint(p: Placed) {
 
 /** Hauteur (m) de la surface où un chat peut se poser. */
 export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52 };
+
+/** Prix (pièces) de chaque meuble. */
+export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 60, table: 30, tapis: 25, arbre: 80, panier: 25, plante: 15, biblio: 50, lampe: 20, gamelles: 10 };

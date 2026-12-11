@@ -2,7 +2,7 @@ import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, BASE_SIZE, totalCost } from './garden3d';
-import { CATALOG, defaultLayout, type Placed } from './furniture';
+import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted } from './meow';
@@ -287,6 +287,14 @@ function renderGarden() {
   updateGardenPanel();
 }
 
+/** Place un meuble : d'abord depuis le stock, sinon on l'achète. */
+function buyFurniture(k: Kind) {
+  const st = meta.stock?.[k] ?? 0, price = PRICE[k];
+  if (!st && meta.coins < price) { toast('Pas assez de pièces.'); return; }
+  if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
+  meta = st ? { ...meta, stock: { ...meta.stock, [k]: st - 1 } } : { ...meta, coins: meta.coins - price };
+  void db.setMeta(meta); updateHeader(); updateGardenPanel();
+}
 const FURN_ICON: Record<string, string> = { canape: '🛋️', table: '☕', tapis: '🟫', arbre: '🌳', panier: '🧺', plante: '🪴', biblio: '📚', lampe: '💡', gamelles: '🥣' };
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
@@ -298,14 +306,22 @@ function updateGardenPanel() {
   if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
     if (side) {
-      side.innerHTML = CATALOG.map((c) => `<button data-add="${c.k}" aria-label="${c.label}">${FURN_ICON[c.k] ?? '▫️'}</button>`).join('');
-      side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => { if (!garden?.addFurniture(b.dataset.add as never)) toast('Plus de place pour ce meuble.'); }));
+      side.innerHTML = CATALOG.map((c) => {
+        const st = meta.stock?.[c.k] ?? 0, can = st > 0 || meta.coins >= PRICE[c.k];
+        return `<button data-add="${c.k}" class="${can ? '' : 'poor'}" aria-label="${c.label}"><span class="ic">${FURN_ICON[c.k] ?? '▫️'}</span><small class="${st ? 'stk' : ''}">${st ? '×' + st : PRICE[c.k] + coinIcon}</small></button>`;
+      }).join('');
+      side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => buyFurniture(b.dataset.add as Kind)));
     }
     p.innerHTML = `<div class="row">
       ${sel ? '<button class="opt ico" id="rot" aria-label="Pivoter">⟳</button><button class="opt ico" id="rm" aria-label="Retirer">🗑️</button>' : ''}
       <button class="primary sm" id="done">Terminé</button></div>`;
     document.getElementById('rot')?.addEventListener('click', () => garden?.rotateSelected());
-    document.getElementById('rm')?.addEventListener('click', () => garden?.removeSelected());
+    document.getElementById('rm')?.addEventListener('click', () => {
+      const it = garden?.selectedFurniture(); if (!it || !garden) return;
+      garden.removeSelected();
+      meta = { ...meta, stock: { ...(meta.stock ?? {}), [it.k]: (meta.stock?.[it.k] ?? 0) + 1 } }; void db.setMeta(meta);
+      toast('Rangé dans ton stock'); updateGardenPanel();
+    });
     document.getElementById('done')!.addEventListener('click', () => { arranging = false; garden?.setLayout(false); updateGardenPanel(); });
     return;
   }
