@@ -115,7 +115,7 @@ export class Garden3D {
   private holdTimer = 0;
   private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
-  private candMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3, depthWrite: false });
+  private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
   private shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.2, depthWrite: false });
   private shadowGeo = new THREE.CircleGeometry(0.2, 14);
@@ -312,16 +312,19 @@ export class Garden3D {
   /** Agrandir : on cache les murs et on dézoome pour voir la pièce et les cases voisines. */
   private expandView() {
     const b = this.bounds(), pad = 1.3, t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
+    // zone libre de l'écran (hors en-tête et panneau du bas) : y de -0,22 à 0,78 ; on y recentre la pièce
+    const W = this.o.container.clientWidth, H = this.o.container.clientHeight, off = 0.28 * H / 2;
+    t.setViewOffset(W, H, 0, off, W, H); this.camera.setViewOffset(W, H, 0, off, W, H);
     const corners = [[b.x0 - pad, b.z0 - pad], [b.x1 + pad, b.z0 - pad], [b.x0 - pad, b.z1 + pad], [b.x1 + pad, b.z1 + pad]];
     let d = 3;
     for (; d < 80; d += 0.25) {
       this.place(t, b.cx, b.cz, d);
-      if (corners.every(([x, z]) => { const v = new THREE.Vector3(x, 0, z).project(t); return Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; })) break;
+      if (corners.every(([x, z]) => { const v = new THREE.Vector3(x, 0, z).project(t); return Math.abs(v.x) < 0.95 && v.y > -0.2 && v.y < 0.75; })) break;
     }
     this.controls.maxDistance = Math.max(d, this.controls.maxDistance);
     this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); this.controls.update();
   }
-  setExpand(on: boolean) { this.decor.visible = !on; if (on) this.expandView(); else this.refit(true); this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
+  setExpand(on: boolean) { this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
   selection(): string[] { return [...this.selected]; }
   selectionCount() { return this.selected.size; }
   clearSelection() { this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
@@ -635,7 +638,7 @@ export class Garden3D {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now; this.t += dt;
     this.update(dt);
-    this.candMat.opacity = 0.26 + 0.14 * Math.sin(this.t * 3.2);
+    this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
     this.controls.update();
     // plus on est dézoomé, moins on peut déplacer la vue ; au zoom minimum le jardin reste centré
     const bb = this.bounds(), t = this.controls.target;

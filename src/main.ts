@@ -319,10 +319,8 @@ function updateGardenPanel() {
     return;
   }
   const ok = n > 0 && cost <= meta.coins;
-  p.innerHTML = `<p class="note"><b>Touche les cases blanches</b> pour ajouter 1 m² de parquet chacune. Elles doivent rester reliées au salon.</p>
-    <div class="stats"><div><b>+${n} m²</b><small>sélection</small></div><div><b class="${cost > meta.coins ? 'bad' : ''}">${cost} ${coinIcon}</b><small>sur ${meta.coins}</small></div></div>
-    <button class="primary" id="ok" ${ok ? '' : 'disabled'}>Ajouter ${n || ''} m²</button>
-    <button class="ghost" id="cancel">Annuler</button>`;
+  p.innerHTML = `<div class="line xl"><b>Touche les cases bleues</b> · +${n} m² · <b class="${cost > meta.coins ? 'bad' : ''}">${cost}</b> / ${meta.coins} ${coinIcon}</div>
+    <div class="row"><button class="opt big2" id="cancel">Annuler</button><button class="primary sm" id="ok" ${ok ? '' : 'disabled'}>Ajouter ${n || ''} m²</button></div>`;
   document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
   document.getElementById('ok')!.addEventListener('click', async () => {
     if (!garden || !ok) return;
