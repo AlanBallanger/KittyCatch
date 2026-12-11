@@ -3,7 +3,7 @@
 html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:ui-rounded,'SF Pro Rounded','Nunito','Segoe UI',system-ui,sans-serif; overscroll-behavior:none; }
 #app { height:100dvh; max-width:520px; margin:0 auto; display:flex; flex-direction:column; }
 button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
-.top { display:flex; align-items:center; justify-content:space-between; padding:calc(10px + env(safe-area-inset-top)) 18px 6px; }
+.top { display:flex; align-items:center; justify-content:space-between; padding:calc(2px + env(safe-area-inset-top)) 16px 2px; }
 .top h1 { margin:0; font-size:26px; letter-spacing:-.5px; font-weight:900; color:var(--peach-d); }
 .top h1 span { color:#6bbf99; }
 .coins { display:flex; gap:6px; align-items:center; background:#fff; border:2px solid var(--line); padding:5px 12px; border-radius:99px; font-weight:800; }
@@ -197,7 +197,7 @@ main.full { padding:0; overflow:hidden; position:relative; }
 /* le salon occupe tout l'écran : bandeau du haut et barre du bas flottent par-dessus */
 #app { position:relative; }
 #app.immersive main.full { position:absolute; inset:0; z-index:0; }
-#app.immersive .top { position:absolute; top:0; left:0; right:0; z-index:5; background:linear-gradient(#fff4e6 35%, rgba(255,244,230,0)); padding-bottom:20px; pointer-events:none; }
+#app.immersive .top { position:absolute; top:0; left:0; right:0; z-index:5; background:none; padding-bottom:0; pointer-events:none; }
 #app.immersive .top .coins { pointer-events:auto; }
 #app.immersive .tabs { position:absolute; bottom:0; left:0; right:0; z-index:5; background:rgba(255,255,255,.93); }
 #app.immersive .full .panel { bottom:calc(86px + env(safe-area-inset-bottom)); }
@@ -257,7 +257,7 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .settings .row input { width:auto; accent-color:var(--peach); transform:scale(1.4); }
 
 /* agencer : onglets d'icônes à droite */
-.sidetabs { position:absolute; right:0; top:84px; bottom:calc(168px + env(safe-area-inset-bottom)); z-index:3; display:flex; flex-direction:column; gap:6px; overflow-y:auto; scrollbar-width:none; padding:2px 0; }
+.sidetabs { position:absolute; right:0; top:60px; bottom:calc(168px + env(safe-area-inset-bottom)); z-index:3; display:flex; flex-direction:column; gap:6px; overflow-y:auto; scrollbar-width:none; padding:2px 0; }
 .sidetabs::-webkit-scrollbar { display:none; }
 .sidetabs:empty { display:none; }
 .sidetabs button { flex:none; width:48px; height:48px; font-size:24px; display:grid; place-items:center; background:rgba(255,250,243,.96); border:2px solid var(--line); border-right:0; border-radius:16px 0 0 16px; box-shadow:0 3px 0 var(--line); }
@@ -306,3 +306,4 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .bcard b { font-size:12px; line-height:1.15; margin-top:3px; }
 .bcard small { font-size:10px; line-height:1.15; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .bcard em { font-size:10px; }
+#app.immersive .top h1 { text-shadow:0 1px 0 rgba(255,255,255,.8), 0 0 8px rgba(255,255,255,.7); }
