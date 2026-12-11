@@ -48,6 +48,12 @@ export class Garden3D {
   private t = 0;
   private ro: ResizeObserver;
   private down: { x: number; y: number; t: number } | null = null;
+  private readonly az = Math.PI / 4;
+  private readonly polar = 1.0;
+  private sized = false;
+  private ids = new Set<number>();
+  private pending: { a: Agent; x: number; y: number } | null = null;
+  private held: Agent | null = null;
   private candMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
   private shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.2, depthWrite: false });
@@ -68,19 +74,22 @@ export class Garden3D {
     this.scene.add(this.ground, this.decor, this.overlay);
 
     this.setCells(o.extra, true);
-    const c = this.center();
-    const r = 13, polar = 0.98, az = Math.PI / 4;
-    this.camera.position.set(c.x + r * Math.sin(polar) * Math.cos(az), r * Math.cos(polar), c.z + r * Math.sin(polar) * Math.sin(az));
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(c.x, 0, c.z);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, minDistance: 3.5, maxDistance: 34, minPolarAngle: 0.35, maxPolarAngle: 1.25, screenSpacePanning: false });
-    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-    this.controls.update();
+    // angle verrouillé : pas de rotation, seulement zoom (pincer) et déplacement
+    Object.assign(this.controls, {
+      enableDamping: true, dampingFactor: 0.12, enableRotate: false, screenSpacePanning: false, minDistance: 3,
+      minPolarAngle: this.polar, maxPolarAngle: this.polar, minAzimuthAngle: this.az, maxAzimuthAngle: this.az,
+    });
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    this.refit(true);
 
     this.syncCats(o.cats, true);
     const el = this.renderer.domElement;
-    el.addEventListener('pointerdown', (e) => { this.down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-    el.addEventListener('pointerup', (e) => this.tap(e));
+    el.addEventListener('pointerdown', (e) => this.onDown(e), { capture: true });
+    el.addEventListener('pointermove', (e) => this.onMove(e));
+    el.addEventListener('pointerup', (e) => this.onUp(e));
+    el.addEventListener('pointercancel', (e) => this.onUp(e, true));
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(o.container);
     this.loop = this.loop.bind(this);
@@ -88,12 +97,37 @@ export class Garden3D {
   }
 
   // ---------- cases ----------
-  private center() {
-    let sx = 0, sz = 0;
-    this.cells.forEach((k) => { const [x, z] = parse(k); sx += x + 0.5; sz += z + 0.5; });
-    const n = Math.max(1, this.cells.size);
-    return { x: sx / n, z: sz / n };
+  private bounds() {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    this.cells.forEach((k) => { const [x, z] = parse(k); x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); });
+    return { x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
   }
+  private place(cam: THREE.PerspectiveCamera, cx: number, cz: number, d: number) {
+    const sp = Math.sin(this.polar);
+    cam.position.set(cx + d * sp * Math.cos(this.az), d * Math.cos(this.polar), cz + d * sp * Math.sin(this.az));
+    cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  }
+  /** Distance où le jardin remplit l'écran en largeur (un peu de vide autour), sans déborder en hauteur. */
+  private fitDistance(): number {
+    const b = this.bounds(), t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.1, 300);
+    const corners = [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+    const ext = (d: number) => {
+      this.place(t, b.cx, b.cz, d);
+      let mx = 0, my = 0;
+      corners.forEach((c) => { const p = c.clone().project(t); mx = Math.max(mx, Math.abs(p.x)); my = Math.max(my, Math.abs(p.y)); });
+      return [mx, my];
+    };
+    const solve = (axis: 0 | 1, lim: number) => { let lo = 2, hi = 200; for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (ext(m)[axis] > lim) lo = m; else hi = m; } return hi; };
+    return Math.max(solve(0, 0.94), solve(1, 1.08));
+  }
+  /** reset : on recentre et on remet le zoom au maximum de recul ; sinon on met juste à jour la limite. */
+  private refit(reset: boolean) {
+    const d = this.fitDistance(), b = this.bounds();
+    this.controls.maxDistance = d;
+    if (reset) { this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); }
+    this.controls.update();
+  }
+
   setCells(extra: string[], first = false) {
     this.cells = new Set<string>();
     for (let x = 0; x < BASE_SIZE; x++) for (let z = 0; z < BASE_SIZE; z++) this.cells.add(key(x, z));
@@ -101,6 +135,7 @@ export class Garden3D {
     this.selected.clear();
     this.buildGround(first);
     this.buildOverlay();
+    if (!first && this.controls) this.refit(true);
   }
 
   private buildGround(first: boolean) {
@@ -226,6 +261,7 @@ export class Garden3D {
   private update(dt: number) {
     const list = [...this.agents.values()];
     for (const a of list) {
+      if (a === this.held) { a.walk = Math.max(0, a.walk - dt * 6); continue; }
       if (a.wait > 0) { a.wait -= dt; a.walk = Math.max(0, a.walk - dt * 4); }
       else {
         const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz);
@@ -246,39 +282,83 @@ export class Garden3D {
     }
     for (const a of list) {
       const age = Math.min(1, (this.t - a.born) / 0.6), k = age >= 1 ? 1 : 1 + 2.2 * Math.pow(age - 1, 3) + 1.6 * Math.pow(age - 1, 2);
-      a.rig.group.position.set(a.x, 0, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k));
+      a.rig.group.position.set(a.x, a === this.held ? 0.16 + Math.sin(this.t * 9) * 0.01 : 0, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k));
       a.shadow.position.set(a.x, 0.012, a.z); a.shadow.rotation.z = -a.yaw;
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed);
     }
   }
 
   // ---------- interaction ----------
-  private tap(e: PointerEvent) {
-    const d = this.down; this.down = null;
-    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 450) return;
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
-    if (this.expand) {
-      const p = new THREE.Vector3();
-      if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return;
-      const k = key(Math.floor(p.x), Math.floor(p.z));
-      if (this.selected.has(k)) { this.selected.delete(k); this.prune(); }
-      else if (this.candidates().has(k)) this.selected.add(k);
-      else return;
-      this.buildOverlay(); this.o.onSelect();
-      return;
-    }
+  private ndc(e: PointerEvent) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  }
+  private ground3(e: PointerEvent): THREE.Vector3 | null {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
+    const p = new THREE.Vector3();
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? p : null;
+  }
+  private pickAgent(e: PointerEvent): Agent | null {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
     const hit = ray.intersectObjects([...this.agents.values()].map((a) => a.rig.group), true)[0];
     let n: THREE.Object3D | null = hit?.object ?? null;
     while (n && !n.userData.id) n = n.parent;
-    if (n) this.o.onCat(n.userData.id);
+    return n ? this.agents.get(n.userData.id) ?? null : null;
+  }
+  private onDown(e: PointerEvent) {
+    this.ids.add(e.pointerId);
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    if (this.ids.size > 1) { this.cancelGrab(); return; } // deux doigts : zoom / déplacement de la vue
+    if (this.expand) return;
+    const a = this.pickAgent(e);
+    if (a) {
+      this.pending = { a, x: e.clientX, y: e.clientY };
+      this.controls.enabled = false; // le doigt sur un chat saisit le chat, il ne déplace pas la vue
+      try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    }
+  }
+  private onMove(e: PointerEvent) {
+    const pd = this.pending;
+    if (!pd) return;
+    if (!this.held) {
+      if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) < 8) return;
+      this.held = pd.a; pd.a.walk = 0;
+    }
+    const p = this.ground3(e);
+    if (p && this.inGarden(p.x, p.z)) { this.held.x = p.x; this.held.z = p.z; }
+  }
+  private cancelGrab() {
+    if (this.held) { this.drop(this.held); }
+    this.pending = null; this.controls.enabled = true;
+  }
+  private drop(a: Agent) {
+    this.held = null; a.wait = 1.2; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
+  }
+  private onUp(e: PointerEvent, cancelled = false) {
+    this.ids.delete(e.pointerId);
+    const pd = this.pending, d = this.down; this.down = null;
+    if (pd) {
+      const wasDrag = !!this.held;
+      if (this.held) this.drop(this.held);
+      this.pending = null; this.controls.enabled = true;
+      if (!wasDrag && !cancelled) this.o.onCat(pd.a.id); // simple toucher : ouvre la fiche
+      return;
+    }
+    if (cancelled || !this.expand || !d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 450) return;
+    const p = this.ground3(e);
+    if (!p) return;
+    const k = key(Math.floor(p.x), Math.floor(p.z));
+    if (this.selected.has(k)) { this.selected.delete(k); this.prune(); }
+    else if (this.candidates().has(k)) this.selected.add(k);
+    else return;
+    this.buildOverlay(); this.o.onSelect();
   }
 
   private resize() {
     const w = this.o.container.clientWidth, h = this.o.container.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    if (!this.sized) { this.sized = true; this.refit(true); } else this.refit(false);
   }
   private loop() {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000);
@@ -286,10 +366,14 @@ export class Garden3D {
     this.update(dt);
     this.candMat.opacity = 0.26 + 0.14 * Math.sin(this.t * 3.2);
     this.controls.update();
-    // le point visé reste au-dessus du jardin
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    this.cells.forEach((k) => { const [x, z] = parse(k); x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); });
-    const t = this.controls.target; t.x = Math.min(x1 + 2, Math.max(x0 - 2, t.x)); t.z = Math.min(z1 + 2, Math.max(z0 - 2, t.z)); t.y = 0;
+    // plus on est dézoomé, moins on peut déplacer la vue ; au zoom minimum le jardin reste centré
+    const bb = this.bounds(), t = this.controls.target;
+    const dist = this.camera.position.distanceTo(t), span = Math.max(0.001, this.controls.maxDistance - this.controls.minDistance);
+    const f = Math.min(1, Math.max(0, (this.controls.maxDistance - dist) / span));
+    const hx = ((bb.x1 - bb.x0) / 2 + 1) * f, hz = ((bb.z1 - bb.z0) / 2 + 1) * f;
+    const nx = bb.cx + Math.min(hx, Math.max(-hx, t.x - bb.cx)), nz = bb.cz + Math.min(hz, Math.max(-hz, t.z - bb.cz));
+    const dx = nx - t.x, dz = nz - t.z;
+    if (dx || dz || t.y) { t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.camera.position.y -= t.y; t.y = 0; }
     this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.loop);
   }

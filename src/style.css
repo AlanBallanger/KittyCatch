@@ -169,3 +169,13 @@ input:focus { border-color:var(--peach); }
 .opt.big.on { color:var(--peach-d); }
 #traits { gap:14px; }
 .coats { display:none; }
+
+/* jardin plein écran */
+main.full { padding:0; overflow:hidden; position:relative; }
+.full .garden-screen { position:absolute; inset:0; display:block; }
+.full .stage3d { position:absolute; inset:0; height:auto; min-height:0; border:0; border-radius:0; box-shadow:none; }
+.full .hint3d { top:10px; bottom:auto; }
+.full .panel { position:absolute; left:12px; right:12px; bottom:12px; z-index:2; background:rgba(255,250,243,.96); box-shadow:0 4px 0 var(--line), 0 10px 26px rgba(80,50,40,.15); padding:10px 12px; gap:8px; }
+.panel .row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.panel .line { font-weight:700; color:var(--soft); } .panel .line b { color:var(--ink); font-size:18px; }
+.primary.sm { padding:10px 20px; font-size:15px; box-shadow:0 4px 0 var(--peach-d); }

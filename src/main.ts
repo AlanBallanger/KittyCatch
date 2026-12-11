@@ -98,6 +98,7 @@ function updateHeader() {
 }
 function go(t: Tab) { tab = t; stopCamera(); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
+  $('#screen').classList.remove('full');
   if (tab === 'capture') renderCapture();
   else if (tab === 'garden') renderGarden();
   else renderCollection();
@@ -239,9 +240,10 @@ function celebrate(cat: Cat, gain: number, fresh: boolean) {
 // ---------- jardin ----------
 function renderGarden() {
   garden?.dispose(); garden = null; expanding = false;
+  $('#screen').classList.add('full');
   $('#screen').innerHTML = `
     <section class="garden-screen">
-      <div class="stage3d" id="g3d"><p class="hint3d">Glisse pour tourner · pince pour zoomer</p></div>
+      <div class="stage3d" id="g3d"><p class="hint3d">Pince pour zoomer · glisse un chat pour le déplacer</p></div>
       <div class="panel" id="gpanel"></div>
     </section>`;
   try {
@@ -258,9 +260,8 @@ function updateGardenPanel() {
   const area = BASE_SIZE * BASE_SIZE + meta.cells.length;
   const n = garden?.selectionCount() ?? 0;
   const cost = totalCost(meta.cells.length, n);
-  const stats = `<div class="stats"><div><b>${area} m²</b><small>jardin</small></div><div><b>${cats.length}</b><small>chat${cats.length > 1 ? 's' : ''}</small></div></div>`;
   if (!expanding) {
-    p.innerHTML = `${stats}<button class="primary" id="grow">Agrandir le jardin</button>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener ici.</p>'}`;
+    p.innerHTML = `<div class="row"><div class="line"><b>${area} m²</b> · ${cats.length} chat${cats.length > 1 ? 's' : ''}</div><button class="primary sm" id="grow">Agrandir</button></div>${cats.length ? '' : '<p class="note">Capture un chat pour le voir se promener ici.</p>'}`;
     document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
     return;
   }
