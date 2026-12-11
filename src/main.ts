@@ -64,15 +64,17 @@ const faceIcon = (k: Face) => {
   const ey = k === 'plate' ? 27 : 23, nz = k === 'plate' ? 30 : k === 'triangle' ? 33 : 29;
   return `<svg viewBox="0 0 48 44" width="60" height="44"><g fill="currentColor">${ears}${shape}</g><g fill="#fff"><circle cx="${k === 'plate' ? 16 : 18}" cy="${ey}" r="2.2"/><circle cx="${k === 'plate' ? 32 : 30}" cy="${ey}" r="2.2"/><path d="M22 ${nz} h4 l-2 2.4 z" fill="#ff9fb4"/></g></svg>`;
 };
-/** Poil, corps et tête : des boutons illustrés. */
-const picker = (coat: Coat, face: Face, body: Body, hex: string) => `
-  <div class="pgroup"><h4>Poil</h4><div class="grid3">${COATS.map(([v, l]) => `<button type="button" class="opt big ${v === coat ? 'on' : ''}" data-coat="${v}">${coatIcon(v, hex)}<span>${l}</span></button>`).join('')}</div></div>
-  <div class="pgroup"><h4>Corps</h4><div class="grid4">${BODIES.map(([v, l]) => `<button type="button" class="opt big ${v === body ? 'on' : ''}" data-body="${v}">${bodyIcon(v)}<span>${l}</span></button>`).join('')}</div></div>
-  <div class="pgroup"><h4>Tête</h4><div class="grid3">${FACES.map(([v, l]) => `<button type="button" class="opt big ${v === face ? 'on' : ''}" data-face="${v}">${faceIcon(v)}<span>${l}</span></button>`).join('')}</div></div>`;
+/** Poil, corps et tête : une ligne par réglage (nom + choix actuel à gauche, icônes à droite). */
+const prow = <T extends string>(title: string, k: 'coat' | 'body' | 'face', list: readonly (readonly [T, string])[], cur: T, icon: (v: T) => string) => `
+  <div class="prow"><div class="pl"><h4>${title}</h4><b data-cur="${k}">${list.find(([v]) => v === cur)?.[1] ?? ''}</b></div>
+    <div class="ptiles">${list.map(([v, l]) => `<button type="button" class="opt ptile ${v === cur ? 'on' : ''}" data-${k}="${v}" data-label="${l}" aria-label="${l}">${icon(v)}</button>`).join('')}</div></div>`;
+const picker = (coat: Coat, face: Face, body: Body, hex: string) =>
+  prow('Poil', 'coat', COATS, coat, (v) => coatIcon(v, hex)) + prow('Corps', 'body', BODIES, body, bodyIcon) + prow('Tête', 'face', FACES, face, faceIcon);
 function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; body?: Body }) => void) {
   root.querySelectorAll<HTMLButtonElement>('.opt').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.coat ? 'coat' : b.dataset.body ? 'body' : 'face';
     root.querySelectorAll<HTMLButtonElement>(`.opt[data-${k}]`).forEach((x) => x.classList.toggle('on', x === b));
+    const cur = root.querySelector(`[data-cur="${k}"]`); if (cur) cur.textContent = b.dataset.label ?? '';
     onChange({ [k]: b.dataset[k] } as { coat?: Coat; face?: Face; body?: Body });
   }));
 }
@@ -342,17 +344,36 @@ function updateGardenPanel() {
   const n = garden?.selectionCount() ?? 0;
   const cost = totalCost(bought(meta, growRoom), n);
   if (!expanding) {
-    const locked = EXTRA_ROOMS.filter((r) => !unlocked(meta, r)), glow = locked.some((r) => ready(meta, r));
+    const glow = EXTRA_ROOMS.some((r) => ready(meta, r));
     p.innerHTML = `<div class="row" style="justify-content:flex-end">
-      <div class="fabs">${locked.length ? `<button class="fab door ${glow ? 'ready' : ''}" id="rooms" aria-label="Nouvelles pièces">🚪${glow ? '<i class="dot"></i>' : ''}</button>` : ''}<button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main" id="grow" aria-label="Agrandir"><svg viewBox="0 0 24 24" width="28" height="28"><rect x="3" y="3" width="8" height="8" rx="2" fill="#fff"/><rect x="3" y="13" width="8" height="8" rx="2" fill="#fff"/><rect x="13" y="3" width="8" height="8" rx="2" fill="#fff"/><path d="M17 13v8M13 17h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
-    document.getElementById('rooms')?.addEventListener('click', openRooms);
-    document.getElementById('grow')!.addEventListener('click', () => { expanding = true; growRoom = garden?.currentRoom() ?? 'salon'; garden?.setExpand(true, growRoom); updateGardenPanel(); });
+      <div class="fabs"><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main ${glow ? 'ready' : ''}" id="grow" aria-label="Agrandir">${glow ? '<i class="dot"></i>' : ''}<svg viewBox="0 0 24 24" width="28" height="28"><rect x="3" y="3" width="8" height="8" rx="2" fill="#fff"/><rect x="3" y="13" width="8" height="8" rx="2" fill="#fff"/><rect x="13" y="3" width="8" height="8" rx="2" fill="#fff"/><path d="M17 13v8M13 17h8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
+    document.getElementById('grow')!.addEventListener('click', () => {
+      expanding = true;
+      // une pièce prête à être débloquée s'ouvre directement ; sinon la pièce affichée
+      growRoom = EXTRA_ROOMS.find((r) => ready(meta, r)) ?? garden?.currentRoom() ?? 'salon';
+      garden?.setExpand(true, growRoom); updateGardenPanel();
+    });
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;
   }
   const ok = n > 0 && cost <= meta.coins;
-  const open = (['salon', ...EXTRA_ROOMS] as RoomId[]).filter((r) => unlocked(meta, r));
-  const tabs = open.length > 1 ? `<div class="rtabs">${open.map((r) => `<button class="opt ${r === growRoom ? 'on' : ''}" data-room="${r}">${ROOMS[r].icon} ${ROOMS[r].label} <small>${area(meta, r)} m²</small></button>`).join('')}</div>` : '';
+  // onglets des pièces : celles pas encore débloquées sont dans le même écran, avec un cadenas
+  const tabs = `<div class="rtabs">${(['salon', ...EXTRA_ROOMS] as RoomId[]).map((r) => {
+    const open = unlocked(meta, r), rdy = r !== 'salon' && ready(meta, r);
+    return `<button class="opt ${r === growRoom ? 'on' : ''} ${open ? '' : 'locked'} ${rdy ? 'rdy' : ''}" data-room="${r}">${open ? ROOMS[r].icon : rdy ? '✨' : '🔒'} ${ROOMS[r].label} <small>${open ? area(meta, r) + ' m²' : ''}</small></button>`;
+  }).join('')}</div>`;
+  if (growRoom !== 'salon' && !unlocked(meta, growRoom)) {
+    const r = growRoom as ExtraRoom, reqs = requirements(meta, r), met = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
+    p.innerHTML = `${tabs}<div class="unlockbox">
+      <small>${r === 'cuisine' ? 'À droite du salon' : 'À gauche du salon'}, derrière une porte</small>
+      ${reqs.map((q) => `<div class="req"><span>${q.label} ≥ ${q.need} m²</span><div class="bar"><i style="width:${Math.min(100, Math.round((100 * q.have) / q.need))}%"></i></div><em class="${q.have >= q.need ? 'okq' : ''}">${Math.min(q.have, q.need)}/${q.need}</em></div>`).join('')}
+    </div>
+    <div class="row"><button class="opt big2" id="cancel">Annuler</button><button class="primary sm" id="unlock" ${met && rich ? '' : 'disabled'}>Débloquer · ${UNLOCK_PRICE} ${coinIcon}</button></div>`;
+    p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
+    document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
+    document.getElementById('unlock')!.addEventListener('click', () => void unlockRoom(r));
+    return;
+  }
   p.innerHTML = `${tabs}<div class="line xl"><b>Touche les cases bleues</b> · +${n} m² · <b class="${cost > meta.coins ? 'bad' : ''}">${cost}</b> / ${meta.coins} ${coinIcon}</div>
     <div class="row"><button class="opt big2" id="cancel">Annuler</button><button class="primary sm" id="ok" ${ok ? '' : 'disabled'}>Ajouter ${n || ''} m²</button></div>`;
   p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
@@ -369,24 +390,7 @@ function updateGardenPanel() {
   });
 }
 
-// ---------- nouvelles pièces : cuisine (à droite) et chambre (à gauche) ----------
-function openRooms() {
-  const m = $('#modal');
-  const card = (r: ExtraRoom) => {
-    if (unlocked(meta, r)) return `<div class="rcard got"><span class="ric">${ROOMS[r].icon}</span><div><b>${ROOMS[r].label}</b><small>Débloquée · ${area(meta, r)} m²</small></div></div>`;
-    const reqs = requirements(meta, r), ok = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
-    return `<div class="rcard ${ok ? 'ready' : ''}"><span class="ric">${ok ? ROOMS[r].icon : '🔒'}</span><div class="rbody">
-      <b>${ROOMS[r].label}</b><small>${r === 'cuisine' ? 'À droite du salon' : 'À gauche du salon'}, derrière une porte</small>
-      ${reqs.map((q) => `<div class="req"><span>${q.label} ≥ ${q.need} m²</span><div class="bar"><i style="width:${Math.min(100, Math.round((100 * q.have) / q.need))}%"></i></div><em class="${q.have >= q.need ? 'okq' : ''}">${Math.min(q.have, q.need)}/${q.need}</em></div>`).join('')}
-      <button class="primary sm" data-unlock="${r}" ${ok && rich ? '' : 'disabled'}>${ok && !rich ? 'Il te faut' : 'Débloquer'} · ${UNLOCK_PRICE} ${coinIcon}</button>
-    </div></div>`;
-  };
-  m.innerHTML = `<div class="overlay"><div class="sheet"><h2 class="fh">🚪 Nouvelles pièces</h2>${EXTRA_ROOMS.map(card).join('')}<button class="ghost" id="close">Fermer</button></div></div>`;
-  const close = () => { m.innerHTML = ''; };
-  $('#close').addEventListener('click', close);
-  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
-  m.querySelectorAll<HTMLButtonElement>('[data-unlock]').forEach((b) => b.addEventListener('click', () => void unlockRoom(b.dataset.unlock as ExtraRoom)));
-}
+// ---------- nouvelles pièces : cuisine (à droite) et chambre (à gauche), débloquées depuis « Agrandir » ----------
 async function unlockRoom(r: ExtraRoom) {
   if (!ready(meta, r) || meta.coins < UNLOCK_PRICE) return;
   const furn = meta.furniture ?? defaultLayout();
@@ -394,9 +398,12 @@ async function unlockRoom(r: ExtraRoom) {
   if (!placed) { toast(`Pas de place pour la ${ROOMS[r].label.toLowerCase()}.`); return; }
   meta = { ...meta, coins: meta.coins - UNLOCK_PRICE, rooms: { ...(meta.rooms ?? {}), [r]: placed.state }, furniture: [...furn, ...placed.furniture] };
   await db.setMeta(meta);
-  $('#modal').innerHTML = '';
   updateHeader();
-  if (garden) { garden.setHouse(houseOf(meta), meta.furniture); garden.focusRoom(r); updateGardenPanel(); }
+  if (garden) {
+    if (expanding) { expanding = false; garden.setExpand(false); }
+    growRoom = 'salon';
+    garden.setHouse(houseOf(meta), meta.furniture); garden.focusRoom(r); updateGardenPanel();
+  }
   toast(`${ROOMS[r].icon} ${ROOMS[r].label} débloquée !`);
   setTimeout(() => void awardBadges(), 1200);
 }
@@ -522,9 +529,9 @@ function openDetail(id: string, backTo?: string) {
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
     <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
-    <label class="field">Nom<input id="nm" maxlength="20" value="${esc(c.name)}" /></label>
-    <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
+    <label class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><span>✏️</span></label>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
+    <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
     <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
   const after = () => {
@@ -538,7 +545,7 @@ function openDetail(id: string, backTo?: string) {
     if (v && v !== c.name) { c.name = v; await db.putCat(c); void quest([['rename']]); }
     after();
   };
-  $('#ok').addEventListener('click', () => { if (armed) { armed = false; $('#del').classList.remove('armed'); $('#del').innerHTML = trashIcon; $('#ok').textContent = 'Fermer'; return; } void close(); });
+  $('#ok').addEventListener('click', () => void close());
   bindPicker($('#traits'), async (v) => {
     c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body;
     $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));
@@ -547,7 +554,7 @@ function openDetail(id: string, backTo?: string) {
   let armed = false;
   $('#del').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
-    if (!armed) { armed = true; b.textContent = `Oui, supprimer ${c.name}`; b.classList.add('armed'); $('#ok').textContent = 'Annuler'; return; }
+    if (!armed) { armed = true; b.textContent = `Confirmer la suppression de ${c.name}`; b.classList.add('armed'); $('#ok').style.display = 'none'; return; }
     b.disabled = true;
     await flushFx(c);
     cats = cats.filter((x) => x.id !== id);

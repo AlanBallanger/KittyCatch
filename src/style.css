@@ -396,3 +396,36 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .qpop b { color:var(--soft); }
 .qpop.out { opacity:0; transform:translate(-50%, -10px); }
 @keyframes qpopin { from { opacity:0; transform:translate(-50%, -12px); } }
+.dbar .trash.armed { background:#d1495b; border-color:#d1495b; color:#fff; font-weight:800; font-size:15px; }
+.fab.main { position:relative; }
+.fab.main .dot { position:absolute; top:-2px; right:-2px; width:14px; height:14px; border-radius:50%; background:#3ddc84; border:2px solid #fff; }
+.fab.main.ready { animation:doorpulse 1.6s ease-in-out infinite; }
+.rtabs .opt.locked { color:var(--soft); }
+.rtabs .opt.rdy { border-color:#3ddc84; color:var(--ink); }
+.unlockbox { display:flex; flex-direction:column; gap:8px; padding:2px 2px 4px; }
+.unlockbox small { color:var(--soft); font-weight:700; }
+.unlockbox .req { display:grid; grid-template-columns:1fr 90px auto; align-items:center; gap:8px; font-weight:800; font-size:13px; }
+.unlockbox .req .bar { height:8px; border-radius:99px; background:#efe6d8; overflow:hidden; }
+.unlockbox .req .bar i { display:block; height:100%; background:var(--peach); border-radius:99px; }
+.unlockbox .req em { font-style:normal; color:var(--soft); font-size:12px; }
+.unlockbox .req em.okq { color:#2f9e63; }
+
+/* ---------- fiche du chat : design « fiche de collection » ---------- */
+#traits { display:flex; flex-direction:column; gap:8px; }
+.prow { display:flex; align-items:center; gap:10px; background:#fff; border:2px solid var(--line); border-radius:18px; padding:7px 8px 7px 12px; }
+.prow .pl { width:82px; flex:none; display:flex; flex-direction:column; }
+.prow .pl h4 { margin:0; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--soft); font-weight:900; }
+.prow .pl b { font-size:15px; white-space:nowrap; }
+.ptiles { flex:1; display:flex; gap:6px; justify-content:flex-end; }
+.opt.ptile { flex:1; max-width:62px; height:48px; padding:0; border-radius:14px; display:grid; place-items:center; background:#fbf6ee; border:2px solid transparent; color:var(--soft); }
+.opt.ptile svg { width:auto; max-width:90%; height:30px; }
+.opt.ptile.on { background:#ffe4d6; border-color:var(--peach); color:var(--peach-d); }
+.sheet.detail .hero { height:190px; }
+.sheet.detail .hero .cat3 { width:180px; height:180px; }
+.sheet.detail .hero .polaroid { top:auto; bottom:10px; right:12px; width:64px; height:64px; transform:rotate(6deg); }
+.bigname { display:flex; align-items:center; justify-content:center; gap:6px; margin-top:2px; }
+.bigname input { width:auto; max-width:78%; field-sizing:content; min-width:3ch; text-align:center; font:inherit; font-size:26px; font-weight:900; color:var(--ink); background:transparent; border:2px solid transparent; border-radius:14px; padding:2px 8px; }
+.bigname input:focus { outline:none; border-color:var(--line); background:#fff; }
+.bigname span { font-size:15px; opacity:.55; pointer-events:none; }
+.sheet.detail .facts { justify-content:center; margin-top:-2px; }
+.dbar .trash.armed { min-height:54px; border-radius:18px; box-shadow:0 4px 0 #a8303f; }
