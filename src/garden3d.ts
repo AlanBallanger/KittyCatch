@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCat, animateCat, type CatRig } from './cat3d';
+import { meow, unlockAudio } from './meow';
 import type { Cat } from './store';
 
 export const BASE_SIZE = 5; // 5 m × 5 m au départ
@@ -22,7 +23,7 @@ const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShadin
 
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
-  wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string;
+  wait: number; walk: number; phase: number; seed: number; born: number; shadow: THREE.Mesh; sig: string; pitch: number;
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; extra: string[];
@@ -233,6 +234,8 @@ export class Garden3D {
     this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow); this.agents.delete(id); } });
     cats.forEach((c) => {
       const sig = `${c.coat ?? ''}|${c.face ?? ''}|${c.body ?? ''}`;
+      const base = 0.85 + ([...c.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40) / 100;
+      const pitch = base * ({ costaud: 0.82, trapu: 0.92, fin: 1.1, moyen: 1 }[c.body ?? 'moyen']);
       const old = this.agents.get(c.id);
       if (old) {
         if (old.sig !== sig) { // poil ou tête modifiés : on reconstruit le chat à la même place
@@ -245,7 +248,7 @@ export class Garden3D {
       const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body }); rig.group.userData.id = c.id;
       const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(1.5, 1, 1);
       const w = this.walkable[Math.floor(Math.random() * this.walkable.length)] ?? [2, 2];
-      const a: Agent = { id: c.id, rig, x: w[0] + 0.5 + (Math.random() - 0.5) * 0.6, z: w[1] + 0.5 + (Math.random() - 0.5) * 0.6, yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig };
+      const a: Agent = { id: c.id, rig, x: w[0] + 0.5 + (Math.random() - 0.5) * 0.6, z: w[1] + 0.5 + (Math.random() - 0.5) * 0.6, yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch };
       this.retarget(a, true);
       this.scene.add(rig.group, shadow); this.agents.set(c.id, a);
     });
@@ -312,6 +315,7 @@ export class Garden3D {
     if (this.expand) return;
     const a = this.pickAgent(e);
     if (a) {
+      unlockAudio();
       this.pending = { a, x: e.clientX, y: e.clientY };
       this.controls.enabled = false; // le doigt sur un chat saisit le chat, il ne déplace pas la vue
       try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -323,6 +327,7 @@ export class Garden3D {
     if (!this.held) {
       if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) < 8) return;
       this.held = pd.a; pd.a.walk = 0;
+      meow(pd.a.pitch);
     }
     const p = this.ground3(e);
     if (p && this.inGarden(p.x, p.z)) { this.held.x = p.x; this.held.z = p.z; }
