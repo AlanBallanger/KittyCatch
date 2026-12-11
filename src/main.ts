@@ -358,24 +358,25 @@ function updateGardenPanel() {
   }
   const ok = n > 0 && cost <= meta.coins;
   // onglets des pièces : celles pas encore débloquées sont dans le même écran, avec un cadenas
+  // onglets des pièces : une icône par pièce (cadenas si bloquée, pastille verte si débloquable), surface dessous
   const tabs = `<div class="rtabs">${(['salon', ...EXTRA_ROOMS] as RoomId[]).map((r) => {
     const open = unlocked(meta, r), rdy = r !== 'salon' && ready(meta, r);
-    return `<button class="opt ${r === growRoom ? 'on' : ''} ${open ? '' : 'locked'} ${rdy ? 'rdy' : ''}" data-room="${r}">${open ? ROOMS[r].icon : rdy ? '✨' : '🔒'} ${ROOMS[r].label} <small>${open ? area(meta, r) + ' m²' : ''}</small></button>`;
+    return `<button class="opt rtab ${r === growRoom ? 'on' : ''} ${open ? '' : 'locked'} ${rdy ? 'rdy' : ''}" data-room="${r}" aria-label="${ROOMS[r].label}">${ROOM_ICON[r]}${open ? '' : `<i class="lk">${rdy ? '' : LOCK_ICON}</i>`}<small>${open ? area(meta, r) + ' m²' : ''}</small></button>`;
   }).join('')}</div>`;
   if (growRoom !== 'salon' && !unlocked(meta, growRoom)) {
     const r = growRoom as ExtraRoom, reqs = requirements(meta, r), met = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
     p.innerHTML = `${tabs}<div class="unlockbox">
       <small>${r === 'cuisine' ? 'À droite du salon' : 'À gauche du salon'}, derrière une porte</small>
-      ${reqs.map((q) => `<div class="req"><span>${q.label} ≥ ${q.need} m²</span><div class="bar"><i style="width:${Math.min(100, Math.round((100 * q.have) / q.need))}%"></i></div><em class="${q.have >= q.need ? 'okq' : ''}">${Math.min(q.have, q.need)}/${q.need}</em></div>`).join('')}
+      ${reqs.map((q) => `<div class="req"><span class="rq">${ROOM_ICON[q.label === 'Salon' ? 'salon' : 'cuisine']}≥ ${q.need} m²</span><div class="bar"><i style="width:${Math.min(100, Math.round((100 * q.have) / q.need))}%"></i></div><em class="${q.have >= q.need ? 'okq' : ''}">${Math.min(q.have, q.need)}/${q.need}</em></div>`).join('')}
     </div>
-    <div class="row"><button class="opt big2" id="cancel">Annuler</button><button class="primary sm" id="unlock" ${met && rich ? '' : 'disabled'}>Débloquer · ${UNLOCK_PRICE} ${coinIcon}</button></div>`;
+    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go" id="unlock" ${met && rich ? '' : 'disabled'}>Débloquer · ${UNLOCK_PRICE} ${coinIcon}</button></div>`;
     p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
     document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
     document.getElementById('unlock')!.addEventListener('click', () => void unlockRoom(r));
     return;
   }
-  p.innerHTML = `${tabs}<div class="line xl"><b>Touche les cases bleues</b> · +${n} m² · <b class="${cost > meta.coins ? 'bad' : ''}">${cost}</b> / ${meta.coins} ${coinIcon}</div>
-    <div class="row"><button class="opt big2" id="cancel">Annuler</button><button class="primary sm" id="ok" ${ok ? '' : 'disabled'}>Ajouter ${n || ''} m²</button></div>`;
+  p.innerHTML = `${tabs}
+    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go ${n && cost > meta.coins ? 'poor' : ''}" id="ok" ${ok ? '' : 'disabled'}>Agrandir${n ? ` · <b>${cost}</b> ${coinIcon}` : ''}</button></div>`;
   p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
   document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
   document.getElementById('ok')!.addEventListener('click', async () => {
@@ -389,6 +390,15 @@ function updateGardenPanel() {
     updateHeader(); updateGardenPanel(); void awardBadges();
   });
 }
+
+const ri = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+/** Icônes des pièces (salon : canapé ; cuisine : casserole ; chambre : lit). */
+const ROOM_ICON: Record<RoomId, string> = {
+  salon: ri('<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/>'),
+  cuisine: ri('<path d="M4 11h13v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M17 13h3.5M8 7.5c0-1 1-1.5 1-2.5M12 7.5c0-1 1-1.5 1-2.5"/>'),
+  chambre: ri('<path d="M3 18V7M3 14h18v4M21 18v-3a3 3 0 0 0-3-3h-7v2"/><rect x="5" y="10" width="4" height="3" rx="1.2"/>'),
+};
+const LOCK_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
 // ---------- nouvelles pièces : cuisine (à droite) et chambre (à gauche), débloquées depuis « Agrandir » ----------
 async function unlockRoom(r: ExtraRoom) {
