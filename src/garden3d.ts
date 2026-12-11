@@ -190,7 +190,7 @@ export class Garden3D {
     for (let d = 3; d < 90; d += 0.1) {
       this.place(t, b.cx, b.cz, d);
       const ys = pts.map((p) => p.clone().project(t).y);
-      if (Math.min(...ys) < -0.86 || Math.max(...ys) > 0.86) return Math.max(3, d - 0.1);
+      if (Math.min(...ys) > -0.76 && Math.max(...ys) < 0.86) return d;   // le premier recul où tout le sol avant et le haut du mur rentrent
     }
     return 90;
   }
