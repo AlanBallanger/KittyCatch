@@ -291,7 +291,6 @@ const FURN_ICON: Record<string, string> = { canape: '🛋️', table: '☕', tap
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
-  const area = BASE_SIZE * BASE_SIZE + meta.cells.length;
 
   const side = document.getElementById('gside');
   p.classList.toggle('lite', !arranging && !expanding);
@@ -314,7 +313,7 @@ function updateGardenPanel() {
   const n = garden?.selectionCount() ?? 0;
   const cost = totalCost(meta.cells.length, n);
   if (!expanding) {
-    p.innerHTML = `<div class="row"><div class="pill"><b>${area} m²</b> · ${cats.length} 🐱</div>
+    p.innerHTML = `<div class="row" style="justify-content:flex-end">
       <div class="fabs"><button class="fab" id="arr" aria-label="Agencer">🛋️</button><button class="fab main" id="grow" aria-label="Agrandir">⤢</button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
     document.getElementById('grow')!.addEventListener('click', () => { expanding = true; garden?.setExpand(true); updateGardenPanel(); });
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
