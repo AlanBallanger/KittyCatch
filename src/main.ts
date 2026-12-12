@@ -103,7 +103,7 @@ const icons = {
 // ---------- cadre ----------
 function renderShell() {
   $('#app').innerHTML = `
-    <header class="top"><h1 class="logo" aria-label="Kittycatch"><svg class="mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path d="M4 12V7a3 3 0 0 1 3-3h5M28 4h5a3 3 0 0 1 3 3v5M36 28v5a3 3 0 0 1-3 3h-5M12 36H7a3 3 0 0 1-3-3v-5" stroke="#4a3a3d" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M10 20 L9.5 7.5 L18 13 Z M30 20 L30.5 7.5 L22 13 Z" fill="#f27d55"/><path d="M11.6 17 L11.4 11 L15.6 13.8 Z M28.4 17 L28.6 11 L24.4 13.8 Z" fill="#ffc2b0"/><circle cx="20" cy="22.5" r="10.5" fill="#ff9a76"/><circle cx="16.3" cy="21.5" r="1.8" fill="#4a3a3d"/><circle cx="23.7" cy="21.5" r="1.8" fill="#4a3a3d"/><path d="M18.8 25.2 h2.4 l-1.2 1.5 z" fill="#d9536f"/><circle cx="13.4" cy="25.6" r="1.7" fill="#ffc2b0" opacity=".9"/><circle cx="26.6" cy="25.6" r="1.7" fill="#ffc2b0" opacity=".9"/></svg></h1><div class="coins" id="coins"></div></header>
+    <header class="top"><h1 class="logo" aria-label="Kittycatch"><svg class="mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path d="M4 12V7a3 3 0 0 1 3-3h5M28 4h5a3 3 0 0 1 3 3v5M36 28v5a3 3 0 0 1-3 3h-5M12 36H7a3 3 0 0 1-3-3v-5" stroke="#4a3a3d" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M10 20 L9.5 7.5 L18 13 Z M30 20 L30.5 7.5 L22 13 Z" fill="#f27d55"/><path d="M11.6 17 L11.4 11 L15.6 13.8 Z M28.4 17 L28.6 11 L24.4 13.8 Z" fill="#ffc2b0"/><circle cx="20" cy="22.5" r="10.5" fill="#ff9a76"/><circle cx="16.3" cy="21.5" r="1.8" fill="#4a3a3d"/><circle cx="23.7" cy="21.5" r="1.8" fill="#4a3a3d"/><path d="M18.8 25.2 h2.4 l-1.2 1.5 z" fill="#d9536f"/><circle cx="13.4" cy="25.6" r="1.7" fill="#ffc2b0" opacity=".9"/><circle cx="26.6" cy="25.6" r="1.7" fill="#ffc2b0" opacity=".9"/></svg></h1><div class="slot" id="slot"></div><div class="coins" id="coins"></div></header>
     <main id="screen"></main>
     <nav class="tabs">
       ${(['capture', 'garden', 'profile'] as Tab[]).map((t) => `<button data-tab="${t}">${icons[t]}<span>${{ capture: 'Capturer', garden: 'Salon', profile: 'Profil' }[t]}</span></button>`).join('')}
@@ -118,6 +118,8 @@ function updateHeader() {
 function go(t: Tab) { tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
+  // à droite du logo : les quêtes (Capturer), le bandeau du profil (Profil), ou les pièces (Salon)
+  $('#slot').innerHTML = ''; $('#app').dataset.tab = tab;
   if (tab === 'capture') renderCapture();
   else if (tab === 'garden') renderGarden();
   else renderProfile();
@@ -129,7 +131,6 @@ function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = n
 function renderCapture() {
   $('#screen').innerHTML = `
     <section class="capture">
-      <div class="qstrip" id="qstrip"></div>
       <div class="viewfinder" id="vf">
         <video id="video" autoplay playsinline muted></video>
         <div class="guide"></div>
@@ -141,6 +142,7 @@ function renderCapture() {
         <span class="round ghosted"></span>
       </div>
     </section>`;
+  $('#slot').innerHTML = '<div class="qstrip" id="qstrip"></div>';
   updateQuestStrip();
   $<HTMLInputElement>('#pick').addEventListener('change', (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
@@ -494,18 +496,16 @@ async function awardBadges() {
 }
 
 function renderProfile() {
-  const last = cats[cats.length - 1];
   const earned = Object.keys(meta.badges ?? {}).length;
-  $('#screen').innerHTML = `
-    <section class="profile">
-      <div class="pcard">
+  $('#slot').innerHTML = `<div class="pcard">
         <button class="gear" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-        <div class="pav">${last ? catImg(last.hex, last.eyes, 60, false, traitsOf(last)) : '<span>🐾</span>'}</div>
         <div class="pinfo">
           <input id="home" maxlength="24" placeholder="Nom de ton salon" aria-label="Nom de ton salon" value="${esc(meta.home ?? '')}" />
           <div class="pchips"><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8l1-7 4 3.5h4L18 5l1 7v8"/><path d="M5 20h14"/><circle cx="9.5" cy="13.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="13.5" r=".9" fill="currentColor"/></svg><b>${cats.length}</b>/${capacity(meta)}</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg><b>${totalArea(meta)}</b> m²</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="M9 14l-2 7 5-2.5 5 2.5-2-7"/></svg><b>${earned}</b></span></div>
         </div>
-      </div>
+      </div>`;
+  $('#screen').innerHTML = `
+    <section class="profile">
       <div class="seg">
         <button data-v="col" aria-label="Collection" class="${pview === 'col' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17.5V6a3 3 0 0 1 3-3h10" opacity=".6"/><rect x="7.5" y="6.5" width="14" height="15" rx="3"/><g fill="currentColor" stroke="none"><circle cx="14.5" cy="15.6" r="3.9"/><path d="M10.9 14.4 l.4 -4.6 l3.2 2.6 z M18.1 14.4 l-.4 -4.6 l-3.2 2.6 z"/></g></svg>${new Set(cats.map((c) => c.family)).size}/${FAMILIES.length}</button>
         <button data-v="bad" aria-label="Badges" class="${pview === 'bad' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="9" r="6"/><path d="M8 14l-2 7 6-3 6 3-2-7z"/></svg>${earned}/${BADGES.length}</button>
