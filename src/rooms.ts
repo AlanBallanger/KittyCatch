@@ -34,6 +34,9 @@ export const salonCells = (extra: string[]) => {
 export const unlocked = (m: Meta, id: RoomId) => id === 'salon' || !!m.rooms?.[id];
 /** Surface (m²) d'une pièce, 0 si elle n'est pas débloquée. */
 export const area = (m: Meta, id: RoomId) => id === 'salon' ? BASE_SIZE * BASE_SIZE + m.cells.length : m.rooms?.[id]?.cells.length ?? 0;
+/** Place nécessaire par chat (m²) et nombre de chats que la maison peut accueillir. */
+export const CAT_SPACE = 4;
+export const capacity = (m: Meta) => Math.floor(totalArea(m) / CAT_SPACE);
 export const totalArea = (m: Meta) => (['salon', ...EXTRA_ROOMS] as RoomId[]).reduce((s, id) => s + area(m, id), 0);
 /** Nombre de m² déjà achetés dans la pièce : chaque pièce a son propre compteur de prix. */
 export const bought = (m: Meta, id: RoomId) => id === 'salon' ? m.cells.length : Math.max(0, (m.rooms?.[id]?.cells.length ?? 0) - ROOM_SIZE * ROOM_SIZE);

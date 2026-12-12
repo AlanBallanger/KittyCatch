@@ -520,3 +520,4 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .sheet.settings .danger { margin-top:4px; }
 .pcard .gear { top:12px; right:12px; box-shadow:none; width:40px; height:40px; }
 .pcard .pinfo #home { width:calc(100% - 48px); }
+.dbar .primary.full { display:inline-flex; align-items:center; justify-content:center; gap:6px; } .dbar .primary.full svg { width:22px; height:22px; }
