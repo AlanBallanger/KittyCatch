@@ -508,3 +508,7 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .top h1.logo .mark { flex:none; display:block; }
 .top h1.logo .wm b { color:var(--peach-d); font-weight:900; }
 .top h1.logo .wm { color:var(--ink); }
+/* Agrandir / Annuler : même hauteur */
+.growrow { align-items:stretch; }
+.growrow .opt.big2, .growrow .primary.go { height:50px; padding-top:0; padding-bottom:0; display:inline-flex; align-items:center; justify-content:center; }
+.growrow .opt.big2 { box-shadow:0 4px 0 var(--line); }
