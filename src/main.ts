@@ -236,10 +236,10 @@ async function startCamera() {
 const NOCAT_ICON = '<svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 26 14 10l12 8h12l12-8-2 16c2 3 3 7 3 10 0 11-9 18-19 18S13 47 13 36c0-3 1-7 3-10Z"/><circle cx="25" cy="34" r="1.8" fill="currentColor"/><circle cx="39" cy="34" r="1.8" fill="currentColor"/><path d="M8 8l48 48"/></svg>';
 
 /** Écran « pas de chat » : reprendre la photo, ou la garder quand même (le détecteur peut se tromper). */
-function noCat(): Promise<boolean> {
+function noCat(snap: string): Promise<boolean> {
   return new Promise((res) => {
     const m = $('#modal');
-    m.innerHTML = `<div class="overlay"><div class="sheet nocat"><div class="nocat-ico">${NOCAT_ICON}</div><h2>Pas de chat ?</h2>
+    m.innerHTML = `<div class="overlay"><img class="snap" src="${snap}" alt="" /><div class="sheet nocat"><div class="nocat-ico">${NOCAT_ICON}</div><h2>Pas de chat ?</h2>
       <div class="row growrow"><button class="opt big2" id="keep">C’est un chat</button><button class="primary go" id="again">Reprendre</button></div></div></div>`;
     $('#again').addEventListener('click', () => { m.innerHTML = ''; res(false); });
     $('#keep').addEventListener('click', () => res(true));
@@ -250,8 +250,12 @@ async function newCat(blob: Blob, skipCheck = false) {
   stopCamera();
   const m = $('#modal');
   if (!skipCheck) {
-    m.innerHTML = `<div class="overlay"><div class="sheet"><p class="loading">Cherche le chat…</p></div></div>`;
-    if ((await isCat(blob)) === false && !(await noCat())) { renderScreen(); return; }
+    const snap = URL.createObjectURL(blob);   // la photo reste visible derrière la feuille (la caméra est déjà coupée)
+    m.innerHTML = `<div class="overlay"><img class="snap" src="${snap}" alt="" /><div class="sheet"><p class="loading">Cherche le chat…</p></div></div>`;
+    const verdict = await isCat(blob);
+    const keep = verdict !== false || await noCat(snap);
+    URL.revokeObjectURL(snap);
+    if (!keep) { renderScreen(); return; }
   }
   m.innerHTML = `<div class="overlay"><div class="sheet"><p class="loading">Analyse du pelage…</p></div></div>`;
   let s;

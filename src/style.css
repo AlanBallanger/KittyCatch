@@ -540,3 +540,6 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 /* gain de pièces : pastille claire, lisible de jour comme de nuit */
 .gain { padding:6px 12px 6px 14px; border-radius:999px; background:#fff8e6; border:2px solid #f3c969; box-shadow:0 4px 12px rgba(0,0,0,.28), 0 0 0 3px rgba(255,248,230,.35); color:#8a5a0c; font-size:22px; text-shadow:none; }
 .gain .coin { width:24px; height:24px; }
+/* photo prise, visible derrière la feuille « Cherche le chat / Pas de chat ? » */
+.overlay > .snap { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-1; }
+.overlay:has(> .snap) { background:rgba(60,40,44,.25); isolation:isolate; }
