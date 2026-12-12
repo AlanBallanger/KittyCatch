@@ -162,7 +162,7 @@ export class Garden3D {
   private selId: string | null = null;
   private pendF: { id: string; dx: number; dz: number; moved: boolean } | null = null;
   private sized = false;
-  private arrive: { a: Agent; box: THREE.Group; flaps: THREE.Group[]; t0: number; px: number; pz: number; ex: number; ez: number; meowed: boolean } | null = null;
+  private arrive: { a: Agent; box: THREE.Group; flaps: THREE.Group[]; t0: number; px: number; pz: number; ex: number; ez: number; meowed: boolean; placed: boolean } | null = null;
   private ids = new Set<number>();
   private pending: { a: Agent; x: number; y: number } | null = null;
   private holdTimer = 0;
@@ -615,20 +615,31 @@ export class Garden3D {
     });
   }
   private startArrival(a: Agent) {
-    const [px, pz] = this.freePoint(), b = this.bounds();
-    const dx = b.cx - px, dz = b.cz - pz, n = Math.hypot(dx, dz) || 1;
-    let ex = px + (dx / n) * 0.65, ez = pz + (dz / n) * 0.65;
-    if (!this.free(ex, ez)) { ex = px; ez = pz; }
     const { g, flaps } = makeBox();
-    g.position.set(px, 7, pz); g.rotation.y = Math.atan2(dx, dz); g.visible = false;
-    this.scene.add(g);
-    a.x = px; a.z = pz; a.yaw = Math.atan2(ex - px, ez - pz);
+    g.visible = false; this.scene.add(g);
     a.rig.group.visible = false; a.shadow.visible = false;
-    this.arrive = { a, box: g, flaps, t0: this.t + 0.4, px, pz, ex, ez, meowed: false };
+    // l'endroit est choisi à la première image, une fois la vue cadrée : au centre de l'écran
+    this.arrive = { a, box: g, flaps, t0: this.t + 0.4, px: 0, pz: 0, ex: 0, ez: 0, meowed: false, placed: false };
+  }
+  /** Place la caisse au point libre le plus proche du centre de l'écran ; le chat en sortira vers la caméra. */
+  private placeArrival() {
+    const r = this.arrive!; const t = this.controls.target;
+    let px = t.x, pz = t.z, found = false;
+    for (let rad = 0; rad <= 4 && !found; rad += 0.25) for (let k = 0; k < (rad ? 16 : 1); k++) {
+      const an = (k / 16) * Math.PI * 2, x = t.x + Math.sin(an) * rad, z = t.z + Math.cos(an) * rad;
+      if (this.free(x, z) && this.free(x, z + 0.65)) { px = x; pz = z; found = true; break; }
+    }
+    if (!found) [px, pz] = this.freePoint();
+    let ex = px, ez = pz + 0.65;                                   // sort vers l'avant (vers la caméra)
+    if (!this.free(ex, ez)) { ex = px; ez = pz; }
+    r.box.position.set(px, 7, pz); r.box.rotation.y = 0;
+    r.a.x = px; r.a.z = pz; r.a.yaw = 0;
+    Object.assign(r, { px, pz, ex, ez, placed: true });
   }
   /** La boîte tombe, s'ouvre, le chat en sort en sautant et se met à marcher. */
   private updateArrive() {
     const r = this.arrive; if (!r) return;
+    if (!r.placed) { if (!this.sized) return; this.placeArrival(); }
     const t = this.t - r.t0;
     if (t < 0) return;
     const { box, a } = r, ease = (x: number) => x * x * (3 - 2 * x), clamp = (x: number) => Math.min(1, Math.max(0, x));
