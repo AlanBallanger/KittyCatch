@@ -579,3 +579,6 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .found.big .fmeta .new { margin:0; }
 .sheet.detail .found.big { padding:2px 12px 2px 0; }
 .sheet.detail .found.big .mini { width:160px; height:160px; margin:-6px 0 -6px -4px; }
+.dbar .share { flex:none; width:54px; display:grid; place-items:center; border:2px solid var(--line); border-radius:18px; background:#fff; color:var(--ink); padding:0; box-shadow:0 4px 0 var(--line); }
+.dbar .share:disabled { opacity:.5; }
+.dbar:has(.trash.armed) .share { display:none; }

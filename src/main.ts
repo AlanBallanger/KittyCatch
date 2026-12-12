@@ -11,6 +11,7 @@ import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './bad
 import { ensureToday, applyEvent, questText, doneCount, untilReset, isCapture, QUEST_REWARD, type QType } from './quests';
 import * as db from './store';
 import { isCat, warmCatCheck } from './catcheck';
+import { shareCat } from './share';
 import type { Cat, Meta } from './store';
 
 type Tab = 'capture' | 'garden' | 'profile';
@@ -84,6 +85,7 @@ function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; 
   }));
 }
 const trashIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+const shareIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
 const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false) => {
@@ -643,7 +645,7 @@ function openDetail(id: string, backTo?: string) {
     <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">✏️</button></div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
-    <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
+    <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
   const after = () => {
     m.innerHTML = '';
@@ -658,6 +660,13 @@ function openDetail(id: string, backTo?: string) {
     after();
   };
   $('#ok').addEventListener('click', () => void close());
+  $('#share').addEventListener('click', async (e) => {
+    const b = e.currentTarget as HTMLButtonElement; b.disabled = true;
+    const name = $<HTMLInputElement>('#nm').value.trim() || c.name;
+    try { if ((await shareCat({ name, num: c.num, hex: c.hex, eyes: c.eyes, family: familyById(c.family).label, date: c.date, photo: c.photo, traits: traitsOf(c) })) === 'saved') toast('Image enregistrée'); }
+    catch { toast('Partage impossible'); }
+    b.disabled = false;
+  });
   bindPicker($('#traits'), async (v) => {
     c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body;
     $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));

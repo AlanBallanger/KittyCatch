@@ -164,8 +164,8 @@ function softShadow(): THREE.Mesh {
 }
 
 /** Image (data URL) d'un chat 3D (sans socle, avec une ombre douce) ; null si WebGL est indisponible. */
-export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean } = {}): string | null {
-  const key = `${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
+export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean; size?: number } = {}): string | null {
+  const key = `${opts.size ? opts.size + '|' : ''}${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
   if (tr === undefined) {
@@ -185,8 +185,10 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); });
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   cam.position.set(1.1, 0.92, 1.8); cam.lookAt(0, 0.2, 0.02);
+  if (opts.size) tr.setSize(opts.size, opts.size, false);
   tr.render(scene, cam);
   const url = tr.domElement.toDataURL('image/png');
+  if (opts.size) tr.setSize(SIZE, SIZE, false);
   scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); } });
   cache.set(key, url);
   return url;
