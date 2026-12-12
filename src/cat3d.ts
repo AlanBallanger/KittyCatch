@@ -91,9 +91,11 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   tg.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4)); tg.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wts, 4));
   const bones: THREE.Bone[] = [];
   angles.forEach((_, i) => { const bn = new THREE.Bone(); bn.position.set(0, i === 0 ? 0 : SEG, 0); if (i) bones[i - 1].add(bn); bones.push(bn); });
-  const tailRoot = new THREE.Group(); tailRoot.position.set(0, 0.27 + lift, -0.23 * BM[2]);
+  // la queue est accrochée au corps (elle suit respiration, rebond et position assise), base un peu enfoncée dedans
+  const tailRoot = new THREE.Group(); tailRoot.position.set(0, 0.26 + lift, -0.2 * BM[2]);
   const tailMesh = new THREE.SkinnedMesh(tg, bodyM); tailMesh.frustumCulled = false;
-  tailRoot.add(bones[0], tailMesh); group.add(tailRoot);
+  const tailBase = new THREE.Mesh(ball(r0 * 1.05, 12, 8), bodyM);   // raccord arrondi entre queue et corps
+  tailRoot.add(bones[0], tailMesh, tailBase); body.add(tailRoot);
   group.updateMatrixWorld(true); tailMesh.bind(new THREE.Skeleton(bones));
   const tipBall = new THREE.Mesh(ball(r1, 12, 8), bodyM); tipBall.position.y = SEG; bones[bones.length - 1].add(tipBall); // bout arrondi
   bones.forEach((bn, i) => { bn.rotation.x = angles[i]; tail.push(bn as unknown as THREE.Group); });
