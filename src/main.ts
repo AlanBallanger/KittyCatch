@@ -528,17 +528,21 @@ async function unlockRoom(r: ExtraRoom) {
 function renderCollection(host: HTMLElement) {
   const by = new Map<string, Cat[]>();
   cats.forEach((c) => by.set(c.family, [...(by.get(c.family) ?? []), c]));
+  const found = FAMILIES.filter((f) => by.has(f.id)).length, pct = Math.round((found / FAMILIES.length) * 100);
+  const rot = [-2.2, 1.8, -1.2, 2.4, -1.8, 1.2, -2.6];
+  const lock = '<svg class="lk" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
   host.innerHTML = `
     <section class="collection">
+      <div class="album-bar"><div class="fill" style="width:${pct}%"></div><b>${pct} %</b></div>
       <div class="dex">${FAMILIES.map((f, i) => {
         const l = by.get(f.id) ?? [];
         const rep = l[l.length - 1];
         const art = rep ? catImg(rep.hex, rep.eyes, undefined, false, traitsOf(rep)) : catImg(f.hex, '#cccccc', undefined, true);
-        return `<button class="dcard ${rep ? '' : 'locked'}" data-f="${f.id}" style="--c:${mix(f.hex, '#fff7ec', 0.72)}" ${rep ? '' : 'disabled'}>
+        return `<button class="dcard ${rep ? '' : 'locked'}" data-f="${f.id}" style="--c:${mix(f.hex, '#fff7ec', 0.72)};--r:${rot[i]}deg" ${rep ? '' : 'disabled'}>
           <span class="no">${String(i + 1).padStart(2, '0')}</span>
+          ${rep ? `<span class="n">${l.length}</span>` : lock}
           <div class="art">${art}</div>
-          <b>${rep ? f.label : '???'}</b>
-          <small>${rep ? `${l.length} chat${l.length > 1 ? 's' : ''}` : 'à découvrir'}</small>
+          <b>${rep ? f.label : '?'}</b>
         </button>`;
       }).join('')}</div>
     </section>`;

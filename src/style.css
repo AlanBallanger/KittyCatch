@@ -545,3 +545,15 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .overlay:has(> .snap) { background:rgba(60,40,44,.25); isolation:isolate; }
 /* réduire : bouton de validation en rouge doux (cases rouges), même gabarit qu'Agrandir */
 .growrow .primary.go.shrink { background:#ef7f6f; box-shadow:0 4px 0 #cf5a4a; }
+
+/* album de stickers */
+.album-bar { position:relative; height:22px; border-radius:99px; background:#f0e0cf; overflow:hidden; margin:2px 4px 14px; }
+.album-bar .fill { height:100%; border-radius:99px; background:linear-gradient(90deg,#ffb08e,var(--peach-d,#ee7a54)); }
+.album-bar b { position:absolute; inset:0; display:grid; place-items:center; font-size:12px; font-weight:900; color:#fff; text-shadow:0 1px 0 rgba(0,0,0,.18); }
+.dcard { transform:rotate(var(--r,0deg)); border:3px solid #fff; box-shadow:0 4px 10px rgba(74,58,61,.18); }
+.dcard:not(.locked):active { transform:rotate(var(--r,0deg)) translateY(2px); box-shadow:0 2px 5px rgba(74,58,61,.18); }
+.dcard .n { position:absolute; top:6px; right:8px; min-width:22px; padding:1px 7px; border-radius:99px; background:var(--peach-d,#ee7a54); color:#fff; font-weight:900; font-size:12px; }
+.dcard .lk { position:absolute; top:7px; right:9px; color:#c2ad98; }
+.dcard.locked { background:rgba(255,255,255,.35); border:3px dashed #dccab5; box-shadow:none; }
+.dcard.locked b { font-size:16px; }
+.dcard.locked .art { opacity:1; filter:brightness(0) opacity(.18); }
