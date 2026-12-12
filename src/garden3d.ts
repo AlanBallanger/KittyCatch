@@ -7,6 +7,37 @@ import type { Cat } from './store';
 import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
 
 export { BASE_SIZE, key };
+/** Petit cadeau laissé par terre par un chat. */
+export interface Gift { id: string; k: 'pelote' | 'plume' | 'souris' | 'tresor'; x: number; z: number }
+
+/** Modèles des cadeaux (petits, posés au sol). */
+function giftModel(k: Gift['k']): THREE.Group {
+  const g = new THREE.Group(), M = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 });
+  if (k === 'pelote') {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), M('#e07a9a')); b.position.y = 0.075; g.add(b);
+    for (const r of [0, 1.1, 2.2]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.007, 6, 24), M('#f5a8c0')); t.position.y = 0.075; t.rotation.set(r, r * 0.7, 0); g.add(t); }
+    const fil = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.006, 6, 20, Math.PI * 0.8), M('#e07a9a')); fil.rotation.x = Math.PI / 2; fil.position.set(0.08, 0.006, 0.02); g.add(fil);
+  } else if (k === 'plume') {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), M('#8fc3e8')); f.scale.set(0.45, 0.12, 1.7); f.position.y = 0.012; f.rotation.y = 0.6; g.add(f);
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.2, 5), M('#f4f0e8')); c.rotation.set(Math.PI / 2, 0, 0.6); c.position.y = 0.02; g.add(c);
+  } else if (k === 'souris') {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), M('#a9a2b5')); b.scale.set(0.8, 0.7, 1.2); b.position.y = 0.045; g.add(b);
+    for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), M('#f19ab0')); e.position.set(s * 0.03, 0.085, 0.045); e.scale.z = 0.4; g.add(e); }
+    const t = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.005, 5, 16, Math.PI), M('#f19ab0')); t.rotation.x = Math.PI / 2; t.position.set(0.05, 0.01, -0.08); g.add(t);
+  } else {
+    [[0, 0], [0.05, 0.03], [-0.04, 0.035]].forEach(([x, z], i) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.018, 16), M('#ffc83d')); c.position.set(x, 0.01 + i * 0.018, z); g.add(c); });
+  }
+  return g;
+}
+/** Texture de la petite pièce qui flotte au-dessus d'un chat (même dessin que l'icône de pièce). */
+function coinTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.arc(48, 48, 46, 0, 7); g.fill();
+  g.fillStyle = '#ffc83d'; g.strokeStyle = '#e09a1a'; g.lineWidth = 6; g.beginPath(); g.arc(48, 48, 36, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#d98a12'; g.beginPath(); g.ellipse(48, 58, 13, 11, 0, 0, 7); g.fill();
+  for (const [x, y, r] of [[32, 43, 5.5], [41.5, 33.5, 5.8], [54.5, 33.5, 5.8], [64, 43, 5.5]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 /** Identifiant d'un bord entre deux cases voisines (sans ordre). */
 /** Hauteur (m) du plan sur lequel le doigt fait glisser un chat tenu (celle du chat soulevé). */
 const HOLD_Y = 0.55;
@@ -95,6 +126,9 @@ export interface GardenOpts {
   onEvent?: (t: 'pet' | 'sleep' | 'grab' | 'perch' | 'drop' | 'move', arg?: string) => void;
   /** la pièce au centre de l'écran a changé (on a fait glisser la vue) */
   onRoom?: (r: RoomId) => void;
+  /** pièces gagnées par un chat touchées (ramassées), et cadeau ramassé ; x, y : position à l'écran */
+  onCoins?: (catId: string, x: number, y: number) => void;
+  onGift?: (id: string, x: number, y: number) => void;
 }
 
 /** Halo vert doux autour d'un rectangle w × d (m) : le halo dépasse le meuble de ~12 cm, flou compris. */
@@ -595,7 +629,7 @@ export class Garden3D {
   setCats(cats: Cat[]) { this.syncCats(cats, false); }
   private syncCats(cats: Cat[], first: boolean) {
     const ids = new Set(cats.map((c) => c.id));
-    this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow, a.zz); this.agents.delete(id); } });
+    this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow, a.zz); const b = this.bubbles.get(id); if (b) { this.scene.remove(b); this.bubbles.delete(id); } this.agents.delete(id); } });
     cats.forEach((c) => {
       const sig = `${c.coat ?? ''}|${c.face ?? ''}|${c.body ?? ''}`;
       const base = 0.85 + ([...c.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40) / 100;
@@ -674,6 +708,56 @@ export class Garden3D {
         this.arrive = null; a.wait = 0.5; a.act = 'sit'; a.tx = a.x; a.tz = a.z; this.retarget(a, true);
       }
     }
+  }
+
+  // ---------- pièces gagnées par les chats (bulles à toucher) et cadeaux par terre ----------
+  private coinTex: THREE.CanvasTexture | null = null;
+  private bubbles = new Map<string, THREE.Sprite>();
+  private earnings: Record<string, number> = {};
+  private giftGroup = new THREE.Group();
+  private gifts: Gift[] = [];
+  /** Nombre de pièces à ramasser sur chaque chat (0 : pas de bulle). */
+  setEarnings(m: Record<string, number>) { this.earnings = { ...m }; }
+  /** Cadeaux posés par terre. */
+  setGifts(list: Gift[]) {
+    this.gifts = list.map((x) => ({ ...x }));
+    this.giftGroup.children.slice().forEach((c) => { this.giftGroup.remove(c); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); });
+    this.gifts.forEach((gf) => { const g = giftModel(gf.k); g.scale.setScalar(2); g.position.set(gf.x, 0, gf.z); g.rotation.y = (gf.x * 7 + gf.z * 3) % 6.28; g.userData.gift = gf.id; this.giftGroup.add(g); });
+    if (!this.giftGroup.parent) this.scene.add(this.giftGroup);
+  }
+  /** Endroit libre près d'un chat au hasard, pour y poser un cadeau. */
+  giftSpot(): [number, number] | null {
+    const list = [...this.agents.values()].filter((a) => !a.perched && a !== this.held); if (!list.length) return null;
+    const a = list[Math.floor(Math.random() * list.length)];
+    for (let i = 0; i < 24; i++) {
+      const an = Math.random() * Math.PI * 2, r = 0.35 + Math.random() * 0.6, x = a.x + Math.sin(an) * r, z = a.z + Math.cos(an) * r;
+      if (this.free(x, z) && !this.gifts.some((g) => Math.hypot(g.x - x, g.z - z) < 0.4)) return [x, z];
+    }
+    return null;
+  }
+  private bubbleFor(a: Agent): THREE.Sprite {
+    let b = this.bubbles.get(a.id);
+    if (!b) {
+      this.coinTex ??= coinTexture();
+      b = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.coinTex, transparent: true, depthWrite: false }));
+      b.renderOrder = 5; b.userData.cat = a.id; this.bubbles.set(a.id, b); this.scene.add(b);
+    }
+    return b;
+  }
+  /** Toucher une bulle de pièces ou un cadeau : ramassé. Renvoie vrai si on a touché quelque chose. */
+  private pickLoot(e: PointerEvent): boolean {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
+    const targets: THREE.Object3D[] = [...this.bubbles.values()].filter((b) => b.visible);
+    targets.push(...this.giftGroup.children);
+    const hit = ray.intersectObjects(targets, true)[0];
+    if (!hit) return false;
+    let n: THREE.Object3D | null = hit.object;
+    while (n && !n.userData.cat && !n.userData.gift) n = n.parent;
+    if (!n) return false;
+    if (n.userData.cat) { this.earnings[n.userData.cat] = 0; n.visible = false; this.o.onCoins?.(n.userData.cat, e.clientX, e.clientY); }
+    else { const id = n.userData.gift as string; this.giftGroup.remove(n); this.gifts = this.gifts.filter((g) => g.id !== id); this.o.onGift?.(id, e.clientX, e.clientY); }
+    meow(1.4);
+    return true;
   }
 
   private zTex: THREE.CanvasTexture | null = null;
@@ -818,6 +902,13 @@ export class Garden3D {
       const y = a.y + a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
       a.rig.group.position.set(a.x, y, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k) * (1 + 0.6 * a.lift));
       a.shadow.position.set(a.x, a.y + 0.012, a.z); a.shadow.rotation.z = -a.yaw; a.shadow.scale.set(1.5 * (1 - 0.35 * a.lift), 1 - 0.35 * a.lift, 1);
+      // bulle de pièces au-dessus du chat (elle grossit un peu quand il y en a beaucoup)
+      const earned = this.earnings[a.id] ?? 0;
+      if (earned > 0 || this.bubbles.has(a.id)) {
+        const b = this.bubbleFor(a), show = earned > 0 && a !== this.held && !this.expand && !this.layout;
+        b.visible = show;
+        if (show) { b.scale.setScalar(0.2 + Math.min(0.1, earned * 0.006)); b.position.set(a.x, y + 0.74 + Math.sin(this.t * 2.4 + a.seed) * 0.03, a.z); }
+      }
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
       // « z » au-dessus d'un chat endormi
@@ -859,6 +950,7 @@ export class Garden3D {
       return;
     }
     if (this.expand) return;
+    if (this.pickLoot(e)) return;
     const a = this.pickAgent(e);
     if (a) {
       unlockAudio();
@@ -962,6 +1054,8 @@ export class Garden3D {
     this.last = now; this.t += dt;
     this.update(dt);
     this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
+    // cadeaux : petit saut de temps en temps pour qu'on les remarque
+    this.giftGroup.children.forEach((g, i) => { const ph = (this.t * 0.9 + i * 1.7) % 3; g.position.y = ph < 0.4 ? Math.sin((ph / 0.4) * Math.PI) * 0.08 : 0; });
     const pu = 0.5 + 0.5 * Math.sin(this.t * 4);
     this.haloMat.opacity = 0.65 + 0.3 * pu;
     this.glowMeshes.forEach((m) => { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.28 + 0.22 * pu; });

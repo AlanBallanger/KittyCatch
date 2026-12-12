@@ -1,7 +1,7 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
-import { Garden3D, totalCost } from './garden3d';
+import { Garden3D, totalCost, type Gift } from './garden3d';
 import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, capacity, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
@@ -16,6 +16,7 @@ type Tab = 'capture' | 'garden' | 'profile';
 let pview: 'col' | 'bad' | 'qst' = 'col';
 let qOpen = false;         // liste des quêtes dépliée sur l'écran Capturer (elle passe par-dessus la photo)
 let lastNudge = 0;         // dernier petit rappel de quête dans le salon
+let ecoTimer = 0;          // minuterie des pièces gagnées et des cadeaux (salon ouvert)
 const REWARD_CAT = 20, REWARD_FAMILY = 40;
 
 let tab: Tab = 'capture';
@@ -114,7 +115,7 @@ function updateHeader() {
   $('#coins').innerHTML = `${coinIcon}<b>${meta.coins}</b>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
-function go(t: Tab) { tab = t; syncQuests(); stopCamera(); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
+function go(t: Tab) { tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   if (tab === 'capture') renderCapture();
@@ -296,10 +297,13 @@ function renderGarden() {
   try {
     const arr = arriving; arriving = null;
     setTimeout(questNudge, 4000);
+    clearInterval(ecoTimer); ecoTimer = window.setInterval(tickEco, 30000); setTimeout(tickEco, 600);
     garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
       onEvent: (t, arg) => void quest([[t, arg]]),
+      onCoins: (id, x, y) => void collectCoins(id, x, y),
+      onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: () => { if (arranging) updateGardenPanel(); },
       onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
@@ -525,6 +529,7 @@ function openSettings() {
     <h2 class="fh">Réglages</h2>
     <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
     <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
+    <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats : 8 h</button><button class="opt" id="dbgGift">Cadeau</button></span></div>
     <button class="danger" id="reset">Tout effacer</button>
   </div></div>`;
   const close = () => { m.innerHTML = ''; renderProfile(); };
@@ -535,6 +540,14 @@ function openSettings() {
   document.querySelectorAll<HTMLButtonElement>('[data-give]').forEach((b) => b.addEventListener('click', async () => {
     meta = { ...meta, coins: meta.coins + Number(b.dataset.give) }; await db.setMeta(meta); updateHeader(); void awardBadges();
   }));
+  // tests : remplir tout de suite les pièces des chats (8 h d'avance) ; faire tomber un cadeau au prochain passage au salon
+  $('#dbgEarn').addEventListener('click', async () => {
+    const t = Date.now() - EARN_CAP * EARN_MS;
+    meta = { ...meta, earnT: Object.fromEntries(cats.map((c) => [c.id, t])) }; await db.setMeta(meta); toast('Pièces prêtes dans le salon');
+  });
+  $('#dbgGift').addEventListener('click', async () => {
+    meta = { ...meta, giftAt: 0 }; await db.setMeta(meta); toast('Un cadeau t’attend dans le salon');
+  });
   let armed = false;
   $('#reset').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
@@ -756,6 +769,50 @@ function toast(t: string, icon?: string) {
     needFs = false;
     if (window.innerHeight < fullH - 8 && root.requestFullscreen) root.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refusé : tant pis */ });
   }, { capture: true });
+}
+
+// ---------- les chats rapportent des pièces, et laissent parfois un cadeau par terre ----------
+const EARN_MS = 15 * 60e3, EARN_CAP = 32;              // 1 pièce par chat toutes les 15 min, au plus 8 h d'avance
+const GIFT_MS = 90 * 60e3, GIFT_MAX = 3;               // un cadeau toutes les 1 h 30 environ, 3 par terre au plus
+let giftsShownIn: Garden3D | null = null;
+const GIFT_VALUE: Record<Gift['k'], number> = { pelote: 6, plume: 4, souris: 8, tresor: 15 };
+const pendingCoins = (c: Cat) => Math.min(EARN_CAP, Math.floor((Date.now() - (meta.earnT?.[c.id] ?? c.date)) / EARN_MS));
+const earnings = () => Object.fromEntries(cats.map((c) => [c.id, pendingCoins(c)]));
+/** Toutes les 30 s dans le salon : bulles de pièces à jour, et peut-être un nouveau cadeau. */
+function tickEco() {
+  if (!garden || tab !== 'garden') return;
+  if (giftsShownIn !== garden) { garden.setGifts(meta.gifts ?? []); giftsShownIn = garden; }   // cadeaux déjà par terre
+  garden.setEarnings(earnings());
+  const gifts = meta.gifts ?? [];
+  if (meta.giftAt === undefined) { meta = { ...meta, giftAt: Date.now() - GIFT_MS + 60e3 }; void db.setMeta(meta); }   // premier cadeau peu après la première visite
+  if (cats.length && gifts.length < GIFT_MAX && Date.now() - (meta.giftAt ?? 0) > GIFT_MS) spawnGift();
+}
+function spawnGift() {
+  const spot = garden?.giftSpot(); if (!spot) return;
+  const kinds = Object.keys(GIFT_VALUE) as Gift['k'][], r = Math.random();
+  const k: Gift['k'] = r < 0.1 ? 'tresor' : kinds[Math.floor(Math.random() * 3)];   // le petit trésor est plus rare
+  const g: Gift = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), k, x: spot[0], z: spot[1] };
+  meta = { ...meta, gifts: [...(meta.gifts ?? []), g], giftAt: Date.now() }; void db.setMeta(meta);
+  garden?.setGifts(meta.gifts!);
+}
+async function collectCoins(id: string, x: number, y: number) {
+  const c = cats.find((k) => k.id === id); if (!c) return;
+  const n = pendingCoins(c); if (n <= 0) return;
+  const last = meta.earnT?.[id] ?? c.date, capped = n >= EARN_CAP;
+  meta = { ...meta, coins: meta.coins + n, earnT: { ...(meta.earnT ?? {}), [id]: capped ? Date.now() : last + n * EARN_MS } };
+  await db.setMeta(meta); updateHeader(); floatGain(x, y, n); void awardBadges();
+}
+async function collectGift(id: string, x: number, y: number) {
+  const g = meta.gifts?.find((k) => k.id === id); if (!g) return;
+  const n = GIFT_VALUE[g.k];
+  meta = { ...meta, coins: meta.coins + n, gifts: meta.gifts!.filter((k) => k.id !== id) };
+  await db.setMeta(meta); updateHeader(); floatGain(x, y, n); void awardBadges();
+}
+/** « +N » qui s'envole à l'endroit touché. */
+function floatGain(x: number, y: number, n: number) {
+  const el = document.createElement('div');
+  el.className = 'gain'; el.innerHTML = `+${n} ${coinIcon}`; el.style.left = `${x}px`; el.style.top = `${y}px`;
+  document.body.appendChild(el); setTimeout(() => el.remove(), 1100);
 }
 
 // ---------- quêtes du jour ----------
