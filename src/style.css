@@ -582,3 +582,22 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .dbar .share { flex:none; width:54px; display:grid; place-items:center; border:2px solid var(--line); border-radius:18px; background:#fff; color:var(--ink); padding:0; box-shadow:0 4px 0 var(--line); }
 .dbar .share:disabled { opacity:.5; }
 .dbar:has(.trash.armed) .share { display:none; }
+
+/* où le chat a été trouvé : 6 tuiles icône + mot, une seule active */
+.where { display:flex; flex-direction:column; gap:6px; }
+.where .wl { font-size:12px; font-weight:900; letter-spacing:.08em; text-transform:uppercase; color:var(--soft); padding-left:4px; }
+.wopts { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; }
+.wopts button { display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 2px 6px; border-radius:14px; background:#fff; border:2px solid var(--line); color:var(--soft); transition:transform .12s, background .15s; }
+.wopts button small { font-size:10.5px; font-weight:800; line-height:1.1; white-space:nowrap; }
+.wopts button.on { background:#ffe6dc; border-color:var(--peach); color:var(--peach-d); }
+.wopts button:active { transform:scale(.94); }
+
+/* horloge numérique du salon */
+.clock { pointer-events:auto; align-self:flex-end; display:flex; align-items:center; gap:7px; padding:8px 14px 8px 11px; border-radius:16px; background:rgba(255,250,243,.94); border:2px solid var(--line); box-shadow:0 4px 0 var(--line); color:#f0a23a; transition:background .6s, color .6s, border-color .6s; }
+.clock b { color:var(--ink); font-size:21px; font-weight:900; font-variant-numeric:tabular-nums; letter-spacing:.02em; transition:color .6s; }
+.clock.night { background:rgba(43,47,79,.92); border-color:#454a78; box-shadow:0 4px 0 #23264a; color:#ffe7a3; }
+.clock.night b { color:#f2efff; }
+.panel.lite .clock { pointer-events:auto; }
+.wopts { grid-template-columns:repeat(6, minmax(0, 1fr)); gap:5px; }
+.wopts button { min-width:0; padding:8px 0 6px; }
+.wopts button small { font-size:10px; overflow:hidden; text-overflow:ellipsis; max-width:100%; }

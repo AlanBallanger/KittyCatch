@@ -63,7 +63,7 @@ export function buildFurniture(k: Kind): THREE.Group {
   switch (k) {
     case 'fenetre': { // fixée au mur du fond (z = 0), au-dessus du canapé
       const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.9), new THREE.MeshStandardMaterial({ color: '#cfe8ff', emissive: '#bfe0ff', emissiveIntensity: 0.9 }));
-      glass.position.set(0, 1.65, 0.035);
+      glass.position.set(0, 1.65, 0.035); glass.name = 'glass';
       g.add(glass, box(1.4, 0.07, 0.06, '#ffffff', 0, 2.14, 0.03), box(1.4, 0.07, 0.06, '#ffffff', 0, 1.16, 0.03), box(0.07, 1.05, 0.06, '#ffffff', -0.67, 1.65, 0.03), box(0.07, 1.05, 0.06, '#ffffff', 0.67, 1.65, 0.03), box(0.05, 0.9, 0.05, '#ffffff', 0, 1.65, 0.035), box(1.2, 0.04, 0.05, '#ffffff', 0, 1.65, 0.035), box(1.5, 0.05, 0.12, '#ffffff', 0, 1.12, 0.07));
       break;
     }
@@ -98,7 +98,8 @@ export function buildFurniture(k: Kind): THREE.Group {
       break;
     }
     case 'lampe':
-      g.add(cyl(0.14, 0.16, 0.04, '#5a4b40', 8, 0, 0.02, 0), cyl(0.02, 0.02, 1.4, '#6b5b4b', 5, 0, 0.72, 0), cyl(0.1, 0.2, 0.3, '#ffe9b8', 8, 0, 1.5, 0, '#ffd37a'));
+      { const shade = cyl(0.1, 0.2, 0.3, '#ffe9b8', 8, 0, 1.5, 0, '#ffd37a'); shade.name = 'shade';
+        g.add(cyl(0.14, 0.16, 0.04, '#5a4b40', 8, 0, 0.02, 0), cyl(0.02, 0.02, 1.4, '#6b5b4b', 5, 0, 0.72, 0), shade); }
       break;
     case 'gamelles':
       g.add(cyl(0.1, 0.08, 0.06, '#7fc7d9', 10, -0.12, 0.03, 0), cyl(0.085, 0.085, 0.02, '#8b5a3c', 10, -0.12, 0.065, 0),

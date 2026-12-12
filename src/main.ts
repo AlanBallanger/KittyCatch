@@ -12,6 +12,9 @@ import { ensureToday, applyEvent, questText, doneCount, untilReset, isCapture, Q
 import * as db from './store';
 import { isCat, warmCatCheck } from './catcheck';
 import { shareCat } from './share';
+import { PLACES, placeById } from './places';
+import { clockText, gameMinutes, ambience } from './daycycle';
+import { salonMusic, setMusic } from './music';
 import type { Cat, Meta } from './store';
 
 type Tab = 'capture' | 'garden' | 'profile';
@@ -118,7 +121,7 @@ function updateHeader() {
   $('#coins').innerHTML = `${coinIcon}<b>${meta.coins}</b>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
-function go(t: Tab) { if (t !== tab) sfx('tap', { gain: 0.5 }); tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
+function go(t: Tab) { if (t !== tab) sfx('tap', { gain: 0.5 }); tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); clearInterval(clockTimer); salonMusic(false); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   // à droite du logo : les quêtes (Capturer), le bandeau du profil (Profil), ou les pièces (Salon)
@@ -343,6 +346,8 @@ function renderGarden() {
     const arr = arriving; arriving = null;
     setTimeout(questNudge, 4000);
     clearInterval(ecoTimer); ecoTimer = window.setInterval(tickEco, 30000); setTimeout(tickEco, 600);
+    clearInterval(clockTimer); clockTimer = window.setInterval(tickClock, 1000);
+    salonMusic(true);
     garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
@@ -394,6 +399,17 @@ const ROOM_CATALOG: Record<RoomId, Kind[]> = {
   cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'gamelles', 'plante', 'tapis'],
   chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe'],
 };
+// horloge numérique du salon (heure de jeu, pas l'heure réelle)
+let clockTimer = 0;
+const SUN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" fill="currentColor"/></svg>';
+function tickClock() {
+  const el = document.getElementById('clock'); if (!el) return;
+  const m = gameMinutes(), night = ambience(m).night > 0.5;
+  el.className = `clock ${night ? 'night' : ''}`;
+  el.innerHTML = `${night ? MOON : SUN}<b>${clockText(m)}</b>`;
+}
+
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
@@ -430,8 +446,10 @@ function updateGardenPanel() {
   const cost = totalCost(bought(meta, growRoom), n);
   if (!expanding) {
     const glow = EXTRA_ROOMS.some((r) => ready(meta, r));
-    p.innerHTML = `<div class="row" style="justify-content:flex-end">
+    p.innerHTML = `<div class="row" style="justify-content:space-between">
+      <div class="clock" id="clock"></div>
       <div class="fabs"><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main ${glow ? 'ready' : ''}" id="grow" aria-label="Agrandir">${glow ? '<i class="dot"></i>' : ''}<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.5 3.5 20.5M3.5 15.5v5h5M15.5 8.5l5-5M15.5 3.5h5v5"/><path d="M5 11V6a1 1 0 0 1 1-1h5M19 13v5a1 1 0 0 1-1 1h-5" opacity=".55"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
+    tickClock();
     document.getElementById('grow')!.addEventListener('click', () => {
       expanding = true;
       // une pièce prête à être débloquée s'ouvre directement ; sinon la pièce affichée
@@ -573,12 +591,16 @@ function openSettings() {
   m.innerHTML = `<div class="overlay"><div class="sheet settings">
     <h2 class="fh">Réglages</h2>
     <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
+    <label class="row"><span>Musique du salon</span><input type="checkbox" id="mus" ${meta.noMusic ? '' : 'checked'} /></label>
     <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
     <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats pleins</button><button class="opt" id="dbgGift">Cadeau</button></span></div>
     <button class="danger" id="reset">Tout effacer</button>
   </div></div>`;
   const close = () => { m.innerHTML = ''; renderProfile(); };
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+  $<HTMLInputElement>('#mus').addEventListener('change', async (e) => {
+    meta = { ...meta, noMusic: !(e.target as HTMLInputElement).checked }; setMusic(!meta.noMusic); await db.setMeta(meta);
+  });
   $<HTMLInputElement>('#snd').addEventListener('change', async (e) => {
     meta = { ...meta, mute: !(e.target as HTMLInputElement).checked }; setMuted(!!meta.mute); await db.setMeta(meta);
   });
@@ -644,6 +666,7 @@ function openDetail(id: string, backTo?: string) {
     <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
     <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">✏️</button></div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
+    <div class="where"><span class="wl">Trouvé</span><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}">${p.icon}<small>${p.label}</small></button>`).join('')}</div></div>
     <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
     <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
@@ -660,10 +683,16 @@ function openDetail(id: string, backTo?: string) {
     after();
   };
   $('#ok').addEventListener('click', () => void close());
+  m.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((b) => b.addEventListener('click', async () => {
+    const id = b.dataset.place as Cat['place'];
+    c.place = c.place === id ? undefined : id;   // re-toucher le même lieu l'enlève
+    m.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((x) => { const on = x.dataset.place === c.place; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
+    sfx('tap'); await db.putCat(c); void awardBadges();
+  }));
   $('#share').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement; b.disabled = true;
     const name = $<HTMLInputElement>('#nm').value.trim() || c.name;
-    try { if ((await shareCat({ name, num: c.num, hex: c.hex, eyes: c.eyes, family: familyById(c.family).label, date: c.date, photo: c.photo, traits: traitsOf(c) })) === 'saved') toast('Image enregistrée'); }
+    try { if ((await shareCat({ name, num: c.num, hex: c.hex, eyes: c.eyes, family: familyById(c.family).label, date: c.date, photo: c.photo, traits: traitsOf(c), place: placeById(c.place)?.long })) === 'saved') toast('Image enregistrée'); }
     catch { toast('Partage impossible'); }
     b.disabled = false;
   });
@@ -948,7 +977,7 @@ function questNudge() {
 (async () => {
   await db.init();
   [cats, meta] = await Promise.all([db.allCats(), db.getMeta()]);
-  setMuted(!!meta.mute);
+  setMuted(!!meta.mute); setMusic(!meta.noMusic);
   syncQuests();
   renderShell();
   renderScreen();

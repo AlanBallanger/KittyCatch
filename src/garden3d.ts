@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCat, animateCat, type CatRig, type Act } from './cat3d';
 import { meow, unlockAudio } from './meow';
+import { ambience, isNight } from './daycycle';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
@@ -237,8 +238,8 @@ export class Garden3D {
     o.container.prepend(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(55, w / h, 0.05, 160);
-    this.scene.add(new THREE.HemisphereLight(0xe4f2ff, 0x9fb27a, 1.9));
-    const sun = new THREE.DirectionalLight(0xfff1d8, 2.3); sun.position.set(6, 12, 4); this.scene.add(sun);
+    this.hemi = new THREE.HemisphereLight(0xe4f2ff, 0x9fb27a, 1.9); this.scene.add(this.hemi);
+    const sun = new THREE.DirectionalLight(0xfff1d8, 2.3); sun.position.set(6, 12, 4); this.scene.add(sun); this.sun = sun;
     this.scene.add(this.ground, this.decor, this.overlay, this.furn, this.fOverlay);
     this.items = o.furniture.map((p) => ({ ...p }));
 
@@ -499,11 +500,15 @@ export class Garden3D {
   private buildFurn() {
     this.furn.children.slice().forEach((c) => { this.furn.remove(c); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); } }); });
     this.fMap.clear();
+    let lamps = 0;
     this.items.forEach((p) => {
       const g = buildFurniture(p.k);
       g.position.set(p.gx * GRID, 0, p.gz * GRID); g.rotation.y = (p.rot * Math.PI) / 2; g.userData.fid = p.id;
       this.furn.add(g); this.fMap.set(p.id, g);
+      // les lampadaires éclairent la nuit (3 au plus, pour rester fluide sur petit téléphone)
+      if (p.k === 'lampe' && lamps++ < 3) { const l = new THREE.PointLight(0xffcf8a, 0, 4.5, 1.4); l.position.set(0, 1.35, 0); g.add(l); }
     });
+    this.ambT = 99;
     this.updateBlocks(); this.buildFOverlay(); this.ejectCats();
   }
   private updateBlocks() {
@@ -518,6 +523,25 @@ export class Garden3D {
   }
   private haloMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false });
   private glowMeshes: THREE.Mesh[] = [];
+  // ---------- journée du salon : lumière, fenêtres et lampes suivent l'horloge de jeu ----------
+  private hemi!: THREE.HemisphereLight;
+  private sun!: THREE.DirectionalLight;
+  private ambT = 99;
+  private night = 0;
+  private applyAmbience() {
+    const a = ambience(), c = new THREE.Color();
+    this.night = a.night;
+    this.hemi.color.setRGB(a.hemi[0], a.hemi[1], a.hemi[2], THREE.SRGBColorSpace); this.hemi.intensity = a.hemiI;
+    this.sun.color.setRGB(a.sun[0], a.sun[1], a.sun[2], THREE.SRGBColorSpace); this.sun.intensity = a.sunI;
+    this.o.container.style.background = `rgb(${a.sky.map((v) => Math.round(v * 255)).join(',')})`;
+    c.setRGB(a.glass[0], a.glass[1], a.glass[2], THREE.SRGBColorSpace);
+    this.furn.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.name === 'glass') { const mt = m.material as THREE.MeshStandardMaterial; mt.color.copy(c); mt.emissive.copy(c); mt.emissiveIntensity = 0.9 - 0.5 * a.night; }
+      else if (m.name === 'shade') { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 + 1.3 * a.night; }
+      else if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 3.2 * a.night;
+    });
+  }
   private buildFOverlay() {
     this.fOverlay.children.slice().forEach((c) => { this.fOverlay.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); });
     // on retire d'abord toute lueur précédente
@@ -803,6 +827,8 @@ export class Garden3D {
   /** Petite pause : le chat s'assoit, regarde autour de lui, se lave, s'étire ou fait la sieste. */
   private idle(a: Agent) {
     const r = Math.random();
+    // la nuit, les chats dorment presque tout le temps, et longtemps
+    if (isNight() && r < 0.8) { a.act = 'sleep'; a.wait = 25 + Math.random() * 35; return; }
     const [act, lo, hi]: [Act, number, number] = r < 0.28 ? ['sit', 3, 6] : r < 0.5 ? ['look', 2.5, 4.5] : r < 0.7 ? ['wash', 3, 5.5] : r < 0.82 ? ['stretch', 2.2, 3.2] : ['sleep', 9, 16];
     a.act = act; a.wait = lo + Math.random() * (hi - lo);
   }
@@ -1080,6 +1106,7 @@ export class Garden3D {
   private loop() {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now; this.t += dt;
+    this.ambT += dt; if (this.ambT > 0.5) { this.ambT = 0; this.applyAmbience(); }
     this.update(dt);
     this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
     // cadeaux : ils gigotent par à-coups (secousse + petit saut), le halo pulse, les étincelles montent en scintillant
