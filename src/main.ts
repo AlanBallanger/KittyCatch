@@ -492,6 +492,7 @@ function renderProfile() {
   $('#screen').innerHTML = `
     <section class="profile">
       <div class="pcard">
+        <button class="gear" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
         <div class="pav">${last ? catImg(last.hex, last.eyes, 60, false, traitsOf(last)) : '<span>🐾</span>'}</div>
         <div class="pinfo">
           <input id="home" maxlength="24" placeholder="Nom de ton salon" aria-label="Nom de ton salon" value="${esc(meta.home ?? '')}" />
@@ -504,12 +505,6 @@ function renderProfile() {
         <button data-v="qst" aria-label="Quêtes" class="${pview === 'qst' ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="3"/><path d="M9 4.5h6M9 10l1.5 1.5L14 8M9 16h6"/></svg>${doneCount(meta.quests)}/3</button>
       </div>
       <div id="pview"></div>
-      <div class="settings">
-        <h3>Réglages</h3>
-        <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
-        <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
-        <button class="danger" id="reset">Tout effacer</button>
-      </div>
     </section>`;
   const host = $('#pview');
   if (pview === 'col') renderCollection(host); else if (pview === 'bad') renderBadges(host); else renderQuests(host);
@@ -517,6 +512,20 @@ function renderProfile() {
   $<HTMLInputElement>('#home').addEventListener('change', async (e) => {
     meta = { ...meta, home: (e.target as HTMLInputElement).value.trim() }; await db.setMeta(meta); void awardBadges();
   });
+  $('#gear').addEventListener('click', openSettings);
+}
+
+/** Réglages : une fenêtre à part, ouverte par la roue crantée du profil. */
+function openSettings() {
+  const m = $('#modal');
+  m.innerHTML = `<div class="overlay"><div class="sheet settings">
+    <h2 class="fh">Réglages</h2>
+    <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
+    <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
+    <button class="danger" id="reset">Tout effacer</button>
+  </div></div>`;
+  const close = () => { m.innerHTML = ''; renderProfile(); };
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
   $<HTMLInputElement>('#snd').addEventListener('change', async (e) => {
     meta = { ...meta, mute: !(e.target as HTMLInputElement).checked }; setMuted(!!meta.mute); await db.setMeta(meta);
   });
@@ -530,7 +539,7 @@ function renderProfile() {
     for (const c of cats) await db.delCat(c.id);
     cats = []; urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear();
     meta = { coins: 0, cells: [], nextNum: 1, families: [] }; syncQuests(); await db.setMeta(meta);
-    updateHeader(); renderProfile();
+    updateHeader(); close();
   });
 }
 

@@ -512,3 +512,11 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .growrow { align-items:stretch; }
 .growrow .opt.big2, .growrow .primary.go { height:50px; padding-top:0; padding-bottom:0; display:inline-flex; align-items:center; justify-content:center; }
 .growrow .opt.big2 { box-shadow:0 4px 0 var(--line); }
+/* réglages : roue crantée dans la carte du profil, fenêtre à part */
+.pcard { position:relative; }
+.pcard .gear { position:absolute; top:-8px; right:-8px; width:38px; height:38px; border-radius:50%; background:#fff; border:2px solid var(--line); box-shadow:0 3px 0 var(--line); display:grid; place-items:center; color:var(--soft); z-index:1; }
+.pcard .gear:active { transform:translateY(2px); box-shadow:0 1px 0 var(--line); }
+.sheet.settings { gap:10px; }
+.sheet.settings .danger { margin-top:4px; }
+.pcard .gear { top:12px; right:12px; box-shadow:none; width:40px; height:40px; }
+.pcard .pinfo #home { width:calc(100% - 48px); }
