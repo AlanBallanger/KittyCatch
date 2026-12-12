@@ -170,5 +170,5 @@ export function footprint(p: Placed) {
 export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52, tablerepas: 0.75, lit: 0.49, commode: 0.84, frigo: 1.8, armoire: 1.93, evier: 0.87 };
 
 /** Prix (pièces) de chaque meuble. */
-export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 60, table: 30, tapis: 25, arbre: 80, panier: 25, plante: 15, biblio: 50, lampe: 20, gamelles: 10,
-  frigo: 70, evier: 50, cuisiniere: 55, tablerepas: 45, lit: 90, armoire: 70, chevet: 15, commode: 40 };
+export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 150, table: 75, tapis: 60, arbre: 200, panier: 60, plante: 40, biblio: 120, lampe: 50, gamelles: 30,
+  frigo: 180, evier: 120, cuisiniere: 140, tablerepas: 110, lit: 220, armoire: 170, chevet: 40, commode: 100 };

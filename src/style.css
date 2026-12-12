@@ -562,3 +562,20 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .sheet.nocat .growrow .opt.big2, .sheet.nocat .growrow .primary.go { flex:1; height:54px; border-radius:18px; font-size:17px; font-weight:900; border:none; }
 .sheet.nocat .growrow .opt.big2 { background:#fff; color:var(--ink, #4a3a32); box-shadow:0 4px 0 var(--line), inset 0 0 0 2px var(--line); }
 .sheet.nocat .growrow .opt.big2:active, .sheet.nocat .growrow .primary.go:active { transform:translateY(3px); }
+
+/* fiche de capture : photo réduite, gros chat 3D à gauche, nom + infos à droite */
+.sheet.detail .shot, .sheet.detail .shot img { max-height:22dvh; }
+.sheet.detail .found.big { padding:8px 12px 8px 4px; gap:8px; align-items:center; }
+.sheet.detail .found.big .mini { margin:0; width:140px; height:140px; flex:none; }
+.sheet.detail .found.big .mini img, .sheet.detail .found.big .mini canvas { width:100%; height:100%; }
+.found.big .finfo { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
+.found.big .finfo .inline { display:flex; gap:8px; }
+.found.big .finfo input { flex:1; min-width:0; font-size:19px; font-weight:800; padding:10px 12px; }
+.found.big .finfo .icon { flex:none; width:46px; }
+.found.big .fcoat { display:flex; align-items:center; gap:8px; }
+.found.big .fcoat .swatch { width:22px; height:22px; border-radius:7px; flex:none; box-shadow:0 0 0 2px #fff, 0 0 0 3px var(--line); }
+.found.big .fcoat b { font-size:16px; display:inline; }
+.found.big .fmeta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.found.big .fmeta .new { margin:0; }
+.sheet.detail .found.big { padding:2px 12px 2px 0; }
+.sheet.detail .found.big .mini { width:160px; height:160px; margin:-6px 0 -6px -4px; }

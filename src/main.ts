@@ -261,14 +261,14 @@ async function newCat(blob: Blob, skipCheck = false) {
   m.innerHTML = `
     <div class="overlay"><div class="sheet detail">
       <div class="shot"><img src="${url}" alt="" /><div class="guide"></div></div>
-      <div class="found">
-        <span class="swatch" style="background:${s.hex}"></span>
-        <div><b>Pelage ${fam.label}</b>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}<small>n° ${pad(num)}</small></div>
-        <div class="mini">${catImg(s.hex, eyes, 76)}</div>
+      <div class="found big">
+        <div class="mini">${catImg(s.hex, eyes, 170)}</div>
+        <div class="finfo">
+          <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" aria-label="Nom" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
+          <div class="fcoat"><span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b></div>
+          <div class="fmeta"><small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}</div>
+        </div>
       </div>
-      <label class="field">Nom
-        <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
-      </label>
       <div id="traits">${picker('court', 'ronde', 'moyen', s.hex)}</div>
       <div class="dbar">${cats.length >= capacity(meta)
         ? `<button class="primary full" id="add" disabled>${HOUSE_ICON} Maison pleine · ${cats.length}/${capacity(meta)}</button>`
@@ -276,7 +276,7 @@ async function newCat(blob: Blob, skipCheck = false) {
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
   let coat: Coat = 'court', face: Face = 'ronde', body: Body = 'moyen';
-  bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 76, false, { coat, face, body }); });
+  bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body }); });
   $('#dice').addEventListener('click', () => { name = suggestName(s.family, cats.map((c) => c.name), input.value); input.value = name; });
   $('#cancel').addEventListener('click', () => { URL.revokeObjectURL(url); m.innerHTML = ''; renderScreen(); });
   $('#add').addEventListener('click', async () => {
