@@ -292,6 +292,8 @@ export class Garden3D {
     const b = this.bounds();
     const d = this.roomFit();
     this.controls.maxDistance = d;
+    // plus la maison est grande, plus un glissement fait parcourir de distance (×1 jusqu'à ~8 m de large, puis proportionnel, ×3 max)
+    this.controls.panSpeed = Math.min(3, Math.max(1, Math.max(b.x1 - b.x0, b.z1 - b.z0) / 8));
     // on démarre centré sur le salon ; les autres pièces sont à côté, on y va en glissant
     const s = this.bounds('salon');
     if (reset) { this.place(this.camera, s.cx, b.cz, d); this.controls.target.set(s.cx, 0, b.cz); }
