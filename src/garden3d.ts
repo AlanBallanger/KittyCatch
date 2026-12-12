@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCat, animateCat, type CatRig, type Act } from './cat3d';
 import { meow, unlockAudio } from './meow';
-import { ambience, isNight } from './daycycle';
+import { ambience, clockText, isNight } from './daycycle';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
@@ -448,6 +448,7 @@ export class Garden3D {
     });
 
     this.buildSign();
+    this.buildClock();
     this.buildFurn();
 
     this.walkable = cells;
@@ -456,6 +457,7 @@ export class Garden3D {
 
   /** Enseigne en bois avec le nom du salon, sur le mur du fond (à gauche, au-dessus de la bibliothèque). */
   private buildSign() {
+    this.signX = null;
     const name = (this.o.home ?? '').trim();
     if (!name) return;
     const cells = [...this.cells].filter((k) => this.roomOf.get(k) === 'salon').map(parse);
@@ -475,7 +477,58 @@ export class Garden3D {
     c.fillStyle = '#fff4e2'; c.fillText(name, W / 2, H / 2 + 3);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0 * H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-    m.position.set(bx + 0.5, 2.0, bz + 0.03); this.decor.add(m);
+    m.position.set(bx + 0.5, 2.0, bz + 0.03); this.decor.add(m); this.signX = bx + 0.5;
+  }
+  private signX: number | null = null;
+
+  // ---------- horloge murale à chiffres (heure de jeu), sur le mur du fond à droite de l'enseigne ----------
+  private clock: { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: string; mesh: THREE.Mesh; xs: number[]; z: number } | null = null;
+  private buildClock() {
+    this.clock = null;
+    const cells = [...this.cells].filter((k) => this.roomOf.get(k) === 'salon').map(parse);
+    if (!cells.length) return;
+    const zMin = Math.min(...cells.map(([, z]) => z));
+    const back = cells.filter(([x, z]) => z === zMin && !this.cells.has(key(x, z - 1)));
+    if (!back.length) return;
+    const cv = document.createElement('canvas'); cv.width = 320; cv.height = 150;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55 * 150 / 320), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    this.decor.add(mesh);
+    // positions possibles : le long du mur du fond, par pas de 25 cm, à 40 cm des angles
+    const xs: number[] = [];
+    for (const [bx] of back) for (const f of [0.25, 0.5, 0.75]) xs.push(bx + f);
+    this.clock = { cv, tex, shown: '', mesh, xs: xs.sort((a, b) => b - a), z: back[0][1] + 0.03 };
+    this.placeClock(); this.drawClock();
+  }
+  /** Le plus à droite possible, sans recouvrir une fenêtre ni l'enseigne ; recalculé quand on déplace les meubles. */
+  private placeClock() {
+    const k = this.clock; if (!k) return;
+    const lo = Math.min(...k.xs), hi = Math.max(...k.xs);
+    const taken: [number, number][] = this.items.filter((p) => p.k === 'fenetre').map((p) => [p.gx * GRID, 0.86]);
+    const TALL: Record<string, number> = { biblio: 0.62, armoire: 0.62, frigo: 0.55, arbre: 0.5, lampe: 0.4 };   // meubles hauts contre le mur : ils masqueraient l'horloge
+    this.items.forEach((p) => { const hw = TALL[p.k]; if (hw && Math.abs(p.gz * GRID - (k.z - 0.03)) < 1.0) taken.push([p.gx * GRID, hw]); });
+    if (this.signX !== null) taken.push([this.signX, 0.5]);   // enseigne
+    // marge = demi-largeur de l'horloge (0,31) + un peu d'air ; sinon, la place où elle gêne le moins
+    const room = (x: number) => Math.min(...taken.map(([tx, hw]) => Math.abs(x - tx) - hw), 9);
+    const ok = k.xs.filter((x) => x > lo + 0.28 && x < hi - 0.28);
+    const x = ok.find((v) => room(v) >= 0.32) ?? ok.reduce((best, v) => (room(v) > room(best) ? v : best), ok[0] ?? hi);
+    k.mesh.position.set(x, 1.72, k.z);
+  }
+  private drawClock() {
+    const k = this.clock; if (!k) return;
+    const txt = clockText(), blink = Math.floor(performance.now() / 1000) % 2 === 0, shown = txt + blink;
+    if (shown === k.shown) return; k.shown = shown;
+    const { cv } = k, c = cv.getContext('2d')!, W = cv.width, H = cv.height, night = ambience().night > 0.5;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = '#b98a5a'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 24); c.fill();           // cadre en bois, comme l'enseigne
+    c.strokeStyle = '#8f6a42'; c.lineWidth = 8; c.stroke();
+    c.fillStyle = '#2a2430'; c.beginPath(); c.roundRect(20, 20, W - 40, H - 40, 14); c.fill();        // écran
+    c.font = `900 84px ui-monospace, 'SF Mono', Menlo, Consolas, monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const t = blink ? txt : txt.replace(':', ' ');
+    if (night) { c.shadowColor = '#ff9a5a'; c.shadowBlur = 22; }
+    c.fillStyle = night ? '#ffb27a' : '#ff9a5a'; c.fillText(t, W / 2, H / 2 + 4);
+    c.shadowBlur = 0;
+    k.tex.needsUpdate = true;
   }
 
   // ---------- meubles (grille de 20 cm) ----------
@@ -490,7 +543,7 @@ export class Garden3D {
       // les lampadaires éclairent la nuit (3 au plus, pour rester fluide sur petit téléphone)
       if (p.k === 'lampe' && lamps++ < 3) { const l = new THREE.PointLight(0xffcf8a, 0, 4.5, 1.4); l.position.set(0, 1.35, 0); g.add(l); }
     });
-    this.ambT = 99;
+    this.ambT = 99; this.placeClock();
     this.updateBlocks(); this.buildFOverlay(); this.ejectCats();
   }
   private updateBlocks() {
@@ -1087,7 +1140,7 @@ export class Garden3D {
   private loop() {
     const now = performance.now(), dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now; this.t += dt;
-    this.ambT += dt; if (this.ambT > 0.5) { this.ambT = 0; this.applyAmbience(); }
+    this.ambT += dt; if (this.ambT > 0.5) { this.ambT = 0; this.applyAmbience(); this.drawClock(); }
     this.update(dt);
     this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
     // cadeaux : ils gigotent par à-coups (secousse + petit saut), le halo pulse, les étincelles montent en scintillant

@@ -13,7 +13,6 @@ import * as db from './store';
 import { isCat, warmCatCheck } from './catcheck';
 import { shareCat } from './share';
 import { PLACES, placeById } from './places';
-import { clockText, gameMinutes, ambience } from './daycycle';
 import { salonMusic, setMusic } from './music';
 import type { Cat, Meta } from './store';
 
@@ -121,7 +120,7 @@ function updateHeader() {
   $('#coins').innerHTML = `${coinIcon}<b>${meta.coins}</b>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
-function go(t: Tab) { if (t !== tab) sfx('tap', { gain: 0.5 }); tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); clearInterval(clockTimer); salonMusic(false); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
+function go(t: Tab) { if (t !== tab) sfx('tap', { gain: 0.5 }); tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); salonMusic(false); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   // à droite du logo : les quêtes (Capturer), le bandeau du profil (Profil), ou les pièces (Salon)
@@ -346,7 +345,6 @@ function renderGarden() {
     const arr = arriving; arriving = null;
     setTimeout(questNudge, 4000);
     clearInterval(ecoTimer); ecoTimer = window.setInterval(tickEco, 30000); setTimeout(tickEco, 600);
-    clearInterval(clockTimer); clockTimer = window.setInterval(tickClock, 1000);
     salonMusic(true);
     garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
@@ -399,17 +397,6 @@ const ROOM_CATALOG: Record<RoomId, Kind[]> = {
   cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'gamelles', 'plante', 'tapis'],
   chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe'],
 };
-// horloge numérique du salon (heure de jeu, pas l'heure réelle)
-let clockTimer = 0;
-const SUN = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
-const MOON = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z" fill="currentColor"/></svg>';
-function tickClock() {
-  const el = document.getElementById('clock'); if (!el) return;
-  const m = gameMinutes(), night = ambience(m).night > 0.5;
-  el.className = `clock ${night ? 'night' : ''}`;
-  el.innerHTML = `${night ? MOON : SUN}<b>${clockText(m)}</b>`;
-}
-
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
@@ -446,10 +433,8 @@ function updateGardenPanel() {
   const cost = totalCost(bought(meta, growRoom), n);
   if (!expanding) {
     const glow = EXTRA_ROOMS.some((r) => ready(meta, r));
-    p.innerHTML = `<div class="row" style="justify-content:space-between">
-      <div class="clock" id="clock"></div>
+    p.innerHTML = `<div class="row" style="justify-content:flex-end">
       <div class="fabs"><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main ${glow ? 'ready' : ''}" id="grow" aria-label="Agrandir">${glow ? '<i class="dot"></i>' : ''}<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.5 3.5 20.5M3.5 15.5v5h5M15.5 8.5l5-5M15.5 3.5h5v5"/><path d="M5 11V6a1 1 0 0 1 1-1h5M19 13v5a1 1 0 0 1-1 1h-5" opacity=".55"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
-    tickClock();
     document.getElementById('grow')!.addEventListener('click', () => {
       expanding = true;
       // une pièce prête à être débloquée s'ouvre directement ; sinon la pièce affichée
