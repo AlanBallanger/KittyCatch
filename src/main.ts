@@ -708,7 +708,8 @@ function openDetail(id: string, backTo?: string) {
     b.disabled = true;
     await flushFx(c);
     cats = cats.filter((x) => x.id !== id);
-    meta = { ...meta, flushed: (meta.flushed ?? 0) + 1 }; await db.setMeta(meta);
+    const { [id]: _gone, ...earnT } = meta.earnT ?? {};   // plus de minuterie de pièces pour un chat parti
+    meta = { ...meta, flushed: (meta.flushed ?? 0) + 1, earnT }; await db.setMeta(meta);
     await db.delCat(id);
     void awardBadges();
     const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); }
@@ -883,8 +884,8 @@ function tickEco() {
 }
 function spawnGift() {
   const spot = garden?.giftSpot(); if (!spot) return;
-  const kinds = Object.keys(GIFT_VALUE) as Gift['k'][], r = Math.random();
-  const k: Gift['k'] = r < 0.1 ? 'tresor' : kinds[Math.floor(Math.random() * 3)];   // le petit trésor est plus rare
+  const common: Gift['k'][] = ['pelote', 'plume', 'souris'];
+  const k: Gift['k'] = Math.random() < 0.1 ? 'tresor' : common[Math.floor(Math.random() * common.length)];   // le petit trésor est plus rare
   const g: Gift = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), k, x: spot[0], z: spot[1] };
   meta = { ...meta, gifts: [...(meta.gifts ?? []), g], giftAt: Date.now() }; void db.setMeta(meta);
   garden?.setGifts(meta.gifts!);

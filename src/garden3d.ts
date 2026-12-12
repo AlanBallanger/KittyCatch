@@ -65,11 +65,6 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export const cellCost = (extra: number) => 20 + 10 * Math.floor(extra / 10);
 export const totalCost = (extra: number, n: number) => { let s = 0; for (let i = 0; i < n; i++) s += cellCost(extra + i); return s; };
 
-const hash = (x: number, z: number, s = 0) => {
-  let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(s, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
-};
 let parquet: THREE.CanvasTexture | null = null;
 /** Parquet : lames de 20 cm, décalées d'une rangée à l'autre, tons de bois légèrement variés. */
 function parquetTexture(): THREE.CanvasTexture {
@@ -278,19 +273,6 @@ export class Garden3D {
     const sp = Math.sin(this.polar);
     cam.position.set(cx + d * sp * Math.sin(this.az), d * Math.cos(this.polar), cz + d * sp * Math.cos(this.az));
     cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
-  }
-  /** Plus grand recul où tout l'écran montre encore le sol ou un mur : on est « dans » la pièce, sans vide autour. */
-  private fitDistance(): number {
-    this.scene.updateMatrixWorld(true);
-    const b = this.bounds(), t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160), ray = new THREE.Raycaster();
-    const pts: THREE.Vector2[] = [];
-    for (const y of [-0.98, -0.5, 0, 0.5, 0.98]) for (const x of [-0.98, -0.5, 0, 0.5, 0.98]) pts.push(new THREE.Vector2(x, y));
-    const covered = (d: number) => { this.place(t, b.cx, b.cz, d); return pts.every((p) => { ray.setFromCamera(p, t); return ray.intersectObjects(this.hit, false).length > 0; }); };
-    let lo = 2.5, hi = 70;
-    if (!covered(lo)) return 4;
-    if (covered(hi)) return hi;
-    for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (covered(m)) lo = m; else hi = m; }
-    return lo;
   }
   /** Recul maximal : on voit le bas du sol (bord avant) et le haut du mur du fond, pas plus. La largeur peut déborder (on se déplace). */
   private roomFit(): number {
@@ -527,16 +509,15 @@ export class Garden3D {
   private hemi!: THREE.HemisphereLight;
   private sun!: THREE.DirectionalLight;
   private ambT = 99;
-  private night = 0;
   private applyAmbience() {
     const a = ambience(), c = new THREE.Color();
-    this.night = a.night;
     this.hemi.color.setRGB(a.hemi[0], a.hemi[1], a.hemi[2], THREE.SRGBColorSpace); this.hemi.intensity = a.hemiI;
     this.sun.color.setRGB(a.sun[0], a.sun[1], a.sun[2], THREE.SRGBColorSpace); this.sun.intensity = a.sunI;
     this.o.container.style.background = `rgb(${a.sky.map((v) => Math.round(v * 255)).join(',')})`;
     c.setRGB(a.glass[0], a.glass[1], a.glass[2], THREE.SRGBColorSpace);
     this.furn.traverse((o) => {
       const m = o as THREE.Mesh;
+      if (this.glowMeshes.includes(m)) return;   // meuble sélectionné : il garde sa lueur verte
       if (m.name === 'glass') { const mt = m.material as THREE.MeshStandardMaterial; mt.color.copy(c); mt.emissive.copy(c); mt.emissiveIntensity = 0.9 - 0.5 * a.night; }
       else if (m.name === 'shade') { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 + 1.3 * a.night; }
       else if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 3.2 * a.night;
@@ -1141,7 +1122,7 @@ export class Garden3D {
     this.raf = requestAnimationFrame(this.loop);
   }
   dispose() {
-    cancelAnimationFrame(this.raf); this.ro.disconnect(); this.controls.dispose();
+    cancelAnimationFrame(this.raf); clearTimeout(this.holdTimer); this.ro.disconnect(); this.controls.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }

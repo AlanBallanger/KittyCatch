@@ -61,9 +61,10 @@ async function toBitmap(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
   } catch {
     return await new Promise((res, rej) => {
       const img = new Image();
-      img.onload = () => res(img);
-      img.onerror = rej;
-      img.src = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(blob);
+      img.onload = () => { URL.revokeObjectURL(url); res(img); };
+      img.onerror = (e) => { URL.revokeObjectURL(url); rej(e); };
+      img.src = url;
     });
   }
 }

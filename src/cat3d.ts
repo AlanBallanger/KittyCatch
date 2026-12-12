@@ -7,7 +7,6 @@ export interface CatRig {
   pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff', number>;
 }
 
-const flat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.95, metalness: 0 });
 /** Matière du chat : lisse (ombrage adouci), comme un petit jouet tout rond. */
 const soft = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.88, metalness: 0 });
 // formes arrondies : assez de faces pour être lisses, assez peu pour rester légères (~3 000 triangles par chat)
