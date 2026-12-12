@@ -215,10 +215,10 @@ async function startCamera() {
     v.play().catch(() => {});
     $('#shutter').addEventListener('click', () => {
       if (!v.videoWidth) return;
-      const c = document.createElement('canvas');
-      c.width = v.videoWidth; c.height = v.videoHeight;
-      c.getContext('2d')!.drawImage(v, 0, 0);
-      c.toBlob((b) => b && newCat(b), 'image/jpeg', 0.92);
+      const k = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+      c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+      c.toBlob((b) => b && newCat(b), 'image/jpeg', 0.85);
     });
   } catch (e) {
     vf.innerHTML = `<div class="nocam"><div class="nocam-cat">${catImg('#e8b27a', '#7ccf6a', 110)}</div><p>${cameraProblem(e)}</p><p class="alt">Tu peux aussi prendre la photo avec l’appareil du téléphone : touche le gros bouton.</p><button class="retry" id="retry">Réessayer la caméra</button></div>`;
@@ -249,17 +249,18 @@ function noCat(snap: string): Promise<boolean> {
 async function newCat(blob: Blob, skipCheck = false) {
   stopCamera();
   const m = $('#modal');
-  if (!skipCheck) {
-    const snap = URL.createObjectURL(blob);   // la photo reste visible derrière la feuille (la caméra est déjà coupée)
-    m.innerHTML = `<div class="overlay"><img class="snap" src="${snap}" alt="" /><div class="sheet"><p class="loading">Cherche le chat…</p></div></div>`;
-    const verdict = await isCat(blob);
-    const keep = verdict !== false || await noCat(snap);
-    URL.revokeObjectURL(snap);
-    if (!keep) { renderScreen(); return; }
-  }
-  m.innerHTML = `<div class="overlay"><div class="sheet"><p class="loading">Analyse du pelage…</p></div></div>`;
-  let s;
-  try { s = await sampleImage(blob); } catch { m.innerHTML = ''; toast('Image illisible, réessaie.'); renderScreen(); return; }
+  const snap = URL.createObjectURL(blob);   // la photo reste visible derrière la feuille (la caméra est déjà coupée)
+  m.innerHTML = `<div class="overlay"><img class="snap" src="${snap}" alt="" /><div class="sheet"><p class="loading">Analyse…</p></div></div>`;
+  // le contrôle « est-ce un chat ? » et la couleur du pelage se calculent en même temps
+  const [verdict, sampled] = await Promise.all([
+    skipCheck ? Promise.resolve(true) : isCat(blob, 3000),
+    sampleImage(blob).catch(() => null),
+  ]);
+  const keep = verdict !== false || await noCat(snap);
+  URL.revokeObjectURL(snap);
+  if (!keep) { renderScreen(); return; }
+  if (!sampled) { m.innerHTML = ''; toast('Image illisible, réessaie.'); renderScreen(); return; }
+  const s = sampled;
   let name = suggestName(s.family, cats.map((c) => c.name));
   const eyes = randomEyes();
   const url = URL.createObjectURL(s.thumb);
@@ -318,19 +319,19 @@ async function celebrate(cat: Cat, gain: number, fresh: boolean) {
   const A = (el: Element, k: Keyframe[], o: KeyframeAnimationOptions) => el.animate(k, { fill: 'forwards', ...o }).finished;
   try {
     const bx = $('#bx'), fl = $('#fl'), fr = $('#fr');
-    await A(bx, [{ transform: 'scale(.2) translateY(60px)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'ease-out' });
-    await A($('#bxcat'), [{ transform: 'translateY(0)' }, { transform: 'translateY(154px)' }], { duration: 560, easing: 'cubic-bezier(.4,0,.9,.6)' });
+    await A(bx, [{ transform: 'scale(.2) translateY(60px)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    await A($('#bxcat'), [{ transform: 'translateY(0)' }, { transform: 'translateY(154px)' }], { duration: 300, easing: 'cubic-bezier(.4,0,.9,.6)' });
     await Promise.all([
-      A(fl, [{ transform: 'rotate(-115deg)' }, { transform: 'rotate(0deg)' }], { duration: 280, easing: 'ease-in' }),
-      A(fr, [{ transform: 'rotate(115deg)' }, { transform: 'rotate(0deg)' }], { duration: 280, easing: 'ease-in' }),
+      A(fl, [{ transform: 'rotate(-115deg)' }, { transform: 'rotate(0deg)' }], { duration: 160, easing: 'ease-in' }),
+      A(fr, [{ transform: 'rotate(115deg)' }, { transform: 'rotate(0deg)' }], { duration: 160, easing: 'ease-in' }),
     ]);
-    await A($('#tape'), [{ opacity: 0, transform: 'translateX(-50%) scaleY(0)' }, { opacity: 1, transform: 'translateX(-50%) scaleY(1)' }], { duration: 160 });
-    await A(bx, [{ transform: 'rotate(0)' }, { transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 260 });
+    await A($('#tape'), [{ opacity: 0, transform: 'translateX(-50%) scaleY(0)' }, { opacity: 1, transform: 'translateX(-50%) scaleY(1)' }], { duration: 90 });
+    await A(bx, [{ transform: 'rotate(0)' }, { transform: 'rotate(-4deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 150 });
     A($('#bxcap'), [{ opacity: 1 }, { opacity: 0 }], { duration: 300 });
     const to = document.querySelector('.tabs button[data-tab=garden]')!.getBoundingClientRect(), from = bx.getBoundingClientRect();
     const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
-    await A(bx, [{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.16) rotate(14deg)`, opacity: 0.9 }], { duration: 640, easing: 'cubic-bezier(.5,0,.75,.35)' });
-    await A($('#boxfx'), [{ opacity: 1 }, { opacity: 0 }], { duration: 180 });
+    await A(bx, [{ transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(.16) rotate(14deg)`, opacity: 0.9 }], { duration: 380, easing: 'cubic-bezier(.5,0,.75,.35)' });
+    await A($('#boxfx'), [{ opacity: 1 }, { opacity: 0 }], { duration: 100 });
   } catch { /* animation interrompue : on enchaîne quand même */ }
   arrive();
 }
