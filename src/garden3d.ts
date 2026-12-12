@@ -29,6 +29,22 @@ function giftModel(k: Gift['k']): THREE.Group {
   }
   return g;
 }
+let glowTex: THREE.CanvasTexture | null = null, starTex: THREE.CanvasTexture | null = null;
+/** Halo doré au sol et petite étoile scintillante, autour des cadeaux. */
+function giftTextures() {
+  if (!glowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(255,214,110,.85)'); gr.addColorStop(0.45, 'rgba(255,196,80,.35)'); gr.addColorStop(1, 'rgba(255,190,70,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); glowTex = new THREE.CanvasTexture(c); glowTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  if (!starTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!;
+    g.translate(32, 32); g.fillStyle = '#fff6c8'; g.shadowColor = '#ffcf4a'; g.shadowBlur = 10; g.beginPath();
+    for (let i = 0; i < 8; i++) { const r = i % 2 ? 6 : 24, a = (i / 8) * Math.PI * 2; g.lineTo(Math.sin(a) * r, -Math.cos(a) * r); }
+    g.closePath(); g.fill(); starTex = new THREE.CanvasTexture(c); starTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return { glow: glowTex, star: starTex };
+}
 /** Texture de la petite pièce qui flotte au-dessus d'un chat (même dessin que l'icône de pièce). */
 function coinTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d')!;
@@ -722,7 +738,20 @@ export class Garden3D {
   setGifts(list: Gift[]) {
     this.gifts = list.map((x) => ({ ...x }));
     this.giftGroup.children.slice().forEach((c) => { this.giftGroup.remove(c); c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); });
-    this.gifts.forEach((gf) => { const g = giftModel(gf.k); g.scale.setScalar(2); g.position.set(gf.x, 0, gf.z); g.rotation.y = (gf.x * 7 + gf.z * 3) % 6.28; g.userData.gift = gf.id; this.giftGroup.add(g); });
+    const tx = giftTextures();
+    this.gifts.forEach((gf, i) => {
+      // conteneur : le cadeau (qui gigote), un halo doré qui pulse au sol, et des étincelles qui scintillent en montant
+      const box = new THREE.Group(); box.position.set(gf.x, 0, gf.z); box.userData.gift = gf.id; box.userData.seed = i * 1.7 + gf.x;
+      const m = giftModel(gf.k); m.scale.setScalar(2); m.rotation.y = (gf.x * 7 + gf.z * 3) % 6.28; m.name = 'model';
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), new THREE.MeshBasicMaterial({ map: tx.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glow.rotation.x = -Math.PI / 2; glow.position.y = 0.006; glow.name = 'glow';
+      box.add(glow, m);
+      for (let k = 0; k < 3; k++) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx.star, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        sp.userData.k = k; sp.name = 'star'; box.add(sp);
+      }
+      this.giftGroup.add(box);
+    });
     if (!this.giftGroup.parent) this.scene.add(this.giftGroup);
   }
   /** Endroit libre près d'un chat au hasard, pour y poser un cadeau. */
@@ -1054,8 +1083,19 @@ export class Garden3D {
     this.last = now; this.t += dt;
     this.update(dt);
     this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
-    // cadeaux : petit saut de temps en temps pour qu'on les remarque
-    this.giftGroup.children.forEach((g, i) => { const ph = (this.t * 0.9 + i * 1.7) % 3; g.position.y = ph < 0.4 ? Math.sin((ph / 0.4) * Math.PI) * 0.08 : 0; });
+    // cadeaux : ils gigotent par à-coups (secousse + petit saut), le halo pulse, les étincelles montent en scintillant
+    this.giftGroup.children.forEach((box) => {
+      const sd = box.userData.seed as number, ph = (this.t * 0.8 + sd) % 2.6, shake = ph < 0.55 ? 1 - ph / 0.55 : 0;
+      const m = box.getObjectByName('model'); if (m) { m.rotation.z = Math.sin(this.t * 28) * 0.28 * shake; m.rotation.x = Math.cos(this.t * 23) * 0.12 * shake; m.position.y = Math.sin(Math.min(1, ph / 0.35) * Math.PI) * 0.07 * (ph < 0.35 ? 1 : 0); }
+      const gl = box.getObjectByName('glow') as THREE.Mesh | undefined;
+      if (gl) { const p = 0.5 + 0.5 * Math.sin(this.t * 3 + sd); gl.scale.setScalar(0.85 + 0.25 * p); (gl.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.45 * p; }
+      box.children.forEach((o) => {
+        if (o.name !== 'star') return;
+        const k = o.userData.k as number, u = (this.t * 0.45 + k / 3 + sd) % 1, a = k * 2.1 + sd + this.t * 0.6;
+        o.position.set(Math.sin(a) * 0.2, 0.08 + u * 0.45, Math.cos(a) * 0.2);
+        o.scale.setScalar(0.11 * Math.sin(u * Math.PI) * (0.75 + 0.25 * Math.sin(this.t * 9 + k)));
+      });
+    });
     const pu = 0.5 + 0.5 * Math.sin(this.t * 4);
     this.haloMat.opacity = 0.65 + 0.3 * pu;
     this.glowMeshes.forEach((m) => { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.28 + 0.22 * pu; });
