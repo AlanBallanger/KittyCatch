@@ -225,7 +225,7 @@ export class Garden3D {
 
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
-  private remCandMat = new THREE.MeshBasicMaterial({ color: '#ef6a5b', transparent: true, opacity: 0.45, depthWrite: false });
+  private remCandMat = new THREE.MeshBasicMaterial({ color: '#ff4d3d', transparent: true, opacity: 0.55, depthWrite: false });
   private remMat = new THREE.MeshBasicMaterial({ color: '#d9382c', transparent: true, opacity: 0.8, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
   private shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.2, depthWrite: false });
@@ -1187,7 +1187,7 @@ export class Garden3D {
     this.ambT += dt; if (this.ambT > 0.5) { this.ambT = 0; this.applyAmbience(); this.drawClock(); }
     this.update(dt);
     this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
-    this.remCandMat.opacity = 0.4 + 0.15 * Math.sin(this.t * 3.2);
+    this.remCandMat.opacity = 0.5 + 0.15 * Math.sin(this.t * 3.2);
     // cadeaux : ils gigotent par à-coups (secousse + petit saut), le halo pulse, les étincelles montent en scintillant
     this.giftGroup.children.forEach((box) => {
       const sd = box.userData.seed as number, ph = (this.t * 0.8 + sd) % 2.6, shake = ph < 0.55 ? 1 - ph / 0.55 : 0;
