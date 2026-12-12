@@ -70,10 +70,6 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     eg.add(e, p, hl); eg.lookAt(s * 0.078 + s * 0.15, 0.02, 1);
     head.add(ear, inner, eg); eyes.push(eg);
   }
-  if (long) { // poils longs : collerette lisse autour du cou
-    const ruff = new THREE.Mesh(ball(0.2, 18, 12), bodyM); ruff.scale.set(1.1, 0.85, 0.75); ruff.position.set(0, -0.07, -0.07);
-    head.add(ruff);
-  }
   group.add(head);
 
   // queue : un seul tube lisse et effilé, déformé par une chaîne de 4 os qui se courbent vers le haut
