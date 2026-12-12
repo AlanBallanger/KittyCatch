@@ -13,7 +13,7 @@ import * as db from './store';
 import { isCat, warmCatCheck } from './catcheck';
 import { shareCat } from './share';
 import { PLACES, placeById } from './places';
-import { salonMusic, setMusic } from './music';
+import { salonMusic, roomMusic, setMusic } from './music';
 import type { Cat, Meta } from './store';
 
 type Tab = 'capture' | 'garden' | 'profile';
@@ -357,7 +357,7 @@ function renderGarden() {
       onEvent: (t, arg) => { if (t === 'pet') sfx('purr', { gain: 0.8 }); if (t === 'move') sfx('place', { gain: 0.7 }); void quest([[t, arg]]); },
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
-      onRoom: () => { if (arranging) updateGardenPanel(); },
+      onRoom: (r) => { roomMusic(r); if (arranging) updateGardenPanel(); },
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';

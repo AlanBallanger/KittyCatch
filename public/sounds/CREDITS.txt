@@ -3,3 +3,4 @@ Sons utilisés dans Kittycatch (tous sous licence CC0 1.0 / domaine public) :
 - coin.mp3, gift.mp3, place.mp3, success.mp3, tap.mp3 : « Interface Sounds » par Kenney (www.kenney.nl) — https://kenney.nl/assets/interface-sounds (CC0)
 Fichiers découpés, filtrés et normalisés pour le jeu.
 - salon.mp3 : « Chill lofi inspired » par omfgdude — https://opengameart.org/content/chill-lofi-inspired (CC0), fondu d'entrée/sortie pour la boucle
+- cuisine.mp3, chambre.mp3 : morceaux originaux composés pour Kittycatch (synthèse par code), libres de droits
