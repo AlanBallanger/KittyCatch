@@ -541,3 +541,7 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .wopts { grid-template-columns:repeat(6, minmax(0, 1fr)); gap:5px; }
 .wopts button { min-width:0; padding:8px 0 6px; }
 .wopts button small { font-size:10px; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+
+/* gain de pièces : pastille claire, lisible de jour comme de nuit */
+.gain { padding:6px 12px 6px 14px; border-radius:999px; background:#fff8e6; border:2px solid #f3c969; box-shadow:0 4px 12px rgba(0,0,0,.28), 0 0 0 3px rgba(255,248,230,.35); color:#8a5a0c; font-size:22px; text-shadow:none; }
+.gain .coin { width:24px; height:24px; }
