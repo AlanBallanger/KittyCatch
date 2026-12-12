@@ -126,6 +126,23 @@ function renderScreen() {
 }
 
 // ---------- capture ----------
+/** Couleurs des 3 chats de test (roux, gris, noir). */
+const TEST_CATS = ['#d9823a', '#8f949c', '#2b2627'];
+/** Fabrique une photo de test : un chat de la couleur demandée (légèrement variée) au centre, sur un fond de rue. */
+function testPhoto(hex: string): Promise<File | null> {
+  const c = document.createElement('canvas'); c.width = c.height = 640; const g = c.getContext('2d')!;
+  g.fillStyle = '#7d8a74'; g.fillRect(0, 0, 640, 640); g.fillStyle = '#9aa090'; g.fillRect(0, 430, 640, 210);
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},.06)`; g.fillRect(Math.random() * 640, Math.random() * 640, 14, 14); }
+  const j = (v: number) => Math.max(0, Math.min(255, v + Math.round((Math.random() - 0.5) * 30)));
+  const n = parseInt(hex.slice(1), 16), col = `rgb(${j(n >> 16)},${j((n >> 8) & 255)},${j(n & 255)})`;
+  g.fillStyle = col;
+  g.beginPath(); g.ellipse(320, 380, 150, 105, 0, 0, Math.PI * 2); g.fill();          // corps
+  g.beginPath(); g.ellipse(320, 235, 95, 85, 0, 0, Math.PI * 2); g.fill();            // tête
+  g.beginPath(); g.moveTo(240, 200); g.lineTo(255, 115); g.lineTo(300, 170); g.moveTo(400, 200); g.lineTo(385, 115); g.lineTo(340, 170); g.fill();   // oreilles
+  g.lineWidth = 34; g.lineCap = 'round'; g.strokeStyle = col; g.beginPath(); g.moveTo(455, 410); g.quadraticCurveTo(560, 380, 520, 270); g.stroke();   // queue
+  g.fillStyle = '#e9d36a'; [285, 355].forEach((x) => { g.beginPath(); g.ellipse(x, 230, 13, 16, 0, 0, Math.PI * 2); g.fill(); });
+  return new Promise((res) => c.toBlob((b) => res(b ? new File([b], 'chat-test.jpg', { type: 'image/jpeg' }) : null), 'image/jpeg', 0.9));
+}
 function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
 
 function renderCapture() {
@@ -136,6 +153,7 @@ function renderCapture() {
         <div class="guide"></div>
         <p class="hint">Place le chat au centre</p>
       </div>
+      <div class="testpills" aria-label="Chats de test">${TEST_CATS.map((t, i) => `<button class="tpill" data-test="${i}" style="--c:${t}" aria-label="Chat de test"></button>`).join('')}</div>
       <div class="controls">
         <label class="round" title="Galerie">${icons.gallery}<input id="pick" type="file" accept="image/*" hidden /></label>
         <button class="shutter" id="shutter" aria-label="Prendre la photo"></button>
@@ -148,6 +166,10 @@ function renderCapture() {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) newCat(f);
   });
+  // pastilles de test : une fausse photo de chat (silhouette colorée sur fond de rue) passe dans le même circuit qu'une vraie
+  document.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => b.addEventListener('click', () => {
+    void testPhoto(TEST_CATS[Number(b.dataset.test)]).then((f) => { if (f) newCat(f); });
+  }));
   startCamera();
 }
 
