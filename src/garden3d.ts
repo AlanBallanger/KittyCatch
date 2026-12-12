@@ -5,7 +5,7 @@ import { meow, unlockAudio } from './meow';
 import { ambience, clockText, isNight } from './daycycle';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
-import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
+import { ROOM_SIZE, BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
 
 export { BASE_SIZE, key };
 /** Petit cadeau laissé par terre par un chat. */
@@ -141,6 +141,8 @@ export interface GardenOpts {
   /** pièces gagnées par un chat touchées (ramassées), et cadeau ramassé ; x, y : position à l'écran */
   onCoins?: (catId: string, x: number, y: number) => void;
   onGift?: (id: string, x: number, y: number) => void;
+  /** réduction refusée : il n'y a plus de place pour les chats */
+  onLimit?: () => void;
 }
 
 /** Halo vert doux autour d'un rectangle w × d (m) : le halo dépasse le meuble de ~12 cm, flou compris. */
@@ -191,6 +193,10 @@ export class Garden3D {
   private walkable: [number, number][] = [];
   private blocks: { x0: number; x1: number; z0: number; z1: number }[] = [];
   private selected = new Set<string>();
+  /** cases achetées (retirables) par pièce, et cases choisies pour être retirées */
+  private bought = new Set<string>();
+  private removing = new Set<string>();
+  private removeLimit = 0;
   private expand = false;
   private raf = 0;
   private last = performance.now();
@@ -219,6 +225,8 @@ export class Garden3D {
 
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
+  private remCandMat = new THREE.MeshBasicMaterial({ color: '#ef6a5b', transparent: true, opacity: 0.45, depthWrite: false });
+  private remMat = new THREE.MeshBasicMaterial({ color: '#d9382c', transparent: true, opacity: 0.8, depthWrite: false });
   private selMat = new THREE.MeshBasicMaterial({ color: '#6fdc9a', transparent: true, opacity: 0.75, depthWrite: false });
   private shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.2, depthWrite: false });
   private shadowGeo = new THREE.CircleGeometry(0.2, 14);
@@ -343,8 +351,11 @@ export class Garden3D {
       const st = h[r]; if (!st || !this.cells.has(st.door[0]) || !this.cells.has(st.door[1])) return;
       this.doors.push({ ...doorZone(st.door), room: r }); this.doorEdges.add(edge(st.door[0], st.door[1]));
     });
+    this.bought = new Set<string>(h.salon);
+    EXTRA_ROOMS.forEach((r) => h[r]?.cells.slice(ROOM_SIZE * ROOM_SIZE).forEach((k) => this.bought.add(k)));
+    EXTRA_ROOMS.forEach((r) => { const st = h[r]; if (st) { this.bought.delete(st.door[0]); this.bought.delete(st.door[1]); } });   // les cases de porte restent
     if (furniture) this.items = furniture.map((p) => ({ ...p }));
-    this.selected.clear();
+    this.selected.clear(); this.removing.clear();
     this.buildGround(first);
     this.buildOverlay();
     if (!first) this.fixFurniture();
@@ -452,7 +463,10 @@ export class Garden3D {
     this.buildFurn();
 
     this.walkable = cells;
-    if (!first) this.agents.forEach((a) => this.retarget(a));
+    if (!first) this.agents.forEach((a) => {
+      if (!this.cells.has(key(Math.floor(a.x), Math.floor(a.z)))) { const [x, z] = this.freePoint(); a.x = x; a.z = z; a.y = 0; a.perched = false; }   // sa case a été retirée : il réapparaît dans la maison
+      this.retarget(a);
+    });
   }
 
   /** Enseigne en bois avec le nom du salon, sur le mur du fond (à gauche, au-dessus de la bibliothèque). */
@@ -541,7 +555,10 @@ export class Garden3D {
       g.position.set(p.gx * GRID, 0, p.gz * GRID); g.rotation.y = (p.rot * Math.PI) / 2; g.userData.fid = p.id;
       this.furn.add(g); this.fMap.set(p.id, g);
       // les lampadaires éclairent la nuit (3 au plus, pour rester fluide sur petit téléphone)
-      if (p.k === 'lampe' && lamps++ < 3) { const l = new THREE.PointLight(0xffcf8a, 0, 4.5, 1.4); l.position.set(0, 1.35, 0); g.add(l); }
+      const LIGHT: Partial<Record<Kind, { y: number; x: number; dist: number; gain: number }>> = {
+        lampe: { x: 0, y: 1.35, dist: 4.5, gain: 3.2 }, chevet: { x: 0.06, y: 0.85, dist: 3.6, gain: 2.6 }, tablerepas: { x: 0, y: 1.45, dist: 5.2, gain: 3.8 } };
+      const lt = LIGHT[p.k];
+      if (lt && lamps < 6) { lamps++; const l = new THREE.PointLight(0xffcf8a, 0, lt.dist, 1.4); l.position.set(lt.x, lt.y, 0); l.userData.gain = lt.gain; g.add(l); }
     });
     this.ambT = 99; this.placeClock();
     this.updateBlocks(); this.buildFOverlay(); this.ejectCats();
@@ -573,7 +590,7 @@ export class Garden3D {
       if (this.glowMeshes.includes(m)) return;   // meuble sélectionné : il garde sa lueur verte
       if (m.name === 'glass') { const mt = m.material as THREE.MeshStandardMaterial; mt.color.copy(c); mt.emissive.copy(c); mt.emissiveIntensity = 0.9 - 0.5 * a.night; }
       else if (m.name === 'shade') { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 + 1.3 * a.night; }
-      else if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = 3.2 * a.night;
+      else if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = (o.userData.gain ?? 3.2) * a.night;
     });
   }
   private buildFOverlay() {
@@ -664,13 +681,36 @@ export class Garden3D {
     this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); this.controls.update();
   }
   /** Mode agrandir pour une pièce : seules les cases voisines de cette pièce sont proposées. */
-  setExpand(on: boolean, room: RoomId = this.growRoom) { if (room !== this.growRoom) { this.growRoom = room; this.selected.clear(); } this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
+  setExpand(on: boolean, room: RoomId = this.growRoom) { if (room !== this.growRoom) { this.growRoom = room; this.selected.clear(); this.removing.clear(); } this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) { this.selected.clear(); this.removing.clear(); } this.buildOverlay(); this.o.onSelect(); }
+  /** nombre maximal de cases qu'on peut retirer (les chats doivent garder 4 m² chacun) */
+  setRemoveLimit(n: number) { this.removeLimit = Math.max(0, n); }
+  removal(): string[] { return [...this.removing]; }
+  removalCount() { return this.removing.size; }
+  /** Cases achetées de la pièce qu'on peut retirer : au bord, sans couper la pièce en deux, sans porte. */
+  private removable(): Set<string> {
+    const out = new Set<string>();
+    if (this.selected.size) return out;
+    const room = [...this.cells].filter((k) => this.roomOf.get(k) === this.growRoom && !this.removing.has(k));
+    const set = new Set(room);
+    for (const k of room) {
+      if (!this.bought.has(k)) continue;
+      const [x, z] = parse(k);
+      if (!DIRS.some(([dx, dz]) => !set.has(key(x + dx, z + dz)))) continue;      // bord seulement : pas de trou au milieu
+      const rest = new Set(set); rest.delete(k);
+      const start = rest.values().next().value as string | undefined; if (!start) continue;
+      const seen = new Set<string>([start]), q = [start];
+      while (q.length) { const [cx, cz] = parse(q.pop()!); DIRS.forEach(([dx, dz]) => { const nk = key(cx + dx, cz + dz); if (rest.has(nk) && !seen.has(nk)) { seen.add(nk); q.push(nk); } }); }
+      if (seen.size === rest.size) out.add(k);
+    }
+    return out;
+  }
   selection(): string[] { return [...this.selected]; }
   selectionCount() { return this.selected.size; }
-  clearSelection() { this.selected.clear(); this.buildOverlay(); this.o.onSelect(); }
+  clearSelection() { this.selected.clear(); this.removing.clear(); this.buildOverlay(); this.o.onSelect(); }
 
   private candidates(): Set<string> {
     const out = new Set<string>();
+    if (this.removing.size) return out;
     const add = (k: string) => {
       const [x, z] = parse(k);
       DIRS.forEach(([dx, dz]) => {
@@ -695,7 +735,9 @@ export class Garden3D {
     if (!this.expand) return;
     const pg = new THREE.PlaneGeometry(0.92, 0.92); pg.rotateX(-Math.PI / 2);
     this.candidates().forEach((k) => { const [x, z] = parse(k); const m = new THREE.Mesh(pg, this.candMat); m.position.set(x + 0.5, 0.03, z + 0.5); this.overlay.add(m); });
+    this.removable().forEach((k) => { const [x, z] = parse(k); const m = new THREE.Mesh(pg, this.remCandMat); m.position.set(x + 0.5, 0.03, z + 0.5); this.overlay.add(m); });
     const bg = new THREE.BoxGeometry(0.96, 0.14, 0.96);
+    this.removing.forEach((k) => { const [x, z] = parse(k); const m = new THREE.Mesh(bg, this.remMat); m.position.set(x + 0.5, 0.0, z + 0.5); this.overlay.add(m); });
     this.selected.forEach((k) => { const [x, z] = parse(k); const m = new THREE.Mesh(bg, this.selMat); m.position.set(x + 0.5, 0.0, z + 0.5); this.overlay.add(m); });
   }
 
@@ -1126,6 +1168,8 @@ export class Garden3D {
     if (!p) return;
     const k = key(Math.floor(p.x), Math.floor(p.z));
     if (this.selected.has(k)) { this.selected.delete(k); this.prune(); }
+    else if (this.removing.has(k)) this.removing.delete(k);                       // re-toucher une case rouge : on la garde
+    else if (this.removable().has(k)) { if (this.removing.size >= this.removeLimit) { this.o.onLimit?.(); return; } this.removing.add(k); }
     else if (this.candidates().has(k)) this.selected.add(k);
     else return;
     this.buildOverlay(); this.o.onSelect();
@@ -1143,6 +1187,7 @@ export class Garden3D {
     this.ambT += dt; if (this.ambT > 0.5) { this.ambT = 0; this.applyAmbience(); this.drawClock(); }
     this.update(dt);
     this.candMat.opacity = 0.5 + 0.18 * Math.sin(this.t * 3.2);
+    this.remCandMat.opacity = 0.4 + 0.15 * Math.sin(this.t * 3.2);
     // cadeaux : ils gigotent par à-coups (secousse + petit saut), le halo pulse, les étincelles montent en scintillant
     this.giftGroup.children.forEach((box) => {
       const sd = box.userData.seed as number, ph = (this.t * 0.8 + sd) % 2.6, shake = ph < 0.55 ? 1 - ph / 0.55 : 0;

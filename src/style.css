@@ -543,3 +543,5 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 /* photo prise, visible derrière la feuille « Cherche le chat / Pas de chat ? » */
 .overlay > .snap { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-1; }
 .overlay:has(> .snap) { background:rgba(60,40,44,.25); isolation:isolate; }
+/* réduire : bouton de validation en rouge doux (cases rouges), même gabarit qu'Agrandir */
+.growrow .primary.go.shrink { background:#ef7f6f; box-shadow:0 4px 0 #cf5a4a; }

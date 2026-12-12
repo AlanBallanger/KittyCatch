@@ -125,6 +125,9 @@ export function buildFurniture(k: Kind): THREE.Group {
       g.add(cyl(0.11, 0.1, 0.1, '#e07a7a', 10, 0.16, 0.95, 0.13), box(0.12, 0.02, 0.02, '#3b3b40', 0.3, 1.0, 0.13));
       break;
     case 'tablerepas': {
+      // suspension au-dessus de la table : le fil monte hors du cadre, l'abat-jour s'allume la nuit
+      const pend = cyl(0.04, 0.2, 0.16, '#ffe9b8', 10, 0, 1.62, 0, '#ffd37a'); pend.name = 'shade';
+      g.add(cyl(0.008, 0.008, 1.1, '#6b5b4b', 4, 0, 2.2, 0), pend, ico(0.045, '#fff6d6', 0, 1.53, 0));
       g.add(box(1.0, 0.05, 0.7, '#c99a62', 0, 0.72, 0));
       for (const [x, z] of [[-0.44, -0.29], [0.44, -0.29], [-0.44, 0.29], [0.44, 0.29]]) g.add(cyl(0.03, 0.03, 0.7, '#a87b4d', 5, x, 0.35, z));
       for (const s of [-1, 1]) for (const x of [-0.24, 0.24]) {
@@ -149,7 +152,7 @@ export function buildFurniture(k: Kind): THREE.Group {
       break;
     case 'chevet':
       g.add(box(0.38, 0.46, 0.36, '#c99a62', 0, 0.25, 0), box(0.3, 0.012, 0.01, '#9c7146', 0, 0.3, 0.181), box(0.08, 0.03, 0.03, '#f0e2c8', 0, 0.38, 0.19),
-        cyl(0.06, 0.07, 0.04, '#7a6a5a', 8, 0.06, 0.5, -0.04), cyl(0.012, 0.012, 0.18, '#7a6a5a', 5, 0.06, 0.6, -0.04), cyl(0.06, 0.1, 0.12, '#ffe9b8', 8, 0.06, 0.72, -0.04, '#ffd37a'));
+        cyl(0.06, 0.07, 0.04, '#7a6a5a', 8, 0.06, 0.5, -0.04), cyl(0.012, 0.012, 0.18, '#7a6a5a', 5, 0.06, 0.6, -0.04), (() => { const sh = cyl(0.06, 0.1, 0.12, '#ffe9b8', 8, 0.06, 0.72, -0.04, '#ffd37a'); sh.name = 'shade'; return sh; })());
       break;
     case 'commode':
       g.add(box(1.0, 0.78, 0.43, '#e9d5b5', 0, 0.41, 0), box(1.04, 0.04, 0.47, '#c99a62', 0, 0.82, 0));

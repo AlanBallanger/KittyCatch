@@ -2,7 +2,7 @@ import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, totalCost, type Gift } from './garden3d';
-import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, capacity, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
+import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
@@ -357,7 +357,7 @@ function renderGarden() {
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: () => { if (arranging) updateGardenPanel(); },
-      onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
+      onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
@@ -433,8 +433,10 @@ function updateGardenPanel() {
     return;
   }
 
-  const n = garden?.selectionCount() ?? 0;
+  const n = garden?.selectionCount() ?? 0, rn = garden?.removalCount() ?? 0;
+  garden?.setRemoveLimit(totalArea(meta) - CAT_SPACE * cats.length);      // chaque chat garde ses 4 m²
   const cost = totalCost(bought(meta, growRoom), n);
+  const refund = rn ? totalCost(bought(meta, growRoom) - rn, rn) : 0;
   if (!expanding) {
     const glow = EXTRA_ROOMS.some((r) => ready(meta, r));
     p.innerHTML = `<div class="row" style="justify-content:flex-end">
@@ -448,7 +450,7 @@ function updateGardenPanel() {
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;
   }
-  const ok = n > 0 && cost <= meta.coins;
+  const ok = rn > 0 || (n > 0 && cost <= meta.coins);
   // onglets des pièces : celles pas encore débloquées sont dans le même écran, avec un cadenas
   // onglets des pièces : une icône par pièce (cadenas si bloquée, pastille verte si débloquable), surface dessous
   const tabs = `<div class="rtabs">${(['salon', ...EXTRA_ROOMS] as RoomId[]).map((r) => {
@@ -469,11 +471,20 @@ function updateGardenPanel() {
     return;
   }
   p.innerHTML = `${tabs}
-    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go ${n && cost > meta.coins ? 'poor' : ''}" id="ok" ${ok ? '' : 'disabled'}>Agrandir${n ? ` · <b>${cost}</b> ${coinIcon}` : ''}</button></div>`;
+    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go ${n && !rn && cost > meta.coins ? 'poor' : ''} ${rn ? 'shrink' : ''}" id="ok" ${ok ? '' : 'disabled'}>${rn ? `Réduire · <b>+${refund}</b> ${coinIcon}` : `Agrandir${n ? ` · <b>${cost}</b> ${coinIcon}` : ''}`}</button></div>`;
   p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
   document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
   document.getElementById('ok')!.addEventListener('click', async () => {
     if (!garden || !ok) return;
+    if (rn) {   // réduire : cases retirées, remboursées au prix où elles ont été payées
+      const gone = new Set(garden.removal());
+      if (growRoom === 'salon') meta = { ...meta, coins: meta.coins + refund, cells: meta.cells.filter((k) => !gone.has(k)) };
+      else { const st = meta.rooms![growRoom]!; meta = { ...meta, coins: meta.coins + refund, rooms: { ...meta.rooms, [growRoom]: { ...st, cells: st.cells.filter((k) => !gone.has(k)) } } }; }
+      await db.setMeta(meta);
+      expanding = false; garden.setHouse(houseOf(meta)); garden.setExpand(false);   // les meubles sur les cases retirées sont décalés ou rangés au stock
+      sfx('place'); updateHeader(); updateGardenPanel();
+      return;
+    }
     const add = garden.selection();
     if (growRoom === 'salon') meta = { ...meta, coins: meta.coins - cost, cells: [...meta.cells, ...add] };
     else { const st = meta.rooms![growRoom]!; meta = { ...meta, coins: meta.coins - cost, rooms: { ...meta.rooms, [growRoom]: { ...st, cells: [...st.cells, ...add] } } }; }
