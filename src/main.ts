@@ -10,6 +10,7 @@ import { unlockAudio, setMuted, sfx } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
 import { ensureToday, applyEvent, questText, doneCount, untilReset, isCapture, QUEST_REWARD, type QType } from './quests';
 import * as db from './store';
+import { isCat, warmCatCheck } from './catcheck';
 import type { Cat, Meta } from './store';
 
 type Tab = 'capture' | 'garden' | 'profile';
@@ -168,9 +169,10 @@ function renderCapture() {
   });
   // pastilles de test : une fausse photo de chat (silhouette colorée sur fond de rue) passe dans le même circuit qu'une vraie
   document.querySelectorAll<HTMLButtonElement>('[data-test]').forEach((b) => b.addEventListener('click', () => {
-    void testPhoto(TEST_CATS[Number(b.dataset.test)]).then((f) => { if (f) newCat(f); });
+    void testPhoto(TEST_CATS[Number(b.dataset.test)]).then((f) => { if (f) newCat(f, true); });
   }));
   startCamera();
+  warmCatCheck();
 }
 
 function cameraProblem(e: unknown): string {
@@ -227,9 +229,26 @@ async function startCamera() {
 }
 
 // ---------- nouvelle capture ----------
-async function newCat(blob: Blob) {
+const NOCAT_ICON = '<svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 26 14 10l12 8h12l12-8-2 16c2 3 3 7 3 10 0 11-9 18-19 18S13 47 13 36c0-3 1-7 3-10Z"/><circle cx="25" cy="34" r="1.8" fill="currentColor"/><circle cx="39" cy="34" r="1.8" fill="currentColor"/><path d="M8 8l48 48"/></svg>';
+
+/** Écran « pas de chat » : reprendre la photo, ou la garder quand même (le détecteur peut se tromper). */
+function noCat(): Promise<boolean> {
+  return new Promise((res) => {
+    const m = $('#modal');
+    m.innerHTML = `<div class="overlay"><div class="sheet nocat"><div class="nocat-ico">${NOCAT_ICON}</div><h2>Pas de chat ?</h2>
+      <div class="row growrow"><button class="opt big2" id="keep">C’est un chat</button><button class="primary go" id="again">Reprendre</button></div></div></div>`;
+    $('#again').addEventListener('click', () => { m.innerHTML = ''; res(false); });
+    $('#keep').addEventListener('click', () => res(true));
+  });
+}
+
+async function newCat(blob: Blob, skipCheck = false) {
   stopCamera();
   const m = $('#modal');
+  if (!skipCheck) {
+    m.innerHTML = `<div class="overlay"><div class="sheet"><p class="loading">Cherche le chat…</p></div></div>`;
+    if ((await isCat(blob)) === false && !(await noCat())) { renderScreen(); return; }
+  }
   m.innerHTML = `<div class="overlay"><div class="sheet"><p class="loading">Analyse du pelage…</p></div></div>`;
   let s;
   try { s = await sampleImage(blob); } catch { m.innerHTML = ''; toast('Image illisible, réessaie.'); renderScreen(); return; }

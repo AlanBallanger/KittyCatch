@@ -552,3 +552,8 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .testpills { position:absolute; left:12px; top:50%; transform:translateY(-50%); z-index:3; display:flex; flex-direction:column; gap:10px; }
 .tpill { width:34px; height:34px; border-radius:50%; background:var(--c); border:3px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.25); }
 .tpill:active { transform:scale(.9); }
+
+/* photo sans chat détecté */
+.sheet.nocat { text-align:center; }
+.nocat-ico { color:#c9a98a; display:flex; justify-content:center; margin:6px 0 2px; }
+.sheet.nocat h2 { margin:4px 0 16px; }

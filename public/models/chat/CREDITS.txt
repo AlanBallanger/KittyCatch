@@ -1,0 +1,2 @@
+MobileNet v2 (alpha 0.5, 224) entraîné sur ImageNet par Google (Apache-2.0).
+Conversion tfjs reprise de github.com/sanyuered/WeChat-MiniProgram-AR-TFJS (MIT), poids réduits à 8 bits pour KittyCatch.
