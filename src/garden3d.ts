@@ -8,8 +8,8 @@ import { BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, E
 
 export { BASE_SIZE, key };
 /** Identifiant d'un bord entre deux cases voisines (sans ordre). */
-/** Hauteur (m) visée par le doigt quand on tient un chat (≈ milieu du chat soulevé). */
-const HOLD_Y = 0.85;
+/** Hauteur (m) du plan sur lequel le doigt fait glisser un chat tenu (celle du chat soulevé). */
+const HOLD_Y = 0.55;
 const edge = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -168,6 +168,8 @@ export class Garden3D {
   private holdTimer = 0;
   private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
+  /** écart entre le doigt et le chat au moment de la prise : conservé pendant tout le déplacement */
+  private grabOff = { x: 0, z: 0 };
 
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
@@ -868,6 +870,8 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd || this.held) return;
     this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined;
+    const h0 = this.ground3({ clientX: pd.x, clientY: pd.y }, HOLD_Y);
+    this.grabOff = h0 ? { x: pd.a.x - h0.x, z: pd.a.z - h0.z } : { x: 0, z: 0 };
     this.controls.enabled = false;
     try { this.renderer.domElement.setPointerCapture(pointerId); } catch { /* ignore */ }
     meow(pd.a.pitch);
@@ -895,8 +899,9 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd) return;
     if (!this.held) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 10) { clearTimeout(this.holdTimer); this.pending = null; } return; }
-    // le doigt vise à hauteur du chat soulevé (et non le sol) : le chat reste sous le doigt au lieu d'être dessiné au-dessus
-    const p = this.ground3(e, HOLD_Y);
+    // le chat garde, par rapport au doigt, la position qu'il avait au moment où on l'a saisi
+    const h = this.ground3(e, HOLD_Y);
+    const p = h && { x: h.x + this.grabOff.x, z: h.z + this.grabOff.z };
     if (p && this.inGarden(p.x - 0.14, p.z) && this.inGarden(p.x + 0.14, p.z) && this.inGarden(p.x, p.z - 0.14) && this.inGarden(p.x, p.z + 0.14)) { this.held.x = p.x; this.held.z = p.z; }
   }
   private cancelGrab() {
