@@ -6,7 +6,7 @@ import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, c
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { FAMILIES, familyById, sampleImage, mix } from './color';
 import { suggestName } from './names';
-import { unlockAudio, setMuted } from './meow';
+import { unlockAudio, setMuted, sfx } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
 import { ensureToday, applyEvent, questText, doneCount, untilReset, isCapture, QUEST_REWARD, type QType } from './quests';
 import * as db from './store';
@@ -115,7 +115,7 @@ function updateHeader() {
   $('#coins').innerHTML = `${coinIcon}<b>${meta.coins}</b>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
-function go(t: Tab) { tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
+function go(t: Tab) { if (t !== tab) sfx('tap', { gain: 0.5 }); tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
 function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   // à droite du logo : les quêtes (Capturer), le bandeau du profil (Profil), ou les pièces (Salon)
@@ -303,7 +303,7 @@ function renderGarden() {
     garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
-      onEvent: (t, arg) => void quest([[t, arg]]),
+      onEvent: (t, arg) => { if (t === 'pet') sfx('purr', { gain: 0.8 }); if (t === 'move') sfx('place', { gain: 0.7 }); void quest([[t, arg]]); },
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: () => { if (arranging) updateGardenPanel(); },
@@ -321,6 +321,7 @@ function buyFurniture(k: Kind) {
   if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
   meta = st ? { ...meta, stock: { ...meta.stock, [k]: st - 1 } } : { ...meta, coins: meta.coins - price };
   void db.setMeta(meta); updateHeader(); updateGardenPanel();
+  sfx('place');
   if (!st) void quest([['buy']]);
 }
 /** Aperçus des meubles : petites versions dessinées, aux couleurs des modèles 3D. */
@@ -428,6 +429,7 @@ function updateGardenPanel() {
     else { const st = meta.rooms![growRoom]!; meta = { ...meta, coins: meta.coins - cost, rooms: { ...meta.rooms, [growRoom]: { ...st, cells: [...st.cells, ...add] } } }; }
     await db.setMeta(meta);
     expanding = false; garden.setHouse(houseOf(meta)); garden.setExpand(false);
+    sfx('success');
     void quest([['grow', undefined, add.length]]);
     updateHeader(); updateGardenPanel(); void awardBadges();
   });
@@ -457,7 +459,7 @@ async function unlockRoom(r: ExtraRoom) {
     growRoom = 'salon';
     garden.setHouse(houseOf(meta), meta.furniture); garden.focusRoom(r); updateGardenPanel();
   }
-  toast(`${ROOMS[r].icon} ${ROOMS[r].label} débloquée !`);
+  toast(`${ROOMS[r].icon} ${ROOMS[r].label} débloquée !`); sfx('success');
   setTimeout(() => void awardBadges(), 1200);
 }
 
@@ -813,13 +815,13 @@ async function collectCoins(id: string, x: number, y: number) {
   const { n, used } = coinState(c); if (n <= 0) return;
   const last = meta.earnT?.[id] ?? c.date, capped = n >= EARN_CAP;
   meta = { ...meta, coins: meta.coins + n, earnT: { ...(meta.earnT ?? {}), [id]: capped ? Date.now() : Math.round(last + used) } };
-  await db.setMeta(meta); updateHeader(); floatGain(x, y, n); void awardBadges();
+  await db.setMeta(meta); updateHeader(); floatGain(x, y, n); sfx('coin'); void awardBadges();
 }
 async function collectGift(id: string, x: number, y: number) {
   const g = meta.gifts?.find((k) => k.id === id); if (!g) return;
   const n = GIFT_VALUE[g.k];
   meta = { ...meta, coins: meta.coins + n, gifts: meta.gifts!.filter((k) => k.id !== id) };
-  await db.setMeta(meta); updateHeader(); floatGain(x, y, n); void awardBadges();
+  await db.setMeta(meta); updateHeader(); floatGain(x, y, n); sfx('gift'); void awardBadges();
 }
 /** « +N » qui s'envole à l'endroit touché. */
 function floatGain(x: number, y: number, n: number) {
@@ -844,6 +846,7 @@ async function quest(evs: [QType, string?, number?][]) {
     any = true;
     meta = { ...meta, quests: r.state, coins: meta.coins + r.coins };
     r.done.forEach((q) => toast(`${questText(q)} · +${QUEST_REWARD}`, QI.check));
+    if (r.done.length) sfx('success');
   }
   if (!any) return;
   await db.setMeta(meta); updateHeader();

@@ -785,7 +785,6 @@ export class Garden3D {
     if (!n) return false;
     if (n.userData.cat) { this.earnings[n.userData.cat] = 0; n.visible = false; this.o.onCoins?.(n.userData.cat, e.clientX, e.clientY); }
     else { const id = n.userData.gift as string; this.giftGroup.remove(n); this.gifts = this.gifts.filter((g) => g.id !== id); this.o.onGift?.(id, e.clientX, e.clientY); }
-    meow(1.4);
     return true;
   }
 

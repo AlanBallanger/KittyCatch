@@ -15,10 +15,36 @@ const getCtx = (): AudioContext | null => {
   } catch { return null; }
 };
 
+// ---------- vrais sons (CC0, voir public/sounds/CREDITS.txt) ----------
+const FILES = { meow: ['meow1', 'meow2', 'meow3', 'meow4', 'meow5'], purr: ['purr'], coin: ['coin'], gift: ['gift'], place: ['place'], success: ['success'], tap: ['tap'] };
+export type Sfx = keyof typeof FILES;
+const buffers = new Map<string, AudioBuffer>();
+let loading = false;
+function loadSounds() {
+  const c = getCtx(); if (!c || loading) return;
+  loading = true;
+  Object.values(FILES).flat().forEach((n) => {
+    fetch(`${import.meta.env.BASE_URL}sounds/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((buf) => buffers.set(n, buf)).catch(() => { /* pas de son : tant pis */ });
+  });
+}
+/** Joue un son (une variante au hasard). rate : vitesse (et hauteur). Renvoie faux s'il n'est pas encore chargé. */
+export function sfx(kind: Sfx, { rate = 1, gain = 1 } = {}): boolean {
+  const c = getCtx(); if (!c || muted) return false;
+  loadSounds();
+  const list = FILES[kind].map((n) => buffers.get(n)).filter((b): b is AudioBuffer => !!b);
+  if (!list.length) return false;
+  if (c.state === 'suspended') void c.resume().catch(() => {});
+  const src = c.createBufferSource(), g = c.createGain();
+  src.buffer = list[Math.floor(Math.random() * list.length)]; src.playbackRate.value = rate; g.gain.value = gain;
+  src.connect(g); g.connect(c.destination); src.start();
+  return true;
+}
+
 /** À appeler lors d'un geste de l'utilisateur pour autoriser le son (politique des navigateurs). */
 export function unlockAudio(): void {
   const c = getCtx();
   if (c && c.state === 'suspended') void c.resume().catch(() => {});
+  loadSounds();
 }
 
 let voice: PeriodicWave | null = null, noise: AudioBuffer | null = null;
@@ -49,6 +75,8 @@ export function meow(pitch = 1): void {
   if (now - lastAt < 500) return; // pas de rafale
   lastAt = now;
   if (c.state === 'suspended') void c.resume().catch(() => {});
+  // un vrai miaulement enregistré, à la voix du chat ; la synthèse ne sert que tant que les sons ne sont pas chargés
+  if (sfx('meow', { rate: Math.min(1.35, Math.max(0.8, pitch)) * (0.96 + Math.random() * 0.08), gain: 0.9 })) return;
 
   const r = Math.random(), kind = r < 0.6 ? 'miaou' : r < 0.85 ? 'mew' : 'mrrp';
   const t = c.currentTime + 0.01, f0 = 610 * pitch * (0.94 + Math.random() * 0.12);
