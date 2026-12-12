@@ -557,3 +557,8 @@ h3.bg, .settings h3 { margin:6px 2px 0; font-size:14px; color:var(--soft); text-
 .sheet.nocat { text-align:center; }
 .nocat-ico { color:#c9a98a; display:flex; justify-content:center; margin:6px 0 2px; }
 .sheet.nocat h2 { margin:4px 0 16px; }
+/* « Pas de chat ? » : deux boutons jumeaux (même taille, forme, police), seule la couleur change */
+.sheet.nocat .growrow { gap:12px; }
+.sheet.nocat .growrow .opt.big2, .sheet.nocat .growrow .primary.go { flex:1; height:54px; border-radius:18px; font-size:17px; font-weight:900; border:none; }
+.sheet.nocat .growrow .opt.big2 { background:#fff; color:var(--ink, #4a3a32); box-shadow:0 4px 0 var(--line), inset 0 0 0 2px var(--line); }
+.sheet.nocat .growrow .opt.big2:active, .sheet.nocat .growrow .primary.go:active { transform:translateY(3px); }
