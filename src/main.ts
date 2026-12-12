@@ -399,7 +399,8 @@ function updateGardenPanel() {
     const r = growRoom as ExtraRoom, reqs = requirements(meta, r), met = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
     // pas de texte entre les onglets et les boutons : tant que les conditions manquent, le bouton les montre (icône de la pièce + m²)
     const miss = reqs.find((q) => q.have < q.need);
-    const label = miss ? `${ROOM_ICON[miss.label === 'Salon' ? 'salon' : 'cuisine']} ${Math.min(miss.have, miss.need)} / ${miss.need} m²` : `Débloquer · ${UNLOCK_PRICE} ${coinIcon}`;
+    const reqIcon = miss?.label === 'Maison' ? HOUSE_ICON : ROOM_ICON[miss?.label === 'Cuisine' ? 'cuisine' : 'salon'];
+    const label = miss ? `${reqIcon} ${Math.min(miss.have, miss.need)} / ${miss.need} m²` : `Débloquer · ${UNLOCK_PRICE} ${coinIcon}`;
     p.innerHTML = `${tabs}
     <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go" id="unlock" ${met && rich ? '' : 'disabled'}>${label}</button></div>`;
     p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
@@ -430,6 +431,7 @@ const ROOM_ICON: Record<RoomId, string> = {
   cuisine: ri('<path d="M4 11h13v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M17 13h3.5M8 7.5c0-1 1-1.5 1-2.5M12 7.5c0-1 1-1.5 1-2.5"/>'),
   chambre: ri('<path d="M3 18V7M3 14h18v4M21 18v-3a3 3 0 0 0-3-3h-7v2"/><rect x="5" y="10" width="4" height="3" rx="1.2"/>'),
 };
+const HOUSE_ICON = ri('<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>');
 const LOCK_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
 // ---------- nouvelles pièces : cuisine (à droite) et chambre (à gauche), débloquées depuis « Agrandir » ----------

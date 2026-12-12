@@ -41,7 +41,7 @@ export const bought = (m: Meta, id: RoomId) => id === 'salon' ? m.cells.length :
 /** Conditions de déblocage : [libellé, valeur actuelle, objectif]. */
 export function requirements(m: Meta, id: ExtraRoom): { label: string; have: number; need: number }[] {
   if (id === 'cuisine') return [{ label: 'Salon', have: area(m, 'salon'), need: 40 }];
-  return [{ label: 'Salon', have: area(m, 'salon'), need: 60 }, { label: 'Cuisine', have: area(m, 'cuisine'), need: 25 }];
+  return [{ label: 'Maison', have: area(m, 'salon') + area(m, 'cuisine'), need: 100 }];   // chambre : 100 m² en tout
 }
 export const ready = (m: Meta, id: ExtraRoom) => !unlocked(m, id) && requirements(m, id).every((r) => r.have >= r.need);
 
