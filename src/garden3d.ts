@@ -907,7 +907,7 @@ export class Garden3D {
       if (earned > 0 || this.bubbles.has(a.id)) {
         const b = this.bubbleFor(a), show = earned > 0 && a !== this.held && !this.expand && !this.layout;
         b.visible = show;
-        if (show) { b.scale.setScalar(0.2 + Math.min(0.1, earned * 0.006)); b.position.set(a.x, y + 0.74 + Math.sin(this.t * 2.4 + a.seed) * 0.03, a.z); }
+        if (show) { b.scale.setScalar(0.2 + Math.min(0.08, earned * 0.01)); b.position.set(a.x, y + 0.74 + Math.sin(this.t * 2.4 + a.seed) * 0.03, a.z); }
       }
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);

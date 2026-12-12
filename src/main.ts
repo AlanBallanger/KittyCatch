@@ -529,7 +529,7 @@ function openSettings() {
     <h2 class="fh">Réglages</h2>
     <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
     <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
-    <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats : 8 h</button><button class="opt" id="dbgGift">Cadeau</button></span></div>
+    <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats pleins</button><button class="opt" id="dbgGift">Cadeau</button></span></div>
     <button class="danger" id="reset">Tout effacer</button>
   </div></div>`;
   const close = () => { m.innerHTML = ''; renderProfile(); };
@@ -542,7 +542,7 @@ function openSettings() {
   }));
   // tests : remplir tout de suite les pièces des chats (8 h d'avance) ; faire tomber un cadeau au prochain passage au salon
   $('#dbgEarn').addEventListener('click', async () => {
-    const t = Date.now() - EARN_CAP * EARN_MS;
+    const t = Date.now() - EARN_CAP * EARN_MAX;
     meta = { ...meta, earnT: Object.fromEntries(cats.map((c) => [c.id, t])) }; await db.setMeta(meta); toast('Pièces prêtes dans le salon');
   });
   $('#dbgGift').addEventListener('click', async () => {
@@ -772,11 +772,24 @@ function toast(t: string, icon?: string) {
 }
 
 // ---------- les chats rapportent des pièces, et laissent parfois un cadeau par terre ----------
-const EARN_MS = 15 * 60e3, EARN_CAP = 32;              // 1 pièce par chat toutes les 15 min, au plus 8 h d'avance
+const EARN_MIN = 15 * 60e3, EARN_MAX = 45 * 60e3, EARN_CAP = 8;   // 1 pièce par chat toutes les 15 à 45 min (au hasard), 8 au plus
 const GIFT_MS = 90 * 60e3, GIFT_MAX = 3;               // un cadeau toutes les 1 h 30 environ, 3 par terre au plus
 let giftsShownIn: Garden3D | null = null;
 const GIFT_VALUE: Record<Gift['k'], number> = { pelote: 6, plume: 4, souris: 8, tresor: 15 };
-const pendingCoins = (c: Cat) => Math.min(EARN_CAP, Math.floor((Date.now() - (meta.earnT?.[c.id] ?? c.date)) / EARN_MS));
+/** Pièces gagnées par un chat depuis le dernier ramassage ; chaque pièce arrive après un délai tiré entre 15 et 45 min
+ *  (tirage stable : dépend du chat, du dernier ramassage et du rang de la pièce). used : temps consommé par ces pièces. */
+function coinState(c: Cat): { n: number; used: number } {
+  const last = meta.earnT?.[c.id] ?? c.date, el = Date.now() - last;
+  let t = 0, n = 0;
+  while (n < EARN_CAP) {
+    let h = 2166136261; for (const ch of `${c.id}|${last}|${n}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    const d = EARN_MIN + ((h >>> 0) / 4294967296) * (EARN_MAX - EARN_MIN);
+    if (t + d > el) break;
+    t += d; n++;
+  }
+  return { n, used: t };
+}
+const pendingCoins = (c: Cat) => coinState(c).n;
 const earnings = () => Object.fromEntries(cats.map((c) => [c.id, pendingCoins(c)]));
 /** Toutes les 30 s dans le salon : bulles de pièces à jour, et peut-être un nouveau cadeau. */
 function tickEco() {
@@ -797,9 +810,9 @@ function spawnGift() {
 }
 async function collectCoins(id: string, x: number, y: number) {
   const c = cats.find((k) => k.id === id); if (!c) return;
-  const n = pendingCoins(c); if (n <= 0) return;
+  const { n, used } = coinState(c); if (n <= 0) return;
   const last = meta.earnT?.[id] ?? c.date, capped = n >= EARN_CAP;
-  meta = { ...meta, coins: meta.coins + n, earnT: { ...(meta.earnT ?? {}), [id]: capped ? Date.now() : last + n * EARN_MS } };
+  meta = { ...meta, coins: meta.coins + n, earnT: { ...(meta.earnT ?? {}), [id]: capped ? Date.now() : Math.round(last + used) } };
   await db.setMeta(meta); updateHeader(); floatGain(x, y, n); void awardBadges();
 }
 async function collectGift(id: string, x: number, y: number) {
