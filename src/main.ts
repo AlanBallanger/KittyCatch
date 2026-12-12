@@ -458,7 +458,6 @@ function renderCollection(host: HTMLElement) {
   cats.forEach((c) => by.set(c.family, [...(by.get(c.family) ?? []), c]));
   host.innerHTML = `
     <section class="collection">
-      <div class="total"><b>${cats.length}</b> chat${cats.length > 1 ? 's' : ''} · ${by.size}/${FAMILIES.length} couleurs</div>
       <div class="dex">${FAMILIES.map((f, i) => {
         const l = by.get(f.id) ?? [];
         const rep = l[l.length - 1];
