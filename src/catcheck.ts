@@ -36,18 +36,30 @@ export async function isCat(blob: Blob, timeoutMs = 8000): Promise<boolean | nul
   const work = (async () => {
     const { tf, model } = await load();
     const bmp = await createImageBitmap(blob);
+    const W = bmp.width, H = bmp.height, S = Math.min(W, H);
+    // plusieurs cadrages : image entière écrasée, centre, et un carré à chaque bout de la longueur.
+    // Un petit chat sur un toit ou au bord du cadre n'est pas toujours au centre.
+    const crops: [number, number, number, number][] = [[0, 0, W, H], [(W - S) / 2, (H - S) / 2, S, S]];
+    if (W > H * 1.15) crops.push([0, 0, S, S], [W - S, 0, S, S]);
+    else if (H > W * 1.15) crops.push([0, 0, S, S], [0, H - S, S, S]);
     const c = document.createElement('canvas');
-    // recadrage carré au centre : le chat est presque toujours au milieu du viseur
-    const s = Math.min(bmp.width, bmp.height);
     c.width = c.height = 224;
-    c.getContext('2d')!.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 224, 224);
+    const ctx = c.getContext('2d')!;
+    const probs = tf.tidy(() => {
+      const xs = crops.map(([x, y, w, h]) => { ctx.drawImage(bmp, x, y, w, h, 0, 0, 224, 224); return tf.div(tf.cast(tf.browser.fromPixels(c), 'float32'), 255); });
+      return tf.softmax(model.predict(tf.stack(xs)) as import('@tensorflow/tfjs-core').Tensor2D);
+    });
     bmp.close?.();
-    const y = tf.tidy(() => tf.softmax(model.predict(tf.expandDims(tf.div(tf.cast(tf.browser.fromPixels(c), "float32"), 255), 0)) as import('@tensorflow/tfjs-core').Tensor2D));
-    const p = await y.data(); y.dispose();
-    const cat = CAT_IDS.reduce((a, i) => a + p[i], 0);
-    // un chat dans le top 5, ou une probabilité cumulée raisonnable
-    const top5 = [...p].map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]).slice(0, 5);
-    return cat > 0.12 || top5.some(([v, i]) => CAT_IDS.includes(i) && v > 0.04);
+    const all = await probs.data(); probs.dispose();
+    const N = all.length / crops.length;
+    for (let k = 0; k < crops.length; k++) {
+      const p = all.subarray(k * N, (k + 1) * N);
+      const cat = CAT_IDS.reduce((a, i) => a + p[i], 0);
+      const top5 = [...p].map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]).slice(0, 5);
+      // un chat dans le top 5, ou une probabilité cumulée raisonnable, sur au moins un cadrage
+      if (cat > 0.12 || top5.some(([v, i]) => CAT_IDS.includes(i) && v > 0.04)) return true;
+    }
+    return false;
   })();
   const timeout = new Promise<null>((r) => setTimeout(() => r(null), timeoutMs));
   try { return await Promise.race([work, timeout]); } catch { return null; }
