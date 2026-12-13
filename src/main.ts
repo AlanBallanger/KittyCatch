@@ -14,6 +14,7 @@ import { isCat, warmCatCheck } from './catcheck';
 import { shareCat } from './share';
 import { PLACES, placeById } from './places';
 import { salonMusic, roomMusic, setMusic } from './music';
+import { settle, levelsOf, levelOf, lastFed, bowlsOf, capOf, stockOf, CAPS, UPGRADE, REFILL, type NeedKind } from './needs';
 import type { Cat, Meta } from './store';
 
 type Tab = 'capture' | 'garden' | 'profile';
@@ -375,6 +376,7 @@ function renderGarden() {
     setTimeout(questNudge, 4000);
     clearInterval(ecoTimer); ecoTimer = window.setInterval(tickEco, 30000); setTimeout(tickEco, 600);
     salonMusic(true);
+    meta = settle(meta, cats, Date.now(), true); void db.setMeta(meta);   // repas pris pendant l'absence
     garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
@@ -382,15 +384,17 @@ function renderGarden() {
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: (r) => { roomMusic(r); if (arranging) updateGardenPanel(); },
+      onEat: onEat, onBowl: openBowl,
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
-  updateGardenPanel();
+  pushNeeds(); updateGardenPanel();
 }
 
 /** Place un meuble : d'abord depuis le stock, sinon on l'achète. */
 function buyFurniture(k: Kind) {
+  if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { toast('Une seule gamelle de ce type'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
   if (!st && meta.coins < price) { toast('Pas assez de pièces.'); return; }
   if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
@@ -410,7 +414,8 @@ const FURN_ICON: Record<string, string> = {
   plante: fi('<path d="M13 24h14l-2 11H15z" fill="#d98a5a"/><ellipse cx="20" cy="16" rx="9" ry="9" fill="#5fae6e"/><ellipse cx="14" cy="13" rx="5" ry="6" fill="#4f9a5e"/><ellipse cx="26" cy="12" rx="4" ry="6" fill="#6cc07b"/>'),
   biblio: fi('<rect x="8" y="4" width="24" height="32" rx="1.5" fill="#a87b4d"/><rect x="10" y="7" width="20" height="8" fill="#7a5638"/><rect x="10" y="18" width="20" height="8" fill="#7a5638"/><rect x="11" y="8" width="3" height="7" fill="#9a8ad6"/><rect x="15" y="8" width="3" height="7" fill="#e8a070"/><rect x="19" y="9" width="3" height="6" fill="#7fc7d9"/><rect x="11" y="19" width="3" height="7" fill="#f0c75e"/><rect x="15" y="19" width="3" height="7" fill="#8fd6a0"/><rect x="20" y="19" width="3" height="7" fill="#e07a7a"/>'),
   lampe: fi('<path d="M13 6h14l3 9H10z" fill="#ffe08a"/><rect x="19" y="15" width="2" height="17" fill="#6b5a4a"/><ellipse cx="20" cy="34" rx="7" ry="2.5" fill="#6b5a4a"/>'),
-  gamelles: fi('<path d="M3 24h15l-2 7H5z" fill="#7fc7d9"/><ellipse cx="10.5" cy="24" rx="7.5" ry="2" fill="#a0714a"/><path d="M22 24h15l-2 7H24z" fill="#e8a0b0"/><ellipse cx="29.5" cy="24" rx="7.5" ry="2" fill="#bfe8f5"/>'),
+  bol: fi('<path d="M7 22h26l-3 11H10z" fill="#e8a0b0"/><ellipse cx="20" cy="22" rx="13" ry="3.4" fill="#c7798c"/><circle cx="14" cy="19" r="3" fill="#8b5a3c"/><circle cx="21" cy="17" r="3" fill="#8b5a3c"/><circle cx="27" cy="19" r="3" fill="#8b5a3c"/>'),
+  eau: fi('<path d="M7 22h26l-3 11H10z" fill="#7fc7d9"/><ellipse cx="20" cy="22" rx="13" ry="3.4" fill="#5aa9bd"/><ellipse cx="20" cy="21.5" rx="10" ry="2.4" fill="#bfe8f5"/>'),
   frigo: fi('<rect x="11" y="3" width="18" height="34" rx="3" fill="#e9f1f4" stroke="#b9c6cc" stroke-width="1.5"/><path d="M11 15h18" stroke="#b9c6cc" stroke-width="1.5"/><rect x="13.5" y="8" width="2" height="5" rx="1" fill="#9aa9b0"/><rect x="13.5" y="18" width="2" height="7" rx="1" fill="#9aa9b0"/><rect x="22" y="19" width="3" height="3" fill="#ff9fb0"/>'),
   evier: fi('<rect x="4" y="18" width="32" height="16" rx="2" fill="#f2ece2"/><rect x="3" y="15" width="34" height="4" rx="1.5" fill="#9aa7ad"/><rect x="9" y="15.5" width="12" height="2" fill="#c9d6dc"/><path d="M15 15V9h5" fill="none" stroke="#b0bcc2" stroke-width="2" stroke-linecap="round"/><path d="M20 21v11" stroke="#d7cdbd" stroke-width="1"/>'),
   cuisiniere: fi('<rect x="8" y="12" width="24" height="23" rx="2" fill="#f4f4f2" stroke="#d6d6d2" stroke-width="1"/><rect x="7" y="10" width="26" height="4" rx="1.5" fill="#3b3b40"/><circle cx="14" cy="9" r="2.5" fill="#1f1f22"/><circle cx="26" cy="9" r="2.5" fill="#1f1f22"/><rect x="11" y="19" width="18" height="11" rx="1.5" fill="#2c2f36"/><rect x="13" y="16" width="14" height="1.5" rx=".7" fill="#9aa9b0"/>'),
@@ -422,8 +427,8 @@ const FURN_ICON: Record<string, string> = {
 };
 /** Meubles proposés selon la pièce affichée. */
 const ROOM_CATALOG: Record<RoomId, Kind[]> = {
-  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'gamelles'],
-  cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'gamelles', 'plante', 'tapis'],
+  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau'],
+  cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'bol', 'eau', 'plante', 'tapis'],
   chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe'],
 };
 function updateGardenPanel() {
@@ -439,7 +444,7 @@ function updateGardenPanel() {
       const room = garden?.currentRoom() ?? 'salon';
       side.dataset.room = room;
       side.innerHTML = ROOM_CATALOG[room].map((k) => CATALOG.find((c) => c.k === k)!).map((c) => {
-        const st = meta.stock?.[c.k] ?? 0, can = st > 0 || meta.coins >= PRICE[c.k];
+        const st = meta.stock?.[c.k] ?? 0, have = (c.k === 'bol' || c.k === 'eau') && garden?.hasKind(c.k), can = !have && (st > 0 || meta.coins >= PRICE[c.k]);
         return `<button data-add="${c.k}" class="${can ? '' : 'poor'}" aria-label="${c.label}"><span class="ic">${FURN_ICON[c.k] ?? ''}</span><small class="${st ? 'stk' : ''}">${st ? '×' + st : PRICE[c.k] + coinIcon}</small></button>`;
       }).join('');
       side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => buyFurniture(b.dataset.add as Kind)));
@@ -622,7 +627,7 @@ function openSettings() {
     <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
     <label class="row"><span>Musique du salon</span><input type="checkbox" id="mus" ${meta.noMusic ? '' : 'checked'} /></label>
     <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
-    <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats pleins</button><button class="opt" id="dbgGift">Cadeau</button></span></div>
+    <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats pleins</button><button class="opt" id="dbgGift">Cadeau</button><button class="opt" id="dbgHungry">Affamés</button></span></div>
     <button class="danger" id="reset">Tout effacer</button>
   </div></div>`;
   const close = () => { m.innerHTML = ''; renderProfile(); };
@@ -640,6 +645,10 @@ function openSettings() {
   $('#dbgEarn').addEventListener('click', async () => {
     const t = Date.now() - EARN_CAP * EARN_MAX;
     meta = { ...meta, earnT: Object.fromEntries(cats.map((c) => [c.id, t])) }; await db.setMeta(meta); toast('Pièces prêtes dans le salon');
+  });
+  $('#dbgHungry').addEventListener('click', async () => {
+    const t = Date.now() - 2.9 * 3600e3;
+    meta = { ...meta, fed: Object.fromEntries(cats.map((c) => [c.id, { f: t, w: t }])), needT: Date.now() }; await db.setMeta(meta); toast('Les chats ont faim');
   });
   $('#dbgGift').addEventListener('click', async () => {
     meta = { ...meta, giftAt: 0 }; await db.setMeta(meta); toast('Un cadeau t’attend dans le salon');
@@ -695,6 +704,7 @@ function openDetail(id: string, backTo?: string) {
     <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
     <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">✏️</button></div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
+    <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k); return `<span class="nd ${k}${v < 0.15 ? ' low' : ''}">${NEED_ICON[k]}<i><b style="width:${Math.round(v * 100)}%"></b></i></span>`; }).join('')}</div>
     <div class="where"><span class="wl">Trouvé</span><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}">${p.icon}<small>${p.label}</small></button>`).join('')}</div></div>
     <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
     <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
@@ -738,7 +748,8 @@ function openDetail(id: string, backTo?: string) {
     await flushFx(c);
     cats = cats.filter((x) => x.id !== id);
     const { [id]: _gone, ...earnT } = meta.earnT ?? {};   // plus de minuterie de pièces pour un chat parti
-    meta = { ...meta, flushed: (meta.flushed ?? 0) + 1, earnT }; await db.setMeta(meta);
+    const { [id]: _fed, ...fed } = meta.fed ?? {};
+    meta = { ...meta, flushed: (meta.flushed ?? 0) + 1, earnT, fed }; await db.setMeta(meta);
     await db.delCat(id);
     void awardBadges();
     const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); }
@@ -902,10 +913,53 @@ function coinState(c: Cat): { n: number; used: number } {
 }
 const pendingCoins = (c: Cat) => coinState(c).n;
 const earnings = () => Object.fromEntries(cats.map((c) => [c.id, pendingCoins(c)]));
+// ---------- faim et soif : gamelles ----------
+const NEED_ICON: Record<NeedKind, string> = {
+  f: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18l-2 7H5z"/><path d="M8 9l1-2M12 8V5M16 9l-1-2"/></svg>',
+  w: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>',
+};
+/** Niveaux des chats et contenu des gamelles, pour le salon 3D. */
+function pushNeeds() {
+  if (!garden) return;
+  const b = bowlsOf(meta);
+  garden.setNeeds(levelsOf(meta, cats)); garden.setBowls({ f: b.food, w: b.water, cf: CAPS[b.lf], cw: CAPS[b.lw] });
+}
+/** Un chat a mangé ou bu : une portion de moins, et sa jauge repart pleine. */
+function onEat(id: string, k: NeedKind) {
+  const c = cats.find((x) => x.id === id), now = Date.now(); if (!c) return;
+  const b = bowlsOf(meta), prev = meta.fed?.[id] ?? { f: lastFed(meta, c, 'f'), w: lastFed(meta, c, 'w') };
+  meta = { ...meta, bowls: { ...(meta.bowls ?? {}), food: b.food - (k === 'f' ? 1 : 0), water: b.water - (k === 'w' ? 1 : 0), lf: b.lf, lw: b.lw }, fed: { ...(meta.fed ?? {}), [id]: { ...prev, [k]: now } } };
+  void db.setMeta(meta); pushNeeds(); garden?.setEarnings(earnings());
+}
+/** Toucher une gamelle : portions restantes, remplir (peu de pièces), ou la remplacer par une plus grande. */
+function openBowl(k: NeedKind) {
+  meta = settle(meta, cats, Date.now(), false);
+  const b = bowlsOf(meta), stock = stockOf(b, k), cap = capOf(b, k), lvl = k === 'f' ? b.lf : b.lw, m = $('#modal');
+  const up = lvl < CAPS.length - 1 ? UPGRADE[lvl + 1] : 0;
+  const set = async (food: number, water: number, lf: number, lw: number, cost: number) => {
+    meta = { ...meta, coins: meta.coins - cost, bowls: { ...(meta.bowls ?? {}), food, water, lf, lw } };
+    await db.setMeta(meta); updateHeader(); pushNeeds(); garden?.setEarnings(earnings()); sfx('place'); openBowl(k);
+  };
+  m.innerHTML = `<div class="overlay"><div class="sheet bowl">
+    <div class="bowl-ico ${k}">${NEED_ICON[k].replace(/width="22" height="22"/, 'width="44" height="44"')}</div>
+    <div class="bowl-bar"><i style="width:${(stock / cap) * 100}%"></i><b>${stock}/${cap}</b></div>
+    <div class="dbar">
+      <button class="primary" id="fill" ${stock >= cap || meta.coins < REFILL ? 'disabled' : ''}>Remplir · ${REFILL} ${coinIcon}</button>
+      ${up ? `<button class="opt big2" id="up" ${meta.coins < up ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M6 14l6-6 6 6"/></svg> ${CAPS[lvl + 1]} · ${up} ${coinIcon}</button>` : ''}
+      <button class="danger trash neutral" id="x" aria-label="Fermer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div></div></div>`;
+  const close = () => { m.innerHTML = ''; };
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+  $('#x').addEventListener('click', close);
+  $('#fill').addEventListener('click', () => void set(k === 'f' ? cap : b.food, k === 'w' ? cap : b.water, b.lf, b.lw, REFILL));
+  document.getElementById('up')?.addEventListener('click', () => void set(k === 'f' ? CAPS[lvl + 1] : b.food, k === 'w' ? CAPS[lvl + 1] : b.water, k === 'f' ? lvl + 1 : b.lf, k === 'w' ? lvl + 1 : b.lw, up));
+}
+
 /** Toutes les 30 s dans le salon : bulles de pièces à jour, et peut-être un nouveau cadeau. */
 function tickEco() {
   if (!garden || tab !== 'garden') return;
   if (giftsShownIn !== garden) { garden.setGifts(meta.gifts ?? []); giftsShownIn = garden; }   // cadeaux déjà par terre
+  meta = settle(meta, cats, Date.now(), false); void db.setMeta(meta); pushNeeds();
   garden.setEarnings(earnings());
   const gifts = meta.gifts ?? [];
   if (meta.giftAt === undefined) { meta = { ...meta, giftAt: Date.now() - GIFT_MS + 60e3 }; void db.setMeta(meta); }   // premier cadeau peu après la première visite
@@ -1007,6 +1061,12 @@ function questNudge() {
 (async () => {
   await db.init();
   [cats, meta] = await Promise.all([db.allCats(), db.getMeta()]);
+  // l'ancienne « gamelles » devient une gamelle de croquettes et une d'eau
+  const old = (meta.furniture ?? []).filter((p) => (p.k as string) === 'gamelles');
+  if (old.length) meta = { ...meta, furniture: (meta.furniture ?? []).flatMap((p) => ((p.k as string) === 'gamelles' ? [{ ...p, k: 'bol' as Kind }, { ...p, k: 'eau' as Kind, id: p.id + 'w', gz: p.gz + 2 }] : [p])) };
+  const sg = (meta.stock as Record<string, number> | undefined)?.gamelles;
+  if (sg) { const { gamelles: _g, ...rest } = meta.stock as Record<string, number>; meta = { ...meta, stock: { ...rest, bol: (rest.bol ?? 0) + sg, eau: (rest.eau ?? 0) + sg } }; }
+  meta = settle(meta, cats, Date.now(), true); void db.setMeta(meta);
   setMuted(!!meta.mute); setMusic(!meta.noMusic);
   syncQuests();
   renderShell();

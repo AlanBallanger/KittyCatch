@@ -4,7 +4,7 @@ import { mix, lum } from './color';
 export interface CatRig {
   group: THREE.Group; body: THREE.Group; torso: THREE.Mesh; head: THREE.Group;
   legs: THREE.Group[]; tail: THREE.Group[]; eyes: THREE.Group[];
-  pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff', number>;
+  pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff' | 'eat', number>;
 }
 
 /** Matière du chat : lisse (ombrage adouci), comme un petit jouet tout rond. */
@@ -95,10 +95,10 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const tipBall = new THREE.Mesh(ball(r1, 12, 8), bodyM); tipBall.position.y = SEG; bones[bones.length - 1].add(tipBall); // bout arrondi
   bones.forEach((bn, i) => { bn.rotation.x = angles[i]; tail.push(bn as unknown as THREE.Group); });
 
-  return { group, body, torso, head, legs, tail, eyes, pose: { sit: 0, wash: 0, stretch: 0, sleep: 0, look: 0, scruff: 0 } };
+  return { group, body, torso, head, legs, tail, eyes, pose: { sit: 0, wash: 0, stretch: 0, sleep: 0, look: 0, scruff: 0, eat: 0 } };
 }
 
-export type Act = '' | 'sit' | 'look' | 'wash' | 'stretch' | 'sleep' | 'held';
+export type Act = '' | 'sit' | 'look' | 'wash' | 'stretch' | 'sleep' | 'held' | 'eat';
 
 /**
  * walk : 0 (à l'arrêt) → 1 (marche) ; phase : cycle de marche ; t : temps ; act : action en cours (poses douces) ;
@@ -106,20 +106,20 @@ export type Act = '' | 'sit' | 'look' | 'wash' | 'stretch' | 'sleep' | 'held';
  */
 export function animateCat(r: CatRig, t: number, walk: number, phase: number, seed = 0, act: Act = '', dt = 0.016): void {
   const P = r.pose, k = 1 - Math.exp(-dt * 6);
-  const target = { sit: act === 'sit' || act === 'wash' || act === 'look' ? 1 : 0, wash: act === 'wash' ? 1 : 0, stretch: act === 'stretch' ? 1 : 0, sleep: act === 'sleep' ? 1 : 0, look: act === 'look' ? 1 : 0, scruff: act === 'held' ? 1 : 0 };
+  const target = { sit: act === 'sit' || act === 'wash' || act === 'look' ? 1 : 0, wash: act === 'wash' ? 1 : 0, stretch: act === 'stretch' ? 1 : 0, sleep: act === 'sleep' ? 1 : 0, look: act === 'look' ? 1 : 0, scruff: act === 'held' ? 1 : 0, eat: act === 'eat' ? 1 : 0 };
   (Object.keys(target) as (keyof typeof target)[]).forEach((n) => { P[n] += (target[n] - P[n]) * k; });
-  const w = walk * (1 - P.scruff) * (1 - P.sit) * (1 - P.sleep);
+  const w = walk * (1 - P.scruff) * (1 - P.sit) * (1 - P.sleep) * (1 - P.eat);
   const sitK = P.sit * (1 - P.sleep) * (1 - P.stretch);
 
   const breathe = 1 + Math.sin(t * (2.1 - P.sleep * 0.8) + seed) * (0.03 + 0.035 * P.sleep) * (1 - w * 0.6);
   r.torso.scale.y = (r.torso.userData.sy ?? 0.14) * breathe;
   const bob = Math.abs(Math.sin(phase)) * 0.018 * w;
   r.body.position.y = bob - 0.05 * sitK - 0.09 * P.sleep;
-  r.body.rotation.x = -0.32 * sitK + 0.25 * P.stretch;
+  r.body.rotation.x = -0.32 * sitK + 0.25 * P.stretch + 0.16 * P.eat;
   const hy = r.head.userData.hy ?? 0.43;
-  r.head.position.y = hy + bob + Math.sin(t * 2.1 + seed) * 0.004 - 0.06 * P.wash - 0.1 * P.stretch - 0.15 * P.sleep - 0.04 * sitK;
+  r.head.position.y = hy + bob + Math.sin(t * 2.1 + seed) * 0.004 - 0.06 * P.wash - 0.1 * P.stretch - 0.15 * P.sleep - 0.04 * sitK - 0.1 * P.eat - 0.012 * P.eat * Math.abs(Math.sin(t * 7));
   r.head.position.z = (r.head.position.z * 0 + (r.head.userData.hz ?? (r.head.userData.hz = r.head.position.z))) + 0.04 * P.stretch - 0.04 * P.sleep;
-  r.head.rotation.x = Math.sin(phase * 2) * 0.05 * w + (0.55 + Math.sin(t * 10) * 0.12) * P.wash + 0.55 * P.sleep + 0.8 * P.scruff;
+  r.head.rotation.x = Math.sin(phase * 2) * 0.05 * w + (0.55 + Math.sin(t * 10) * 0.12) * P.wash + 0.55 * P.sleep + 0.8 * P.scruff + (0.75 + Math.sin(t * 7) * 0.09) * P.eat;
   r.head.rotation.y = Math.sin(t * 1.1 + seed) * 0.8 * P.look;
 
   r.legs.forEach((l, i) => {

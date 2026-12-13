@@ -562,3 +562,20 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .shot { cursor:crosshair; }
 .shot .aim { position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; pointer-events:none; filter:drop-shadow(0 1px 3px rgba(0,0,0,.55)); animation:aimPulse 1.6s ease-in-out 2; }
 @keyframes aimPulse { 50% { transform:scale(1.25); } }
+
+/* faim et soif : jauges de la fiche, feuille d'une gamelle */
+.needs { display:flex; gap:12px; margin:2px 2px 0; }
+.nd { flex:1; display:flex; align-items:center; gap:7px; color:var(--soft); }
+.nd svg { flex:none; width:20px; height:20px; }
+.nd i { flex:1; height:11px; border-radius:99px; background:#f0e0cf; overflow:hidden; }
+.nd b { display:block; height:100%; border-radius:99px; background:#e8a0b0; }
+.nd.w b { background:#7fc7d9; }
+.nd.low { color:#ef7f6f; } .nd.low b { background:#ef7f6f; }
+.sheet.bowl { align-items:center; gap:16px; }
+.bowl-ico { width:76px; height:76px; border-radius:50%; display:grid; place-items:center; background:#fde4ea; color:#c7798c; margin:0 auto; }
+.bowl-ico.w { background:#dff1f6; color:#4f9fb4; }
+.bowl-bar { position:relative; height:26px; border-radius:99px; background:#f0e0cf; overflow:hidden; width:100%; }
+.bowl-bar i { display:block; height:100%; border-radius:99px; background:#e8a0b0; transition:width .25s; }
+.bowl-ico.w ~ .bowl-bar i { background:#7fc7d9; }
+.bowl-bar b { position:absolute; inset:0; display:grid; place-items:center; font-size:14px; font-weight:900; color:#4a3a3d; }
+.sheet.bowl .dbar button:disabled { opacity:.45; }

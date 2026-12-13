@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /** Grille de placement : 20 cm. Les positions sont en cases de 20 cm (centre du meuble). */
 export const GRID = 0.2;
 
-export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'gamelles'
+export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'bol' | 'eau'
   | 'frigo' | 'evier' | 'cuisiniere' | 'tablerepas' | 'lit' | 'armoire' | 'chevet' | 'commode';
 export interface Placed { id: string; k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
 
@@ -16,7 +16,8 @@ const LAYOUT: Omit<Placed, 'id'>[] = [
   { k: 'arbre', gx: 3, gz: 3, rot: 0 },       // coin du fond, à gauche
   { k: 'tapis', gx: 13, gz: 11, rot: 0 },
   { k: 'table', gx: 13, gz: 11, rot: 0 },
-  { k: 'gamelles', gx: 22, gz: 9, rot: 0 },
+  { k: 'bol', gx: 22, gz: 8, rot: 0 },        // gamelle de croquettes
+  { k: 'eau', gx: 22, gz: 10, rot: 0 },       // gamelle d'eau
   { k: 'panier', gx: 21, gz: 18, rot: 0 },
   { k: 'plante', gx: 3, gz: 21, rot: 0 },
 ];
@@ -25,7 +26,7 @@ export const defaultLayout = (): Placed[] => LAYOUT.map((p, i) => ({ ...p, id: `
 /** Meubles proposés dans « Agencer » (la fenêtre reste fixée au mur). room : n'apparaît qu'une fois cette pièce débloquée. */
 export const CATALOG: { k: Kind; label: string; room?: 'cuisine' | 'chambre' }[] = [
   { k: 'canape', label: 'Canapé' }, { k: 'table', label: 'Table basse' }, { k: 'tapis', label: 'Tapis' }, { k: 'arbre', label: 'Arbre à chat' },
-  { k: 'panier', label: 'Panier' }, { k: 'plante', label: 'Plante' }, { k: 'biblio', label: 'Bibliothèque' }, { k: 'lampe', label: 'Lampadaire' }, { k: 'gamelles', label: 'Gamelles' },
+  { k: 'panier', label: 'Panier' }, { k: 'plante', label: 'Plante' }, { k: 'biblio', label: 'Bibliothèque' }, { k: 'lampe', label: 'Lampadaire' }, { k: 'bol', label: 'Croquettes' }, { k: 'eau', label: 'Eau' },
   { k: 'frigo', label: 'Frigo', room: 'cuisine' }, { k: 'evier', label: 'Évier', room: 'cuisine' }, { k: 'cuisiniere', label: 'Cuisinière', room: 'cuisine' }, { k: 'tablerepas', label: 'Table à manger', room: 'cuisine' },
   { k: 'lit', label: 'Lit', room: 'chambre' }, { k: 'armoire', label: 'Armoire', room: 'chambre' }, { k: 'chevet', label: 'Table de nuit', room: 'chambre' }, { k: 'commode', label: 'Commode', room: 'chambre' },
 ];
@@ -41,7 +42,8 @@ export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
   plante: { w: 0.5, d: 0.5, block: true },
   biblio: { w: 1.2, d: 0.3, block: true },
   lampe: { w: 0.3, d: 0.3, block: true },
-  gamelles: { w: 0.5, d: 0.25, block: true },
+  bol: { w: 0.32, d: 0.32, block: true },
+  eau: { w: 0.32, d: 0.32, block: true },
   frigo: { w: 0.7, d: 0.7, block: true },
   evier: { w: 1.2, d: 0.6, block: true },
   cuisiniere: { w: 0.7, d: 0.6, block: true },
@@ -101,9 +103,13 @@ export function buildFurniture(k: Kind): THREE.Group {
       { const shade = cyl(0.1, 0.2, 0.3, '#ffe9b8', 8, 0, 1.5, 0, '#ffd37a'); shade.name = 'shade';
         g.add(cyl(0.14, 0.16, 0.04, '#5a4b40', 8, 0, 0.02, 0), cyl(0.02, 0.02, 1.4, '#6b5b4b', 5, 0, 0.72, 0), shade); }
       break;
-    case 'gamelles':
-      g.add(cyl(0.1, 0.08, 0.06, '#7fc7d9', 10, -0.12, 0.03, 0), cyl(0.085, 0.085, 0.02, '#8b5a3c', 10, -0.12, 0.065, 0),
-        cyl(0.1, 0.08, 0.06, '#e8a0b0', 10, 0.12, 0.03, 0), cyl(0.085, 0.085, 0.02, '#bfe8f5', 10, 0.12, 0.065, 0));
+    case 'bol': // gamelle de croquettes : le tas (« fill ») baisse quand elle se vide
+      { g.add(cyl(0.15, 0.11, 0.09, '#e8a0b0', 14, 0, 0.045, 0), cyl(0.125, 0.125, 0.01, '#c7798c', 14, 0, 0.092, 0));
+        const f = cyl(0.115, 0.125, 0.07, '#8b5a3c', 10, 0, 0.1, 0); f.name = 'fill'; g.add(f); }
+      break;
+    case 'eau': // gamelle d'eau : la surface (« fill ») descend quand elle se vide
+      { g.add(cyl(0.15, 0.11, 0.09, '#7fc7d9', 14, 0, 0.045, 0), cyl(0.125, 0.125, 0.01, '#5aa9bd', 14, 0, 0.092, 0));
+        const f = cyl(0.122, 0.122, 0.05, '#bfe8f5', 14, 0, 0.1, 0); f.name = 'fill'; g.add(f); }
       break;
     // ---------- cuisine ----------
     case 'frigo':
@@ -174,5 +180,5 @@ export function footprint(p: Placed) {
 export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52, tablerepas: 0.75, lit: 0.49, commode: 0.84, frigo: 1.8, armoire: 1.93, evier: 0.87 };
 
 /** Prix (pièces) de chaque meuble. */
-export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 150, table: 75, tapis: 60, arbre: 200, panier: 60, plante: 40, biblio: 120, lampe: 50, gamelles: 30,
+export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 150, table: 75, tapis: 60, arbre: 200, panier: 60, plante: 40, biblio: 120, lampe: 50, bol: 30, eau: 30,
   frigo: 180, evier: 120, cuisiniere: 140, tablerepas: 110, lit: 220, armoire: 170, chevet: 40, commode: 100 };

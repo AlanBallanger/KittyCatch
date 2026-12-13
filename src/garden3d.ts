@@ -5,6 +5,7 @@ import { meow, unlockAudio } from './meow';
 import { ambience, clockText, isNight } from './daycycle';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
+import { LOW, SEEK } from './needs';
 import { ROOM_SIZE, BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
 
 export { BASE_SIZE, key };
@@ -128,6 +129,10 @@ interface Agent {
   path: [number, number][];
   /** anti-blocage : meilleure distance à l'étape en cours, temps sans progrès, côté de contournement préféré */
   best: number; stuck: number; side: number;
+  /** pas de gamelle avant cet instant (la précédente était inaccessible) */
+  noNeedUntil?: number;
+  /** va manger (f) ou boire (w) : la gamelle visée, et vers où il regarde en mangeant */
+  need?: 'f' | 'w'; eatAt?: [number, number];
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; house: House; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
@@ -143,6 +148,10 @@ export interface GardenOpts {
   onGift?: (id: string, x: number, y: number) => void;
   /** réduction refusée : il n'y a plus de place pour les chats */
   onLimit?: () => void;
+  /** un chat a mangé (f) ou bu (w) à sa gamelle */
+  onEat?: (catId: string, k: 'f' | 'w') => void;
+  /** toucher une gamelle (hors mode Agencer) */
+  onBowl?: (k: 'f' | 'w') => void;
 }
 
 /** Halo vert doux autour d'un rectangle w × d (m) : le halo dépasse le meuble de ~12 cm, flou compris. */
@@ -560,7 +569,7 @@ export class Garden3D {
       const lt = LIGHT[p.k];
       if (lt && lamps < 6) { lamps++; const l = new THREE.PointLight(0xffcf8a, 0, lt.dist, 1.4); l.position.set(lt.x, lt.y, 0); l.userData.gain = lt.gain; g.add(l); }
     });
-    this.ambT = 99; this.placeClock();
+    this.ambT = 99; this.placeClock(); this.updateBowlFill();
     this.updateBlocks(); this.buildFOverlay(); this.ejectCats();
   }
   private updateBlocks() {
@@ -632,6 +641,7 @@ export class Garden3D {
   }
   selectedFurniture(): Placed | null { return this.items.find((p) => p.id === this.selId) ?? null; }
   furnitureCount() { return this.items.length; }
+  hasKind(k: Kind) { return this.items.some((p) => p.k === k); }
   private emitFurn() { this.o.onFurniture(this.items.map((p) => ({ ...p }))); }
   /** Ajoute un meuble à la place libre la plus proche du centre de la pièce affichée. */
   addFurniture(k: Kind): boolean {
@@ -745,7 +755,7 @@ export class Garden3D {
   setCats(cats: Cat[]) { this.syncCats(cats, false); }
   private syncCats(cats: Cat[], first: boolean) {
     const ids = new Set(cats.map((c) => c.id));
-    this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow, a.zz); const b = this.bubbles.get(id); if (b) { this.scene.remove(b); this.bubbles.delete(id); } this.agents.delete(id); } });
+    this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow, a.zz); const b = this.bubbles.get(id); if (b) { this.scene.remove(b); this.bubbles.delete(id); } (['f', 'w'] as const).forEach((k) => { const n = this.needIcons.get(`${id}:${k}`); if (n) { this.scene.remove(n); this.needIcons.delete(`${id}:${k}`); } }); this.agents.delete(id); } });
     cats.forEach((c) => {
       const sig = `${c.coat ?? ''}|${c.face ?? ''}|${c.body ?? ''}`;
       const base = 0.85 + ([...c.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40) / 100;
@@ -864,6 +874,64 @@ export class Garden3D {
     }
     return null;
   }
+  // ---------- faim et soif : icône au-dessus des chats presque à sec, gamelles qui se vident, chats qui vont manger ----------
+  private needs: Record<string, { f: number; w: number }> = {};
+  private bowlStock = { f: 0, w: 0, cf: 6, cw: 6 };
+  private needTex: Partial<Record<'f' | 'w', THREE.CanvasTexture>> = {};
+  private needIcons = new Map<string, THREE.Sprite>();
+  private pendBowl: { k: 'f' | 'w'; x: number; y: number; t: number } | null = null;
+  /** Niveau de faim (f) et de soif (w) de chaque chat, de 0 (vide) à 1 (plein). */
+  setNeeds(m: Record<string, { f: number; w: number }>) { this.needs = { ...m }; }
+  /** Portions restantes (f, w) et capacité (cf, cw) des gamelles. */
+  setBowls(b: { f: number; w: number; cf: number; cw: number }) { this.bowlStock = { ...b }; this.updateBowlFill(); }
+  private updateBowlFill() {
+    for (const p of this.items) {
+      if (p.k !== 'bol' && p.k !== 'eau') continue;
+      const fill = this.fMap.get(p.id)?.getObjectByName('fill') as THREE.Mesh | undefined; if (!fill) continue;
+      const f = p.k === 'bol', stock = f ? this.bowlStock.f : this.bowlStock.w, cap = f ? this.bowlStock.cf : this.bowlStock.cw;
+      const ratio = Math.max(0, Math.min(1, stock / Math.max(1, cap))), h = (fill.geometry as THREE.CylinderGeometry).parameters.height, k = 0.3 + 0.7 * ratio;
+      fill.visible = stock > 0; fill.scale.y = k; fill.position.y = 0.095 + (h * k) / 2;
+    }
+  }
+  private needTexture(k: 'f' | 'w') {
+    let t = this.needTex[k];
+    if (!t) {
+      const c = document.createElement('canvas'); c.width = c.height = 96;
+      const x = c.getContext('2d')!;
+      x.fillStyle = '#ffffff'; x.strokeStyle = '#ff9a76'; x.lineWidth = 7; x.beginPath(); x.arc(48, 48, 41, 0, Math.PI * 2); x.fill(); x.stroke();
+      if (k === 'f') {   // gamelle de croquettes
+        x.fillStyle = '#8b5a3c'; for (const [px, py] of [[36, 40], [48, 36], [60, 40], [42, 46], [54, 46]]) { x.beginPath(); x.arc(px, py, 6, 0, Math.PI * 2); x.fill(); }
+        x.fillStyle = '#e8a0b0'; x.beginPath(); x.moveTo(20, 48); x.quadraticCurveTo(48, 54, 76, 48); x.lineTo(68, 68); x.quadraticCurveTo(48, 76, 28, 68); x.closePath(); x.fill();
+      } else {           // goutte d'eau
+        x.fillStyle = '#5aa9bd'; x.beginPath(); x.moveTo(48, 18); x.bezierCurveTo(48, 18, 28, 44, 28, 58); x.arc(48, 58, 20, Math.PI, 0, true); x.bezierCurveTo(68, 44, 48, 18, 48, 18); x.fill();
+        x.fillStyle = 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(41, 58, 5, 0, Math.PI * 2); x.fill();
+      }
+      t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.needTex[k] = t;
+    }
+    return t;
+  }
+  private needIcon(id: string, k: 'f' | 'w') {
+    const key = `${id}:${k}`; let sp = this.needIcons.get(key);
+    if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.needTexture(k), transparent: true, depthWrite: false })); sp.renderOrder = 5; this.needIcons.set(key, sp); this.scene.add(sp); }
+    return sp;
+  }
+  /** Gamelle à rejoindre : la plus urgente parmi celles qui ont des portions, avec un point libre à côté. */
+  private pickNeed(a: Agent): { k: 'f' | 'w'; x: number; z: number; cx: number; cz: number; path: [number, number][] } | null {
+    const lv = this.needs[a.id]; if (!lv || a.perched || this.t < (a.noNeedUntil ?? 0)) return null;
+    const opts = (['f', 'w'] as const).filter((k) => lv[k] < SEEK && (k === 'f' ? this.bowlStock.f : this.bowlStock.w) > 0).sort((p, q) => lv[p] - lv[q]);
+    for (const k of opts) {
+      const it = this.items.find((p) => p.k === (k === 'f' ? 'bol' : 'eau')); if (!it) continue;
+      const cx = it.gx * GRID, cz = it.gz * GRID;
+      let best: [number, number] | null = null, bd = 1e9;
+      for (const r of [0.34, 0.46, 0.58]) for (let i = 0; i < 16; i++) {
+        const an = (i / 16) * Math.PI * 2, x = cx + Math.sin(an) * r, z = cz + Math.cos(an) * r;
+        if (!this.free(x, z)) continue;
+        const d = Math.hypot(x - a.x, z - a.z); if (d < bd) { bd = d; best = [x, z]; }
+      }
+      if (best) return { k, x: best[0], z: best[1], cx, cz, path: this.route(this.roomAt(a.x, a.z), this.roomAt(best[0], best[1])) };
+    }
+    return null;
+  }
   private bubbleFor(a: Agent): THREE.Sprite {
     let b = this.bubbles.get(a.id);
     if (!b) {
@@ -920,6 +988,10 @@ export class Garden3D {
   }
   /** Nouvelle destination ; si elle est dans une autre pièce, le chat passe par les portes (via le salon). */
   private retarget(a: Agent, quiet = false) {
+    // faim ou soif : direction la gamelle
+    const nd = a === this.held ? null : this.pickNeed(a);
+    if (nd) { a.tx = nd.x; a.tz = nd.z; a.path = nd.path; a.need = nd.k; a.eatAt = [nd.cx, nd.cz]; a.best = 1e9; a.stuck = 0; a.side = Math.random() < 0.5 ? 1 : -1; if (!quiet) a.wait = 0; return; }
+    a.need = undefined;
     // on préfère une destination atteignable en ligne droite (jusqu'à la porte si elle est dans une autre pièce)
     let x = 0, z = 0, path: [number, number][] = [];
     for (let i = 0; i < 10; i++) {
@@ -991,7 +1063,16 @@ export class Garden3D {
         const [gx, gz] = a.path[0] ?? [a.tx, a.tz];
         const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
         if (d < 0.1 && a.path.length) { a.path.shift(); a.best = 1e9; a.stuck = 0; }   // étape franchie (porte) : on continue
-        else if (d < 0.1) { this.idle(a); this.retarget(a, true); a.walk = Math.max(0, a.walk - dt * 4); }
+        else if (d < 0.1) {
+          const k = a.need, stock = k === 'f' ? this.bowlStock.f : this.bowlStock.w;
+          if (k && stock > 0) {     // arrivé à la gamelle : il mange ou boit un moment
+            a.need = undefined; a.act = 'eat'; a.wait = 3.2 + Math.random();
+            if (a.eatAt) a.faceYaw = Math.atan2(a.eatAt[0] - a.x, a.eatAt[1] - a.z);
+            if (k === 'f') this.bowlStock.f--; else this.bowlStock.w--;
+            this.updateBowlFill(); this.o.onEat?.(a.id, k);
+          } else { this.idle(a); this.retarget(a, true); }
+          a.walk = Math.max(0, a.walk - dt * 4);
+        }
         else {
           const speed = 0.42, step = speed * dt;
           const ok = (x: number, z: number) => (a.perched ? this.inGarden(x, z) : this.free(x, z)) && this.passable(a.x, a.z, x, z);
@@ -1007,7 +1088,7 @@ export class Garden3D {
           }
           // pas de progrès vers l'étape depuis un moment (coincé contre un meuble, un mur, un autre chat) : il renonce
           if (d < a.best - 0.04) { a.best = d; a.stuck = 0; } else a.stuck += dt;
-          if (!moved || a.stuck > 1.6) { this.retarget(a, true); a.wait = 0.5 + Math.random() * 0.8; a.act = 'sit'; continue; }
+          if (!moved || a.stuck > 1.6) { if (a.need) a.noNeedUntil = this.t + 45; this.retarget(a, true); a.wait = 0.5 + Math.random() * 0.8; a.act = 'sit'; continue; }
           // il regarde là où il marche (et non l'objectif derrière l'obstacle)
           let dy = heading - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           a.yaw += dy * Math.min(1, dt * 7);
@@ -1039,6 +1120,14 @@ export class Garden3D {
         b.visible = show;
         if (show) { b.scale.setScalar(0.2 + Math.min(0.08, earned * 0.01)); b.position.set(a.x, y + 0.74 + Math.sin(this.t * 2.4 + a.seed) * 0.03, a.z); }
       }
+      // icône de faim / soif, seulement quand la jauge est presque vide
+      const lv = this.needs[a.id], low = (['f', 'w'] as const).filter((k) => lv && lv[k] < LOW);
+      (['f', 'w'] as const).forEach((k) => {
+        const key = `${a.id}:${k}`, on = low.includes(k) && a !== this.held && !this.expand && !this.layout;
+        if (!on && !this.needIcons.has(key)) return;
+        const sp = this.needIcon(a.id, k); sp.visible = on;
+        if (on) { const side = low.length > 1 ? (k === 'f' ? -0.11 : 0.11) : 0; sp.scale.setScalar(0.19); sp.position.set(a.x + side, y + 0.74 + (earned > 0 ? 0.2 : 0) + Math.sin(this.t * 3 + a.seed) * 0.02, a.z); }
+      });
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
       // « z » au-dessus d'un chat endormi
@@ -1088,12 +1177,15 @@ export class Garden3D {
       // appui long : le chat est saisi par la peau du cou ; avant, la vue peut encore bouger (toucher bref = pas de saisie)
       clearTimeout(this.holdTimer);
       this.holdTimer = window.setTimeout(() => this.grab(e.pointerId), 380);
+    } else {
+      const fid = this.pickFurniture(e), it = fid ? this.items.find((p) => p.id === fid) : null;
+      if (it && (it.k === 'bol' || it.k === 'eau')) this.pendBowl = { k: it.k === 'bol' ? 'f' : 'w', x: e.clientX, y: e.clientY, t: performance.now() };
     }
   }
   private grab(pointerId: number) {
     const pd = this.pending;
     if (!pd || this.held) return;
-    this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined;
+    this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined; pd.a.need = undefined;
     const h0 = this.ground3({ clientX: pd.x, clientY: pd.y }, HOLD_Y);
     this.grabOff = h0 ? { x: pd.a.x - h0.x, z: pd.a.z - h0.z } : { x: 0, z: 0 };
     this.controls.enabled = false;
@@ -1146,6 +1238,8 @@ export class Garden3D {
     this.ids.delete(e.pointerId);
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
+    const pb = this.pendBowl; this.pendBowl = null;
+    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { this.o.onBowl?.(pb.k); return; }
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
       clearTimeout(this.holdTimer);
