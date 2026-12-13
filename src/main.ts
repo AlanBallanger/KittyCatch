@@ -4,7 +4,7 @@ import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d'
 import { Garden3D, totalCost, type Gift } from './garden3d';
 import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
-import { FAMILIES, familyById, sampleImage, mix } from './color';
+import { FAMILIES, familyById, sampleImage, sampleAt, mix } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted, sfx } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
@@ -260,22 +260,21 @@ async function newCat(blob: Blob, skipCheck = false) {
   URL.revokeObjectURL(snap);
   if (!keep) { renderScreen(); return; }
   if (!sampled) { m.innerHTML = ''; toast('Image illisible, réessaie.'); renderScreen(); return; }
-  const s = sampled;
+  const s = { ...sampled };
   let name = suggestName(s.family, cats.map((c) => c.name));
   const eyes = randomEyes();
   const url = URL.createObjectURL(s.thumb);
-  const fam = familyById(s.family);
-  const fresh = !meta.families.includes(s.family);
+  let fam = familyById(s.family), fresh = !meta.families.includes(s.family);
   const num = meta.nextNum;
   m.innerHTML = `
     <div class="overlay"><div class="sheet detail">
-      <div class="shot"><img src="${url}" alt="" /><div class="guide"></div></div>
+      <div class="shot" id="shot"><img src="${url}" alt="" /><div class="guide"></div><i class="aim" id="aim" style="left:50%;top:50%"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><circle cx="16" cy="16" r="9"/><path d="M16 2v6M16 24v6M2 16h6M24 16h6"/></svg></i></div>
       <div class="found big">
         <div class="mini">${catImg(s.hex, eyes, 170)}</div>
         <div class="finfo">
           <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" aria-label="Nom" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
-          <div class="fcoat"><span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b></div>
-          <div class="fmeta"><small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}</div>
+          <div class="fcoat" id="fcoat"><span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b></div>
+          <div class="fmeta" id="fmeta"><small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}</div>
         </div>
       </div>
       <div id="traits">${picker('court', 'ronde', 'moyen', s.hex)}</div>
@@ -285,7 +284,32 @@ async function newCat(blob: Blob, skipCheck = false) {
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
   let coat: Coat = 'court', face: Face = 'ronde', body: Body = 'moyen';
-  bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body }); });
+  const bindTraits = () => bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body }); });
+  bindTraits();
+  // toucher la photo : on mesure la couleur du pelage à cet endroit (le fond ne fausse plus le résultat)
+  let aimBusy = false;
+  $('#shot').addEventListener('click', async (e) => {
+    // la photo est « contain » dans son cadre : on retrouve le rectangle réellement occupé par l'image
+    const el = $<HTMLImageElement>('#shot img'), box = el.getBoundingClientRect(), sh = $('#shot').getBoundingClientRect();
+    const k = Math.min(box.width / el.naturalWidth, box.height / el.naturalHeight), iw = el.naturalWidth * k, ih = el.naturalHeight * k;
+    const ix = box.left + (box.width - iw) / 2, iy = box.top + (box.height - ih) / 2;
+    const fx = (e.clientX - ix) / iw, fy = (e.clientY - iy) / ih;
+    if (aimBusy || fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
+    aimBusy = true;
+    const aim = $('#aim'); aim.style.left = `${e.clientX - sh.left}px`; aim.style.top = `${e.clientY - sh.top}px`;
+    try {
+      const r = await sampleAt(s.thumb, fx, fy);
+      const auto = input.value === name;
+      s.hex = r.hex;
+      if (r.family !== s.family) { s.family = r.family; fam = familyById(r.family); fresh = !meta.families.includes(r.family); if (auto) { name = suggestName(s.family, cats.map((c) => c.name)); input.value = name; } }
+      $('#fcoat').innerHTML = `<span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b>`;
+      $('#fmeta').innerHTML = `<small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}`;
+      $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body });
+      $('#traits').innerHTML = picker(coat, face, body, s.hex); bindTraits();
+      const add = document.getElementById('add'); if (add && !add.hasAttribute('disabled')) add.innerHTML = `Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}`;
+      sfx('tap', { gain: 0.4 });
+    } finally { aimBusy = false; }
+  });
   $('#dice').addEventListener('click', () => { name = suggestName(s.family, cats.map((c) => c.name), input.value); input.value = name; });
   $('#cancel').addEventListener('click', () => { URL.revokeObjectURL(url); m.innerHTML = ''; renderScreen(); });
   $('#add').addEventListener('click', async () => {

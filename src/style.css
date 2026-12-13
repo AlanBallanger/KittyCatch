@@ -557,3 +557,8 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .dcard.locked { background:rgba(255,255,255,.35); border:3px dashed #dccab5; box-shadow:none; }
 .dcard.locked b { font-size:16px; }
 .dcard.locked .art { opacity:1; filter:brightness(0) opacity(.18); }
+
+/* viseur : toucher la photo pour mesurer la couleur du pelage */
+.shot { cursor:crosshair; }
+.shot .aim { position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; pointer-events:none; filter:drop-shadow(0 1px 3px rgba(0,0,0,.55)); animation:aimPulse 1.6s ease-in-out 2; }
+@keyframes aimPulse { 50% { transform:scale(1.25); } }

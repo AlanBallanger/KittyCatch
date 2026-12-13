@@ -52,6 +52,8 @@ export function familyOf(rgb: RGB): string {
     if (s > 0.5) return 'roux';
     return l < 0.5 ? 'brun' : 'creme';
   }
+  // un poil blanc ou gris sous un ciel ou une ombre bleutée reste un poil blanc ou gris : seuls les vrais violets, roses ou verts vifs sont « fantaisie »
+  if (h >= 180 && h <= 270 && s < 0.55) return l > 0.78 ? 'blanc' : l < 0.25 ? 'noir' : 'gris';
   return s < 0.25 ? 'gris' : 'fantaisie';
 }
 
@@ -71,31 +73,16 @@ async function toBitmap(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
 
 export interface Sample { hex: string; family: string; thumb: Blob }
 
-/**
- * Couleur majoritaire de la zone centrale (50 % de la largeur et de la hauteur).
- * Pas d'IA : quantification en 6 niveaux par canal, on prend le seau le plus peuplé,
- * puis on moyenne tous les pixels proches de cette couleur.
- */
-export async function sampleImage(blob: Blob): Promise<Sample> {
-  const bmp = await toBitmap(blob);
-  const W = 'width' in bmp ? bmp.width : 1, H = 'height' in bmp ? bmp.height : 1;
-
-  // miniature pour la sauvegarde (côté max 480)
-  const k = Math.min(1, 480 / Math.max(W, H));
-  const tc = document.createElement('canvas');
-  tc.width = Math.max(1, Math.round(W * k)); tc.height = Math.max(1, Math.round(H * k));
-  tc.getContext('2d')!.drawImage(bmp, 0, 0, tc.width, tc.height);
-  const thumb: Blob = await new Promise((res) => tc.toBlob((b) => res(b!), 'image/jpeg', 0.82));
-
-  // zone centrale réduite pour l'analyse
-  const cw = Math.round(W * 0.5), ch = Math.round(H * 0.5);
+/** Couleur majoritaire d'une zone (centre fx,fy en fraction de l'image, demi-côté = part de la largeur). */
+function dominant(bmp: ImageBitmap | HTMLImageElement, W: number, H: number, fx: number, fy: number, half: number): { hex: string; family: string } {
+  const cw = Math.max(8, Math.round(W * half * 2)), ch = Math.max(8, Math.round(H * half * 2 * (W / H)));
+  const sx = Math.min(W - 1, Math.max(0, Math.round(W * fx - cw / 2))), sy = Math.min(H - 1, Math.max(0, Math.round(H * fy - ch / 2)));
   const sk = Math.min(1, 140 / Math.max(cw, ch));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(cw * sk)); c.height = Math.max(1, Math.round(ch * sk));
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
-  ctx.drawImage(bmp, Math.round(W * 0.25), Math.round(H * 0.25), cw, ch, 0, 0, c.width, c.height);
+  ctx.drawImage(bmp, sx, sy, Math.min(cw, W - sx), Math.min(ch, H - sy), 0, 0, c.width, c.height);
   const data = ctx.getImageData(0, 0, c.width, c.height).data;
-
   const counts = new Map<number, number>();
   const sums = new Map<number, [number, number, number]>();
   for (let i = 0; i < data.length; i += 4) {
@@ -117,5 +104,35 @@ export async function sampleImage(blob: Blob): Promise<Sample> {
     if (d < 55) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
   }
   const rgb: RGB = n ? [r / n, g / n, b / n] : m;
-  return { hex: rgbToHex(rgb), family: familyOf(rgb), thumb };
+  const family = familyOf(rgb);
+  // noir, blanc et gris n'ont pas de teinte : on retire la dominante bleutée du ciel ou de l'ombre
+  const grey = Math.round(0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]);
+  const hex = family === 'noir' || family === 'blanc' ? FAMILIES.find((f) => f.id === family)!.hex : family === 'gris' ? rgbToHex([grey, grey, grey]) : rgbToHex(rgb);
+  return { hex, family };
+}
+
+/** Couleur du pelage à l'endroit touché sur la photo (fx, fy en fraction de l'image). */
+export async function sampleAt(blob: Blob, fx: number, fy: number): Promise<{ hex: string; family: string }> {
+  const bmp = await toBitmap(blob);
+  return dominant(bmp, 'width' in bmp ? bmp.width : 1, 'height' in bmp ? bmp.height : 1, fx, fy, 0.06);
+}
+
+/**
+ * Couleur majoritaire de la zone centrale (50 % de la largeur et de la hauteur).
+ * Pas d'IA : quantification en 6 niveaux par canal, on prend le seau le plus peuplé,
+ * puis on moyenne tous les pixels proches de cette couleur.
+ */
+export async function sampleImage(blob: Blob): Promise<Sample> {
+  const bmp = await toBitmap(blob);
+  const W = 'width' in bmp ? bmp.width : 1, H = 'height' in bmp ? bmp.height : 1;
+
+  // miniature pour la sauvegarde (côté max 480)
+  const k = Math.min(1, 480 / Math.max(W, H));
+  const tc = document.createElement('canvas');
+  tc.width = Math.max(1, Math.round(W * k)); tc.height = Math.max(1, Math.round(H * k));
+  tc.getContext('2d')!.drawImage(bmp, 0, 0, tc.width, tc.height);
+  const thumb: Blob = await new Promise((res) => tc.toBlob((b) => res(b!), 'image/jpeg', 0.82));
+
+  const { hex, family } = dominant(bmp, W, H, 0.5, 0.5, 0.25);
+  return { hex, family, thumb };
 }
