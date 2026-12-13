@@ -40,8 +40,9 @@ export async function isCat(blob: Blob, timeoutMs = 8000): Promise<boolean | nul
     // plusieurs cadrages : image entière écrasée, centre, et un carré à chaque bout de la longueur.
     // Un petit chat sur un toit ou au bord du cadre n'est pas toujours au centre.
     const crops: [number, number, number, number][] = [[0, 0, W, H], [(W - S) / 2, (H - S) / 2, S, S]];
-    if (W > H * 1.15) crops.push([0, 0, S, S], [W - S, 0, S, S]);
-    else if (H > W * 1.15) crops.push([0, 0, S, S], [0, H - S, S, S]);
+    // grille de 3 x 3 petits cadrages : un chat lointain (sur un toit, au fond d'un jardin) devient grand dans l'un d'eux
+    const T = S * 0.55;
+    for (const fy of [0, 0.5, 1]) for (const fx of [0, 0.5, 1]) crops.push([(W - T) * fx, (H - T) * fy, T, T]);
     const c = document.createElement('canvas');
     c.width = c.height = 224;
     const ctx = c.getContext('2d')!;
@@ -57,7 +58,7 @@ export async function isCat(blob: Blob, timeoutMs = 8000): Promise<boolean | nul
       const cat = CAT_IDS.reduce((a, i) => a + p[i], 0);
       const top5 = [...p].map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]).slice(0, 5);
       // un chat dans le top 5, ou une probabilité cumulée raisonnable, sur au moins un cadrage
-      if (cat > 0.12 || top5.some(([v, i]) => CAT_IDS.includes(i) && v > 0.04)) return true;
+      if (cat > 0.07 || top5.some(([v, i]) => CAT_IDS.includes(i) && v > 0.025)) return true;
     }
     return false;
   })();

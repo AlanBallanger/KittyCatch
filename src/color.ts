@@ -74,7 +74,7 @@ async function toBitmap(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
 export interface Sample { hex: string; family: string; thumb: Blob }
 
 /** Couleur majoritaire d'une zone (centre fx,fy en fraction de l'image, demi-côté = part de la largeur). */
-function dominant(bmp: ImageBitmap | HTMLImageElement, W: number, H: number, fx: number, fy: number, half: number): { hex: string; family: string } {
+function dominant(bmp: ImageBitmap | HTMLImageElement, W: number, H: number, fx: number, fy: number, half: number, bg?: Set<number>): { hex: string; family: string } {
   const cw = Math.max(8, Math.round(W * half * 2)), ch = Math.max(8, Math.round(H * half * 2 * (W / H)));
   const sx = Math.min(W - 1, Math.max(0, Math.round(W * fx - cw / 2))), sy = Math.min(H - 1, Math.max(0, Math.round(H * fy - ch / 2)));
   const sk = Math.min(1, 140 / Math.max(cw, ch));
@@ -83,9 +83,15 @@ function dominant(bmp: ImageBitmap | HTMLImageElement, W: number, H: number, fx:
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(bmp, sx, sy, Math.min(cw, W - sx), Math.min(ch, H - sy), 0, 0, c.width, c.height);
   const data = ctx.getImageData(0, 0, c.width, c.height).data;
+  // pixels du fond (ciel, mur, sol…) ignorés, sauf s'il ne reste presque rien
+  const coarse = (r: number, g: number, b: number) => (r >> 6) * 16 + (g >> 6) * 4 + (b >> 6);
+  let keep = data.length / 4;
+  if (bg?.size) { keep = 0; for (let i = 0; i < data.length; i += 4) if (!bg.has(coarse(data[i], data[i + 1], data[i + 2]))) keep++; }
+  const skipBg = !!bg?.size && keep > (data.length / 4) * 0.06;
   const counts = new Map<number, number>();
   const sums = new Map<number, [number, number, number]>();
   for (let i = 0; i < data.length; i += 4) {
+    if (skipBg && bg!.has(coarse(data[i], data[i + 1], data[i + 2]))) continue;
     const key = Math.floor(data[i] / 43) * 36 + Math.floor(data[i + 1] / 43) * 6 + Math.floor(data[i + 2] / 43);
     counts.set(key, (counts.get(key) ?? 0) + 1);
     const s = sums.get(key) ?? [0, 0, 0];
@@ -100,6 +106,7 @@ function dominant(bmp: ImageBitmap | HTMLImageElement, W: number, H: number, fx:
   // affinage : moyenne de tous les pixels proches de la couleur dominante
   let r = 0, g = 0, b = 0, n = 0;
   for (let i = 0; i < data.length; i += 4) {
+    if (skipBg && bg!.has(coarse(data[i], data[i + 1], data[i + 2]))) continue;
     const d = Math.hypot(data[i] - m[0], data[i + 1] - m[1], data[i + 2] - m[2]);
     if (d < 55) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
   }
@@ -109,6 +116,21 @@ function dominant(bmp: ImageBitmap | HTMLImageElement, W: number, H: number, fx:
   const grey = Math.round(0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]);
   const hex = family === 'noir' || family === 'blanc' ? FAMILIES.find((f) => f.id === family)!.hex : family === 'gris' ? rgbToHex([grey, grey, grey]) : rgbToHex(rgb);
   return { hex, family };
+}
+
+/** Couleurs du fond : celles qui occupent une bonne part du pourtour de la photo (ciel, mur, sol). Un chat touche rarement tous les bords. */
+function borderColors(bmp: ImageBitmap | HTMLImageElement, W: number, H: number): Set<number> {
+  const n = 64, c = document.createElement('canvas'); c.width = n; c.height = Math.max(8, Math.round((n * H) / W));
+  const ctx = c.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data, m = Math.max(2, Math.round(c.width * 0.12));
+  const cnt = new Map<number, number>(); let tot = 0;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    if (x >= m && x < c.width - m && y >= m && y < c.height - m) continue;
+    const i = (y * c.width + x) * 4, k = (d[i] >> 6) * 16 + (d[i + 1] >> 6) * 4 + (d[i + 2] >> 6);
+    cnt.set(k, (cnt.get(k) ?? 0) + 1); tot++;
+  }
+  const bg = new Set<number>(); cnt.forEach((v, k) => { if (v / tot > 0.1) bg.add(k); });
+  return bg;
 }
 
 /** Couleur du pelage à l'endroit touché sur la photo (fx, fy en fraction de l'image). */
@@ -133,6 +155,6 @@ export async function sampleImage(blob: Blob): Promise<Sample> {
   tc.getContext('2d')!.drawImage(bmp, 0, 0, tc.width, tc.height);
   const thumb: Blob = await new Promise((res) => tc.toBlob((b) => res(b!), 'image/jpeg', 0.82));
 
-  const { hex, family } = dominant(bmp, W, H, 0.5, 0.5, 0.25);
+  const { hex, family } = dominant(bmp, W, H, 0.5, 0.5, 0.25, borderColors(bmp, W, H));
   return { hex, family, thumb };
 }
