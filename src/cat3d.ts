@@ -7,8 +7,12 @@ export interface CatRig {
   pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff' | 'eat', number>;
 }
 
-/** Matière du chat : lisse (ombrage adouci), comme un petit jouet tout rond. */
-const soft = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.88, metalness: 0 });
+/** Ombrage « dessin animé » : dégradé à 3 paliers, avec un fin contour sombre autour de chaque forme. */
+const GRAD = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([95, 170, 255]), 3, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+})();
+const soft = (c: string) => new THREE.MeshToonMaterial({ color: c, gradientMap: GRAD });
 // formes arrondies : assez de faces pour être lisses, assez peu pour rester légères (~3 000 triangles par chat)
 const ball = (r: number, w = 18, h = 12) => new THREE.SphereGeometry(r, w, h);
 const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, Math.max(0.005, len), 3, 9);
@@ -30,14 +34,22 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const bodyM = soft(nu ? mix(hex, '#f2b3ab', 0.25) : hex);
   const lightM = soft(mix(hex, '#ffffff', dark ? 0.25 : 0.5));
   const pinkM = soft('#f19ab0');
-  const pupilM = soft('#241519');
-  const eyeM = new THREE.MeshStandardMaterial({ color: eyeHex, roughness: 0.35, emissive: eyeHex, emissiveIntensity: 0.25 });
+  const inkM = new THREE.MeshBasicMaterial({ color: mix(hex, '#1c1013', dark ? 0.9 : 0.7), side: THREE.BackSide });
+  /** Contour : coque légèrement agrandie (face arrière seule), d'épaisseur constante (w mètres). */
+  const inked = <T extends THREE.Mesh>(m: T, w = 0.0085): T => {
+    m.geometry.computeBoundingBox();
+    const bb = m.geometry.boundingBox!, f = (lo: number, hi: number, sc: number) => 1 + w / Math.max(1e-3, ((hi - lo) / 2) * Math.abs(sc));
+    const h = new THREE.Mesh(m.geometry, inkM);
+    h.scale.set(f(bb.min.x, bb.max.x, m.scale.x), f(bb.min.y, bb.max.y, m.scale.y), f(bb.min.z, bb.max.z, m.scale.z));
+    h.userData.hull = true; m.add(h); return m;
+  };
   const group = new THREE.Group(); group.rotation.order = 'YXZ';
 
   const body = new THREE.Group();
   const torso = new THREE.Mesh(ball(1, 22, 14), bodyM);
   const ts = long ? [0.17, 0.16, 0.27] : nu ? [0.13, 0.12, 0.24] : [0.15, 0.14, 0.25];
   torso.scale.set(ts[0] * BM[0], ts[1] * BM[1], ts[2] * BM[2]); torso.userData.sy = ts[1] * BM[1]; torso.position.set(0, 0.24 + lift, 0);
+  inked(torso, 0.009);
   const belly = new THREE.Mesh(ball(1, 14, 9), lightM);
   belly.scale.set(0.1 * BM[0], 0.06, 0.17 * BM[2]); belly.position.set(0, 0.17 + lift, 0.03);
   body.add(torso, belly);
@@ -50,25 +62,47 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     const r = 0.041 * lt;
     const leg = new THREE.Mesh(capsule(r, 0.17 * ll - 2 * r), bodyM); leg.position.y = -0.085 * ll;
     const paw = new THREE.Mesh(ball(0.05, 12, 8), lightM); paw.position.set(0, -0.165 * ll, 0.016); paw.scale.set(1, 0.6, 1.1);
-    g.add(leg, paw); group.add(g); legs.push(g);
+    g.add(inked(leg, 0.007), inked(paw, 0.006)); group.add(g); legs.push(g);
   }
 
   const head = new THREE.Group(); head.position.set(0, 0.43 + lift, 0.2 * BM[2] + (BM[2] - 1) * 0.1); head.userData.hy = 0.43 + lift; if (bd === 'costaud') head.scale.setScalar(1.1);
   const skull = new THREE.Mesh(ball(0.17, 22, 16), bodyM); skull.scale.set(plate ? 1.2 : tri ? 0.98 : 1.15, tri ? 0.92 : 0.95, plate ? 0.85 : tri ? 1.15 : 1);
   const muzzle = new THREE.Mesh(ball(0.075, 14, 10), lightM); if (plate) { muzzle.position.set(0, -0.035, 0.115); muzzle.scale.set(1.3, 0.75, 0.5); } else if (tri) { muzzle.position.set(0, -0.05, 0.16); muzzle.scale.set(0.85, 0.75, 1.1); } else { muzzle.position.set(0, -0.045, 0.14); muzzle.scale.set(1.25, 0.8, 0.9); }
   const nose = new THREE.Mesh(ball(0.02, 10, 7), pinkM); nose.position.set(0, plate ? 0.005 : -0.005, plate ? 0.16 : tri ? 0.235 : 0.208); nose.scale.set(1.2, 0.75, 0.8);
+  inked(skull, 0.01);
   head.add(skull, muzzle, nose);
+  // repères à la surface du crâne (yeux, joues, moustaches)
+  const Rx = 0.17 * (plate ? 1.2 : tri ? 0.98 : 1.15), Ry = 0.17 * (tri ? 0.92 : 0.95), Rz = 0.17 * (plate ? 0.85 : tri ? 1.15 : 1);
+  const sz = (x: number, y: number) => Rz * Math.sqrt(Math.max(0, 1 - (x / Rx) ** 2 - (y / Ry) ** 2));
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.0035, 6, 12, Math.PI), soft('#7a4a52'));
+  mouth.position.set(0, nose.position.y - 0.028, nose.position.z - 0.012); mouth.rotation.z = Math.PI; mouth.scale.set(1.3, 0.9, 1);
+  head.add(mouth);
 
   const eyes: THREE.Group[] = [];
+  const ex = plate ? 0.095 : tri ? 0.08 : 0.09, ey = plate ? -0.005 : 0.0;
   for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.14, 10), bodyM); ear.position.set(s * 0.105, nu ? 0.175 : 0.16, -0.01); ear.rotation.z = -s * 0.28; if (nu) ear.scale.setScalar(1.5); else if (tri) ear.scale.setScalar(1.3);
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.095, 10), pinkM); inner.position.set(s * 0.105, nu ? 0.165 : 0.15, 0.022); inner.rotation.z = -s * 0.28; if (nu) inner.scale.setScalar(1.5); else if (tri) inner.scale.setScalar(1.3);
-    const eg = new THREE.Group(); eg.position.set(s * 0.078, plate ? 0.01 : 0.02, plate ? 0.128 : tri ? 0.17 : 0.148); eg.userData.s = plate ? 1.15 : 1; eg.scale.setScalar(eg.userData.s);
-    const e = new THREE.Mesh(ball(0.038, 14, 10), eyeM); e.scale.z = 0.5;
-    const p = new THREE.Mesh(ball(0.02, 10, 8), pupilM); p.position.z = 0.014; p.scale.set(0.6, 1.3, 0.5);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.009, 4, 4), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl.position.set(-0.012, 0.016, 0.026);
-    eg.add(e, p, hl); eg.lookAt(s * 0.078 + s * 0.15, 0.02, 1);
-    head.add(ear, inner, eg); eyes.push(eg);
+    const k = nu ? 1.5 : tri ? 1.3 : 1;
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.14, 10), bodyM); ear.position.set(s * 0.105, nu ? 0.175 : 0.16, -0.01); ear.rotation.z = -s * 0.28; ear.scale.setScalar(k);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.095, 10), pinkM); inner.position.set(s * 0.105, nu ? 0.165 : 0.15, 0.022); inner.rotation.z = -s * 0.28; inner.scale.setScalar(k);
+    // grands yeux brillants
+    const eg = new THREE.Group(); eg.position.set(s * ex, ey, sz(ex, ey) - 0.012); eg.userData.s = plate ? 1.1 : 1; eg.scale.setScalar(eg.userData.s);
+    const iris = new THREE.Mesh(ball(0.05, 16, 12), soft(eyeHex)); iris.scale.set(1, 1.18, 0.5);
+    const pupil = new THREE.Mesh(ball(0.03, 12, 10), new THREE.MeshBasicMaterial({ color: '#1a0f12' })); pupil.position.z = 0.014; pupil.scale.set(0.62, 1.2, 0.5);
+    const hl = new THREE.Mesh(ball(0.015, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl.position.set(-0.016, 0.026, 0.03);
+    const hl2 = new THREE.Mesh(ball(0.007, 6, 5), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl2.position.set(0.016, -0.02, 0.03);
+    eg.add(iris, pupil, hl, hl2); eg.lookAt(s * ex + s * 0.15, ey, 1);
+    // joues roses
+    const cx = ex + 0.045, cy = ey - 0.045;
+    const blush = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), new THREE.MeshBasicMaterial({ color: '#ff8fa8', transparent: true, opacity: 0.5, depthWrite: false }));
+    blush.position.set(s * cx, cy, sz(cx, cy) - 0.003); blush.lookAt(s * (cx + 0.2), cy, blush.position.z + 0.12); blush.scale.set(1.25, 0.8, 1);
+    // moustaches
+    for (let i = 0; i < 3; i++) {
+      const piv = new THREE.Group(); piv.position.set(s * 0.075, -0.052 + (i - 1) * 0.012, sz(0.075, -0.052) - 0.02);
+      piv.rotation.y = s * 0.45; piv.rotation.z = -s * (i - 1) * 0.2;
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0016, 0.14, 4), soft(dark ? '#ece6dc' : mix(hex, '#3a2a2a', 0.35)));
+      w.rotation.z = Math.PI / 2; w.position.x = s * 0.07; piv.add(w); head.add(piv);
+    }
+    head.add(inked(ear, 0.007), inner, eg, blush); eyes.push(eg);
   }
   group.add(head);
 
@@ -89,10 +123,13 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   // la queue est accrochée au corps (elle suit respiration, rebond et position assise), base un peu enfoncée dedans
   const tailRoot = new THREE.Group(); tailRoot.position.set(0, 0.26 + lift, -0.2 * BM[2]);
   const tailMesh = new THREE.SkinnedMesh(tg, bodyM); tailMesh.frustumCulled = false;
+  const hg = tg.clone(), hp = hg.getAttribute('position');            // contour de la queue : même tube, un peu plus épais
+  for (let i = 0; i < hp.count; i++) { const x = hp.getX(i), z = hp.getZ(i), rr = Math.hypot(x, z); if (rr > 1e-5) { const f = (rr + 0.0065) / rr; hp.setX(i, x * f); hp.setZ(i, z * f); } }
+  const tailHull = new THREE.SkinnedMesh(hg, inkM); tailHull.frustumCulled = false; tailHull.userData.hull = true;
   const tailBase = new THREE.Mesh(ball(r0 * 1.05, 12, 8), bodyM);   // raccord arrondi entre queue et corps
-  tailRoot.add(bones[0], tailMesh, tailBase); body.add(tailRoot);
-  group.updateMatrixWorld(true); tailMesh.bind(new THREE.Skeleton(bones));
-  const tipBall = new THREE.Mesh(ball(r1, 12, 8), bodyM); tipBall.position.y = SEG; bones[bones.length - 1].add(tipBall); // bout arrondi
+  tailRoot.add(bones[0], tailMesh, tailHull, inked(tailBase, 0.006)); body.add(tailRoot);
+  group.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); tailMesh.bind(skel); tailHull.bind(skel, tailMesh.bindMatrix);
+  const tipBall = new THREE.Mesh(ball(r1, 12, 8), bodyM); tipBall.position.y = SEG; bones[bones.length - 1].add(inked(tipBall, 0.006)); // bout arrondi
   bones.forEach((bn, i) => { bn.rotation.x = angles[i]; tail.push(bn as unknown as THREE.Group); });
 
   return { group, body, torso, head, legs, tail, eyes, pose: { sit: 0, wash: 0, stretch: 0, sleep: 0, look: 0, scruff: 0, eat: 0 } };
@@ -172,12 +209,12 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   }
   if (!tr) return null;
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a0, 2.1));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc8bfae, 1.9));
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(1.5, 3, 2.5); scene.add(sun);
   const rig = buildCat(hex, eyes, opts.traits);
   rig.tail.forEach((s, i) => { s.rotation.z = (i - 1) * 0.1; });
   scene.add(rig.group); if (!opts.silhouette) scene.add(softShadow());
-  if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); });
+  if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.userData.hull) m.visible = false; else m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); } });
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   cam.position.set(1.1, 0.92, 1.8); cam.lookAt(0, 0.2, 0.02);
   if (opts.size) tr.setSize(opts.size, opts.size, false);
