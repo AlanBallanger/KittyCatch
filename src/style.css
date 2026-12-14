@@ -579,3 +579,7 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .bowl-ico.w ~ .bowl-bar i { background:#7fc7d9; }
 .bowl-bar b { position:absolute; inset:0; display:grid; place-items:center; font-size:14px; font-weight:900; color:#4a3a3d; }
 .sheet.bowl .dbar button:disabled { opacity:.45; }
+
+/* fiche de capture : le chat recadré au plus juste, pas de carré vide */
+.sheet.detail .found.big .mini { width:auto; max-width:48%; height:132px; margin:0 4px 0 6px; display:grid; place-items:center; }
+.sheet.detail .found.big .mini img { width:auto; height:100%; max-width:100%; object-fit:contain; }

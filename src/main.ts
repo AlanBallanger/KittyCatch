@@ -91,9 +91,9 @@ const trashIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" s
 const shareIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
-const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false) => {
-  const u = catThumb(hex, eyes, { silhouette, traits, noBase });
-  return u ? `<img class="cat3" src="${u}" alt=""${size ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
+const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false, crop = false) => {
+  const u = catThumb(hex, eyes, { silhouette, traits, noBase, crop });
+  return u ? `<img class="cat3" src="${u}" alt=""${size && !crop ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
 };
 /** Pièce : disque doré avec une empreinte de patte (gros coussinet + 4 doigts, lisible même tout petit). */
 const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc83d" stroke="#e09a1a" stroke-width="1.5"/><g fill="#d98a12"><ellipse cx="10" cy="12.6" rx="3.4" ry="2.8"/><circle cx="5.9" cy="8.9" r="1.45"/><circle cx="8.4" cy="6.4" r="1.5"/><circle cx="11.6" cy="6.4" r="1.5"/><circle cx="14.1" cy="8.9" r="1.45"/></g></svg>';
@@ -271,7 +271,7 @@ async function newCat(blob: Blob, skipCheck = false) {
     <div class="overlay"><div class="sheet detail">
       <div class="shot" id="shot"><img src="${url}" alt="" /><div class="guide"></div><i class="aim" id="aim" style="left:50%;top:50%"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><circle cx="16" cy="16" r="9"/><path d="M16 2v6M16 24v6M2 16h6M24 16h6"/></svg></i></div>
       <div class="found big">
-        <div class="mini">${catImg(s.hex, eyes, 170)}</div>
+        <div class="mini">${catImg(s.hex, eyes, 170, false, undefined, false, true)}</div>
         <div class="finfo">
           <span class="inline"><input id="nm" maxlength="20" value="${esc(name)}" aria-label="Nom" /><button class="icon" id="dice" aria-label="Autre nom">${icons.dice}</button></span>
           <div class="fcoat" id="fcoat"><span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b></div>
@@ -285,7 +285,7 @@ async function newCat(blob: Blob, skipCheck = false) {
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
   let coat: Coat = 'court', face: Face = 'ronde', body: Body = 'moyen';
-  const bindTraits = () => bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body }); });
+  const bindTraits = () => bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body }, false, true); });
   bindTraits();
   // toucher la photo : on mesure la couleur du pelage à cet endroit (le fond ne fausse plus le résultat)
   let aimBusy = false;
