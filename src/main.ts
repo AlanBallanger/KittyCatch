@@ -625,7 +625,7 @@ function openSettings() {
   m.innerHTML = `<div class="overlay"><div class="sheet settings">
     <h2 class="fh">Réglages</h2>
     <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
-    <label class="row"><span>Musique du salon</span><input type="checkbox" id="mus" ${meta.noMusic ? '' : 'checked'} /></label>
+    <label class="row"><span>Musique</span><input type="checkbox" id="mus" ${meta.noMusic ? '' : 'checked'} /></label>
     <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
     <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats pleins</button><button class="opt" id="dbgGift">Cadeau</button><button class="opt" id="dbgHungry">Affamés</button></span></div>
     <button class="danger" id="reset">Tout effacer</button>
