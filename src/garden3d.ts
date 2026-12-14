@@ -641,6 +641,16 @@ export class Garden3D {
   }
   selectedFurniture(): Placed | null { return this.items.find((p) => p.id === this.selId) ?? null; }
   furnitureCount() { return this.items.length; }
+  /** Sélectionne le premier meuble de ce type et centre la caméra dessus. */
+  focusKind(k: Kind): boolean {
+    const it = this.items.find((p) => p.k === k); if (!it) return false;
+    this.selId = it.id; this.focusAt(it);
+    this.buildFurn(); this.buildFOverlay(); this.o.onSelect(); return true;
+  }
+  private focusAt(it: Placed) {
+    const t = this.controls.target, dx = (it.gx + 0.5) * GRID - t.x, dz = (it.gz + 0.5) * GRID - t.z;
+    t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.controls.update();
+  }
   hasKind(k: Kind) { return this.items.some((p) => p.k === k); }
   private emitFurn() { this.o.onFurniture(this.items.map((p) => ({ ...p }))); }
   /** Ajoute un meuble à la place libre la plus proche du centre de la pièce affichée. */
@@ -649,7 +659,7 @@ export class Garden3D {
     for (let r = 0; r < 60; r++) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
       if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
       const p: Placed = { id: `u${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, k, gx: cx + dx, gz: cz + dz, rot: 0 };
-      if (this.valid(p)) { this.items.push(p); this.selId = p.id; this.buildFurn(); this.emitFurn(); this.o.onSelect(); return true; }
+      if (this.valid(p)) { this.items.push(p); this.selId = p.id; this.focusAt(p); this.buildFurn(); this.emitFurn(); this.o.onSelect(); return true; }
     }
     return false;
   }

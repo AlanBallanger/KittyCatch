@@ -394,7 +394,7 @@ function renderGarden() {
 
 /** Place un meuble : d'abord depuis le stock, sinon on l'achète. */
 function buyFurniture(k: Kind) {
-  if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { toast('Une seule gamelle de ce type'); return; }
+  if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { garden.focusKind(k); toast('Une seule gamelle de ce type'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
   if (!st && meta.coins < price) { toast('Pas assez de pièces.'); return; }
   if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
