@@ -200,6 +200,9 @@ function makeBox() {
   return { g, flaps };
 }
 
+/** Bords de l'écran (coordonnées normalisées) que le haut du mur du fond et le bord avant du sol ne doivent jamais dépasser : ±1 = pile au bord, aucun vide visible. */
+const FIT_TOP = 1.002, FIT_BOT = -1.002;
+
 export class Garden3D {
   private o: GardenOpts;
   private renderer: THREE.WebGLRenderer;
@@ -318,7 +321,7 @@ export class Garden3D {
       // tant que le bord avant est derrière la caméra (pièce très profonde), la projection n'a pas de sens : on recule encore
       if (front.some((p) => p.clone().applyMatrix4(t.matrixWorldInverse).z > -0.05)) { last = d; continue; }
       const span = Math.min(...top.map((p) => p.clone().project(t).y)) - Math.max(...front.map((p) => p.clone().project(t).y));
-      if (span < 0.86 + 0.76) return last;   // plus loin, on verrait du vide : bord avant du sol en bas, haut du mur en haut
+      if (span < FIT_TOP - FIT_BOT) return last;   // plus loin, on verrait du vide : bord avant du sol en bas, haut du mur en haut
       last = d;
     }
     return 90;
@@ -347,9 +350,9 @@ export class Garden3D {
     // bord gauche ≤ bord gauche de l'écran  ⇒  cible.x ≥ x0min  (on teste l'opposé)
     const x0 = b.cx + W - maxOk(0, 2 * W, (s) => ndc(b.cx + W - s, b.cz, L, 'x', Math.min, 9) <= -1);
     // bord avant du sol sous la ligne basse de l'écran  ⇒  cible.z ≤ z1max
-    const z1 = maxOk(b.cz - W, b.cz + W, (s) => ndc(b.cx, s, FR, 'y', Math.max, -9) <= -0.76);
+    const z1 = maxOk(b.cz - W, b.cz + W, (s) => ndc(b.cx, s, FR, 'y', Math.max, -9) <= FIT_BOT);
     // haut du mur du fond au-dessus de la ligne haute  ⇒  cible.z ≥ z0min
-    const z0 = b.cz + W - maxOk(0, 2 * W, (s) => ndc(b.cx, b.cz + W - s, TOP, 'y', Math.min, -9) >= 0.86);
+    const z0 = b.cz + W - maxOk(0, 2 * W, (s) => ndc(b.cx, b.cz + W - s, TOP, 'y', Math.min, -9) >= FIT_TOP);
     const rx = x0 > x1 ? [b.cx, b.cx] : [x0, x1], rz = z0 > z1 ? [(z0 + z1) / 2, (z0 + z1) / 2] : [z0, z1];
     return { x0: rx[0], x1: rx[1], z0: rz[0], z1: rz[1] };
   }
