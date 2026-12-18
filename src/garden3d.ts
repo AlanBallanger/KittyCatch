@@ -200,8 +200,10 @@ function makeBox() {
   return { g, flaps };
 }
 
-/** Bords de l'écran (coordonnées normalisées) que le haut du mur du fond et le bord avant du sol ne doivent jamais dépasser : ±1 = pile au bord, aucun vide visible. */
-const FIT_TOP = 1.002, FIT_BOT = -1.002;
+/** Enseigne (nom du salon) et horloge : largeurs, écart, hauteur du centre (au-dessus de la fenêtre, qui monte à 2,17 m ; mur de 2,6 m). */
+const SIGN_W = 0.96, CLOCK_W = 0.54, GAP_SC = 0.08, PLAQUE_Y = 2.4;
+/** Haut de l'écran (coordonnées normalisées) que le haut du mur du fond ne doit jamais dépasser : 1 = pile au bord, aucun vide visible (l'en-tête est transparent). */
+const FIT_TOP = 1.002;
 
 export class Garden3D {
   private o: GardenOpts;
@@ -315,18 +317,30 @@ export class Garden3D {
     const b = this.bounds(), t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
     const front = [[b.x0, 0, b.z1], [b.x1, 0, b.z1]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
     const top = [[b.x0, 2.6, b.z0], [b.x1, 2.6, b.z0]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
-    let last = 3;
+    let last = 3; const fb = this.fitBot();
     for (let d = 3; d < 90; d += 0.1) {
       this.place(t, b.cx, b.cz, d);
       // tant que le bord avant est derrière la caméra (pièce très profonde), la projection n'a pas de sens : on recule encore
       if (front.some((p) => p.clone().applyMatrix4(t.matrixWorldInverse).z > -0.05)) { last = d; continue; }
-      const span = Math.min(...top.map((p) => p.clone().project(t).y)) - Math.max(...front.map((p) => p.clone().project(t).y));
-      if (span < FIT_TOP - FIT_BOT) return last;   // plus loin, on verrait du vide : bord avant du sol en bas, haut du mur en haut
+      // vue posée sur le bord avant (sol pile sous la barre du bas) : le haut du mur doit encore dépasser le haut de l'écran
+      // cible entre « caméra juste au-dessus du bord avant » (bord tout en bas) et « bord avant au centre » : le bord monte quand la cible avance
+      let lo = b.z1 - d * Math.sin(this.polar) + 0.05, hi = b.z1;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; this.place(t, b.cx, m, d); if (Math.max(...front.map((p) => p.clone().project(t).y)) <= fb) lo = m; else hi = m; }
+      this.place(t, b.cx, lo, d);
+      if (front.some((p) => p.clone().applyMatrix4(t.matrixWorldInverse).z > -0.05)) { last = d; continue; }
+      if (Math.min(...top.map((p) => p.clone().project(t).y)) < FIT_TOP) return last;   // plus loin, on verrait du vide au-dessus du mur
       last = d;
     }
     return 90;
   }
   private tcam: THREE.PerspectiveCamera | null = null;
+  /** Bas utile de l'écran (coordonnées normalisées) : le bord avant du sol passe sous la barre d'onglets (coins arrondis compris), jamais au-dessus. */
+  private fitBot() {
+    const cr = this.o.container.getBoundingClientRect(), tb = document.querySelector('.tabs')?.getBoundingClientRect();
+    if (!tb || !cr.height || tb.top >= cr.bottom) return -1.002;
+    const y = Math.min(cr.bottom, tb.top + 24) - cr.top;   // 24 px : sous l'arrondi des coins de la barre
+    return 1 - 2 * y / cr.height;
+  }
   /** Plage de la cible (x, z) autorisée à cette distance : les bords de la pièce ne dépassent jamais ceux de l'écran. */
   private panRange(d: number) {
     const b = this.bounds();
@@ -344,13 +358,13 @@ export class Garden3D {
     };
     // dichotomie sur une fonction monotone : plus grande valeur de s dans [lo, hi] telle que ok(s)
     const maxOk = (lo: number, hi: number, ok: (s: number) => boolean) => { if (!ok(lo)) return lo; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return lo; };
-    const W = Math.max(b.x1 - b.x0, b.z1 - b.z0) + 8;
+    const W = Math.max(b.x1 - b.x0, b.z1 - b.z0) + 8, fb = this.fitBot();
     // bord droit de la pièce ≥ bord droit de l'écran  ⇒  cible.x ≤ x1max
     const x1 = maxOk(b.cx - W, b.cx + W, (s) => ndc(s, b.cz, R, 'x', Math.max, -9) >= 1);
     // bord gauche ≤ bord gauche de l'écran  ⇒  cible.x ≥ x0min  (on teste l'opposé)
     const x0 = b.cx + W - maxOk(0, 2 * W, (s) => ndc(b.cx + W - s, b.cz, L, 'x', Math.min, 9) <= -1);
     // bord avant du sol sous la ligne basse de l'écran  ⇒  cible.z ≤ z1max
-    const z1 = maxOk(b.cz - W, b.cz + W, (s) => ndc(b.cx, s, FR, 'y', Math.max, -9) <= FIT_BOT);
+    const z1 = maxOk(b.cz - W, b.cz + W, (s) => ndc(b.cx, s, FR, 'y', Math.max, -9) <= fb);
     // haut du mur du fond au-dessus de la ligne haute  ⇒  cible.z ≥ z0min
     const z0 = b.cz + W - maxOk(0, 2 * W, (s) => ndc(b.cx, b.cz + W - s, TOP, 'y', Math.min, -9) >= FIT_TOP);
     const rx = x0 > x1 ? [b.cx, b.cx] : [x0, x1], rz = z0 > z1 ? [(z0 + z1) / 2, (z0 + z1) / 2] : [z0, z1];
@@ -506,7 +520,7 @@ export class Garden3D {
     const zMin = Math.min(...cells.map(([, z]) => z));
     const back = cells.filter(([x, z]) => z === zMin && !this.cells.has(key(x, z - 1)));
     if (!back.length) return;
-    const [bx, bz] = back.sort((a, b) => Math.abs(a[0] + 0.5 - 1.6) - Math.abs(b[0] + 0.5 - 1.6))[0];
+    const bz = back[0][1];
     const W = 640, H = 180, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const c = cv.getContext('2d')!;
     c.fillStyle = '#b98a5a'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 26); c.fill();
@@ -518,14 +532,17 @@ export class Garden3D {
     c.fillStyle = 'rgba(80,50,25,.45)'; c.fillText(name, W / 2 + 3, H / 2 + 6);
     c.fillStyle = '#fff4e2'; c.fillText(name, W / 2, H / 2 + 3);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-    const sx = Math.max(bx + 0.5, 0.85);   // la plus grande enseigne ne doit pas dépasser du coin
-    m.position.set(sx, 2.0, bz + 0.03); this.decor.add(m); this.signX = sx;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(SIGN_W, SIGN_W * H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    // enseigne et horloge côte à côte, centrées sur le mur du fond du salon, au-dessus de la fenêtre
+    const sx = this.wallMid(back) - (SIGN_W + GAP_SC + CLOCK_W) / 2 + SIGN_W / 2;
+    m.position.set(sx, PLAQUE_Y, bz + 0.03); this.decor.add(m); this.signX = sx;
   }
+  /** Milieu du mur du fond du salon (cases du fond données). */
+  private wallMid(back: [number, number][]) { return (Math.min(...back.map(([x]) => x)) + Math.max(...back.map(([x]) => x)) + 1) / 2; }
   private signX: number | null = null;
 
   // ---------- horloge murale à chiffres (heure de jeu), sur le mur du fond à droite de l'enseigne ----------
-  private clock: { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: string; mesh: THREE.Mesh; xs: number[]; z: number } | null = null;
+  private clock: { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: string; mesh: THREE.Mesh; xs: number[]; z: number; mid: number } | null = null;
   private buildClock() {
     this.clock = null;
     const cells = [...this.cells].filter((k) => this.roomOf.get(k) === 'salon').map(parse);
@@ -535,27 +552,19 @@ export class Garden3D {
     if (!back.length) return;
     const cv = document.createElement('canvas'); cv.width = 320; cv.height = 150;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85 * 150 / 320), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CLOCK_W, CLOCK_W * 150 / 320), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
     this.decor.add(mesh);
     // positions possibles : le long du mur du fond, par pas de 25 cm, à 40 cm des angles
     const xs: number[] = [];
     for (const [bx] of back) for (const f of [0.25, 0.5, 0.75]) xs.push(bx + f);
-    this.clock = { cv, tex, shown: '', mesh, xs: xs.sort((a, b) => b - a), z: back[0][1] + 0.03 };
+    this.clock = { cv, tex, shown: '', mesh, xs: xs.sort((a, b) => b - a), z: back[0][1] + 0.03, mid: this.wallMid(back) };
     this.placeClock(); this.drawClock();
   }
-  /** Le plus à droite possible, sans recouvrir une fenêtre ni l'enseigne ; recalculé quand on déplace les meubles. */
+  /** Centrée sur le mur du fond du salon ; à droite de l'enseigne quand le salon a un nom. */
   private placeClock() {
     const k = this.clock; if (!k) return;
-    const lo = Math.min(...k.xs), hi = Math.max(...k.xs);
-    const taken: [number, number][] = this.items.filter((p) => p.k === 'fenetre').map((p) => [p.gx * GRID, 0.86]);
-    const TALL: Record<string, number> = { biblio: 0.62, armoire: 0.62, frigo: 0.55, arbre: 0.5, lampe: 0.4 };   // meubles hauts contre le mur : ils masqueraient l'horloge
-    this.items.forEach((p) => { const hw = TALL[p.k]; if (hw && Math.abs(p.gz * GRID - (k.z - 0.03)) < 1.0) taken.push([p.gx * GRID, hw]); });
-    if (this.signX !== null) taken.push([this.signX, 0.75]);   // enseigne
-    // marge = demi-largeur de l'horloge (0,31) + un peu d'air ; sinon, la place où elle gêne le moins
-    const room = (x: number) => Math.min(...taken.map(([tx, hw]) => Math.abs(x - tx) - hw), 9);
-    const ok = k.xs.filter((x) => x > lo + 0.2 && x < hi - 0.2);
-    const x = ok.find((v) => room(v) >= 0.47) ?? ok.reduce((best, v) => (room(v) > room(best) ? v : best), ok[0] ?? hi);
-    k.mesh.position.set(x, 1.72, k.z);
+    const x = this.signX === null ? k.mid : this.signX + SIGN_W / 2 + GAP_SC + CLOCK_W / 2;
+    k.mesh.position.set(x, PLAQUE_Y, k.z);
   }
   private drawClock() {
     const k = this.clock; if (!k) return;
@@ -714,20 +723,25 @@ export class Garden3D {
   /** Agrandir : on cache les murs et on dézoome pour voir la pièce et les cases voisines. */
   private expandView() {
     const b = this.bounds(this.growRoom), pad = 1.3, t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
-    // zone libre de l'écran (hors en-tête et panneau du bas) : y de -0,22 à 0,78 ; on y recentre la pièce
-    const W = this.o.container.clientWidth, H = this.o.container.clientHeight, off = 0.28 * H / 2;
+    // zone libre de l'écran (hors en-tête et panneau du bas, plus court sans les onglets de pièces) : on y recentre la pièce
+    const W = this.o.container.clientWidth, H = this.o.container.clientHeight, off = 0.12 * H / 2;
     t.setViewOffset(W, H, 0, off, W, H); this.camera.setViewOffset(W, H, 0, off, W, H);
     const corners = [[b.x0 - pad, b.z0 - pad], [b.x1 + pad, b.z0 - pad], [b.x0 - pad, b.z1 + pad], [b.x1 + pad, b.z1 + pad]];
     let d = 3;
     for (; d < 80; d += 0.25) {
       this.place(t, b.cx, b.cz, d);
-      if (corners.every(([x, z]) => { const v = new THREE.Vector3(x, 0, z).project(t); return Math.abs(v.x) < 0.95 && v.y > -0.2 && v.y < 0.75; })) break;
+      if (corners.every(([x, z]) => { const v = new THREE.Vector3(x, 0, z).project(t); return Math.abs(v.x) < 0.92 && Math.abs(v.y) < 0.68; })) break;
     }
     this.controls.maxDistance = Math.max(d, this.controls.maxDistance);
     this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); this.controls.update();
   }
   /** Mode agrandir pour une pièce : seules les cases voisines de cette pièce sont proposées. */
   setExpand(on: boolean, room: RoomId = this.growRoom) { if (room !== this.growRoom) { this.growRoom = room; this.selected.clear(); this.removing.clear(); } this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) { this.selected.clear(); this.removing.clear(); } this.buildOverlay(); this.o.onSelect(); }
+  /** Pièce agrandie qui suit la vue (sans recentrer la caméra) ; refusé tant que des cases sont choisies dans la pièce en cours. */
+  followRoom(r: RoomId): boolean {
+    if (!this.expand || r === this.growRoom || this.selected.size || this.removing.size) return false;
+    this.growRoom = r; this.buildOverlay(); this.o.onSelect(); return true;
+  }
   /** nombre maximal de cases qu'on peut retirer (les chats doivent garder 4 m² chacun) */
   setRemoveLimit(n: number) { this.removeLimit = Math.max(0, n); }
   removal(): string[] { return [...this.removing]; }

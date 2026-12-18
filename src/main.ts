@@ -2,7 +2,7 @@ import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, totalCost, type Gift } from './garden3d';
-import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
+import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum } from './color';
 import { suggestName } from './names';
@@ -99,9 +99,10 @@ const catImg = (hex: string, eyes: string, size?: number, silhouette = false, tr
 const coinIcon = '<svg class="coin" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc83d" stroke="#e09a1a" stroke-width="1.5"/><g fill="#d98a12"><ellipse cx="10" cy="12.6" rx="3.4" ry="2.8"/><circle cx="5.9" cy="8.9" r="1.45"/><circle cx="8.4" cy="6.4" r="1.5"/><circle cx="11.6" cy="6.4" r="1.5"/><circle cx="14.1" cy="8.9" r="1.45"/></g></svg>';
 
 const icons = {
-  capture: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
-  garden: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2.5l8.5 4.8-8.5 4.8-8.5-4.8z" fill="currentColor" fill-opacity=".18"/><path d="M3.5 7.3v9.6l8.5 4.8 8.5-4.8V7.3M12 12.1v9.6"/><path d="M3.5 7.3v9.6l8.5 4.8V12.1z" fill="currentColor" fill-opacity=".08" stroke="none"/></svg>',
-  profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  // barre du bas : icônes maison, douces et arrondies, avec des oreilles de chat
+  capture: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path class="fl" d="M7.5 9.2 7 4.8l3.6 2.6M20.5 9.2 21 4.8l-3.6 2.6" fill="currentColor"/><rect class="fl" x="3.5" y="8.5" width="21" height="15" rx="5" fill="currentColor"/><circle cx="14" cy="16" r="4.6" fill="#fff"/><circle cx="14" cy="16" r="2" fill="currentColor" stroke="none"/><circle cx="15.3" cy="14.6" r=".8" fill="#fff" stroke="none"/><circle cx="20.6" cy="11.8" r="1" fill="currentColor" stroke="none"/></svg>',
+  garden: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path class="fl" d="M4.5 13.2 9 7.6 8.6 3.8l3.4 2.1L14 3.6l2 2.3 3.4-2.1-.4 3.8 4.5 5.6V22a2.5 2.5 0 0 1-2.5 2.5h-14A2.5 2.5 0 0 1 4.5 22z" fill="currentColor"/><path d="M11 24.5v-4.2a3 3 0 0 1 6 0v4.2" fill="#fff"/><path d="M14 15.6c-.9-1.3-3-.7-2.6.9.3 1.1 2.6 2.4 2.6 2.4s2.3-1.3 2.6-2.4c.4-1.6-1.7-2.2-2.6-.9z" fill="currentColor" stroke="none"/></svg>',
+  profile: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path class="fl" d="M6 12.5 5.2 4.6l6 3.6a12 12 0 0 1 5.6 0l6-3.6-.8 7.9a9 9 0 0 1 1 4.1c0 4.8-4.3 7.9-9 7.9s-9-3.1-9-7.9a9 9 0 0 1 1-4.1z" fill="currentColor"/><circle cx="10.6" cy="15.4" r="1.4" fill="currentColor" stroke="none"/><circle cx="17.4" cy="15.4" r="1.4" fill="currentColor" stroke="none"/><path d="M13 18.6h2l-1 1.2z" fill="currentColor"/><path d="M3 17.5l4 .6M3.4 20.6l3.8-.8M25 17.5l-4 .6M24.6 20.6l-3.8-.8" stroke-width="1.5"/></svg>',
   gallery: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   dice: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/><circle cx="9" cy="15" r="1.5" fill="currentColor"/></svg>',
 };
@@ -383,7 +384,7 @@ function renderGarden() {
       onEvent: (t, arg) => { if (t === 'pet') sfx('purr', { gain: 0.8 }); if (t === 'move') sfx('place', { gain: 0.7 }); void quest([[t, arg]]); },
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
-      onRoom: (r) => { roomMusic(r); if (arranging) updateGardenPanel(); },
+      onRoom: (r) => { roomMusic(r); if (arranging) updateGardenPanel(); else if (expanding && garden?.followRoom(r)) { growRoom = r; updateGardenPanel(); } },
       onEat: onEat, onBowl: openBowl, onRadio: openRadio, onVault: openVault,
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
@@ -487,28 +488,18 @@ function updateGardenPanel() {
     return;
   }
   const ok = rn > 0 || (n > 0 && cost <= meta.coins);
-  // onglets des pièces : celles pas encore débloquées sont dans le même écran, avec un cadenas
-  // onglets des pièces : une icône par pièce (cadenas si bloquée, pastille verte si débloquable), surface dessous
-  const tabs = `<div class="rtabs">${(['salon', ...EXTRA_ROOMS] as RoomId[]).map((r) => {
-    const open = unlocked(meta, r), rdy = r !== 'salon' && ready(meta, r);
-    return `<button class="opt rtab ${r === growRoom ? 'on' : ''} ${open ? '' : 'locked'} ${rdy ? 'rdy' : ''}" data-room="${r}" aria-label="${ROOMS[r].label}">${ROOM_ICON[r]}${open ? '' : `<i class="lk">${rdy ? '' : LOCK_ICON}</i>`}<small>${open ? area(meta, r) + ' m²' : ''}</small></button>`;
-  }).join('')}</div>`;
   if (growRoom !== 'salon' && !unlocked(meta, growRoom)) {
     const r = growRoom as ExtraRoom, reqs = requirements(meta, r), met = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
-    // pas de texte entre les onglets et les boutons : tant que les conditions manquent, le bouton les montre (icône de la pièce + m²)
+    // tant que les conditions manquent, le bouton les montre (icône de la pièce + m²)
     const miss = reqs.find((q) => q.have < q.need);
     const reqIcon = miss?.label === 'Maison' ? HOUSE_ICON : ROOM_ICON[miss?.label === 'Cuisine' ? 'cuisine' : 'salon'];
     const label = miss ? `${reqIcon} ${Math.min(miss.have, miss.need)} / ${miss.need} m²` : `Débloquer · ${UNLOCK_PRICE} ${coinIcon}`;
-    p.innerHTML = `${tabs}
-    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go" id="unlock" ${met && rich ? '' : 'disabled'}>${label}</button></div>`;
-    p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
+    p.innerHTML = `<div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go" id="unlock" ${met && rich ? '' : 'disabled'}>${label}</button></div>`;
     document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
     document.getElementById('unlock')!.addEventListener('click', () => void unlockRoom(r));
     return;
   }
-  p.innerHTML = `${tabs}
-    <div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go ${n && !rn && cost > meta.coins ? 'poor' : ''} ${rn ? 'shrink' : ''}" id="ok" ${ok ? '' : 'disabled'}>${rn ? `Réduire · <b>+${refund}</b> ${coinIcon}` : `Agrandir${n ? ` · <b>${cost}</b> ${coinIcon}` : ''}`}</button></div>`;
-  p.querySelectorAll<HTMLButtonElement>('[data-room]').forEach((b) => b.addEventListener('click', () => { growRoom = b.dataset.room as RoomId; garden?.setExpand(true, growRoom); updateGardenPanel(); }));
+  p.innerHTML = `<div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go ${n && !rn && cost > meta.coins ? 'poor' : ''} ${rn ? 'shrink' : ''}" id="ok" ${ok ? '' : 'disabled'}>${rn ? `Réduire · <b>+${refund}</b> ${coinIcon}` : `Agrandir${n ? ` · <b>${cost}</b> ${coinIcon}` : ''}`}</button></div>`;
   document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
   document.getElementById('ok')!.addEventListener('click', async () => {
     if (!garden || !ok) return;
@@ -540,7 +531,6 @@ const ROOM_ICON: Record<RoomId, string> = {
   chambre: ri('<path d="M3 18V7M3 14h18v4M21 18v-3a3 3 0 0 0-3-3h-7v2"/><rect x="5" y="10" width="4" height="3" rx="1.2"/>'),
 };
 const HOUSE_ICON = ri('<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>');
-const LOCK_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
 // ---------- nouvelles pièces : cuisine (à droite) et chambre (à gauche), débloquées depuis « Agrandir » ----------
 async function unlockRoom(r: ExtraRoom) {
@@ -670,18 +660,44 @@ function openSettings() {
   });
 }
 
+let bgroup = 'Tous';
+const TIER_NAME = ['Bronze', 'Argent', 'Or', 'Holo'];
+/** Médaille : jeton arrondi aux couleurs du rang ; verrouillée, un anneau montre la progression. */
+const medal = (b: (typeof BADGES)[number], ok: boolean, pct: number, big = false) =>
+  `<span class="tok t${b.tier} ${ok ? 'got' : ''} ${big ? 'big' : ''}" style="--p:${ok ? 100 : pct}"><i class="ring"></i><span class="face">${b.icon}</span></span>`;
+/** Succès : en-tête avec anneau de progression, « presque là », filtres par thème, grille de médailles ; un toucher ouvre la fiche. */
 function renderBadges(host: HTMLElement) {
   const x = badgeCtx(), have = meta.badges ?? {};
-  host.innerHTML = GROUPS.map((g) => `
-    <h3 class="bg">${g}</h3>
-    <div class="bgrid">${BADGES.filter((b) => b.group === g).map((b) => {
-      const ok = !!have[b.id] || done(b, x), [a, goal] = b.p(x);
-      return `<div class="bcard t${b.tier} ${ok ? 'got' : ''}">
-        <div class="medal">${ok ? b.icon : '🔒'}</div>
-        <b>${b.name}</b><small>${b.desc}</small>
-        ${ok ? `<em>${have[b.id] ? new Date(have[b.id]).toLocaleDateString('fr-FR') : 'Obtenu'}</em>` : `<div class="bar"><i style="width:${Math.round((100 * a) / goal)}%"></i></div><em>${a}/${goal}</em>`}
-      </div>`;
-    }).join('')}</div>`).join('');
+  const rows = BADGES.map((b) => { const [a, goal] = b.p(x), ok = !!have[b.id] || done(b, x); return { b, ok, a, goal, pct: Math.round((100 * a) / goal) }; });
+  const got = rows.filter((r) => r.ok).length, pct = Math.round((100 * got) / rows.length);
+  const tiers = [0, 1, 2, 3].map((t) => rows.filter((r) => r.ok && r.b.tier === t).length);
+  const near = rows.filter((r) => !r.ok && r.a > 0).sort((p, q) => q.pct - p.pct).slice(0, 3);
+  const list = rows.filter((r) => bgroup === 'Tous' || r.b.group === bgroup);
+  host.innerHTML = `<div class="ach">
+    <div class="achhero">
+      <div class="bigring" style="--p:${pct}"><b>${got}</b><small>/ ${rows.length}</small></div>
+      <div class="achtiers">${tiers.map((n, t) => `<span class="tier t${t}"><i></i><b>${n}</b>${TIER_NAME[t]}</span>`).join('')}</div>
+    </div>
+    ${near.length ? `<h3 class="achh">Presque là</h3><div class="achnear">${near.map((r) => `<button class="nearc" data-b="${r.b.id}">${medal(r.b, false, r.pct)}<span><b>${r.b.name}</b><em>${r.a} / ${r.goal}</em><i class="nbar"><i style="width:${r.pct}%"></i></i></span></button>`).join('')}</div>` : ''}
+    <div class="achchips">${['Tous', ...GROUPS].map((g) => `<button class="${g === bgroup ? 'on' : ''}" data-g="${g}">${g}<small>${(g === 'Tous' ? rows : rows.filter((r) => r.b.group === g)).filter((r) => r.ok).length}/${g === 'Tous' ? rows.length : rows.filter((r) => r.b.group === g).length}</small></button>`).join('')}</div>
+    <div class="achgrid">${list.map((r) => `<button class="achc ${r.ok ? 'got' : ''}" data-b="${r.b.id}">${medal(r.b, r.ok, r.pct)}<b>${r.b.name}</b></button>`).join('')}</div>
+  </div>`;
+  host.querySelectorAll<HTMLButtonElement>('.achchips button').forEach((c) => c.addEventListener('click', () => { bgroup = c.dataset.g!; sfx('tap', { gain: 0.5 }); renderBadges(host); }));
+  host.querySelectorAll<HTMLButtonElement>('[data-b]').forEach((c) => c.addEventListener('click', () => openBadge(c.dataset.b!)));
+}
+function openBadge(id: string) {
+  const x = badgeCtx(), have = meta.badges ?? {}, b = BADGES.find((q) => q.id === id)!;
+  const [a, goal] = b.p(x), ok = !!have[b.id] || done(b, x), pct = Math.round((100 * a) / goal);
+  const m = $('#modal');
+  m.innerHTML = `<div class="overlay"><div class="sheet achsheet t${b.tier}">
+    ${medal(b, ok, pct, true)}
+    <span class="tierpill t${b.tier}">${TIER_NAME[b.tier]} · ${b.group}</span>
+    <h2>${b.name}</h2><p>${b.desc}</p>
+    ${ok ? `<div class="achok">${have[b.id] ? `Obtenu le ${new Date(have[b.id]).toLocaleDateString('fr-FR')}` : 'Obtenu'}</div>`
+      : `<div class="achprog"><i class="nbar"><i style="width:${pct}%"></i></i><b>${a} / ${goal}</b></div>`}
+    <div class="achrew">${coinIcon}<b>+${BADGE_REWARD}</b></div>
+  </div></div>`;
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) m.innerHTML = ''; });
 }
 
 function openFamily(fid: string) {
