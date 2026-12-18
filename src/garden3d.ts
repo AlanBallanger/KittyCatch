@@ -120,6 +120,17 @@ const kitchenTiles = () => canvasTex('ktiles', 128, 140, (g) => {
 const floorTexture = (r: RoomId) => (r === 'cuisine' ? kitchenFloor() : r === 'chambre' ? bedroomFloor() : parquetTexture());
 /** Couleurs des murs : bas (soubassement) et haut. */
 const WALLS: Record<RoomId, [string, string]> = { salon: ['#ecdcc4', '#f8eddd'], cuisine: ['#ffffff', '#f2faf8'], chambre: ['#e6d3ee', '#f8f0fa'] };
+/** Le « clic » que le navigateur envoie juste après un toucher tomberait sur le fond de la fenêtre qui vient de s'ouvrir
+ *  et la refermerait aussitôt (sauf si le doigt était sous la fenêtre) : on l'avale. */
+function swallowClick() {
+  const stop = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); off(); };
+  const off = () => { window.removeEventListener('click', stop, true); clearTimeout(tm); };
+  window.addEventListener('click', stop, true);
+  const tm = setTimeout(off, 450);
+}
+type UseKind = 'bol' | 'eau' | 'radio' | 'maison';
+const isUsable = (k: Kind): k is UseKind => k === 'bol' || k === 'eau' || k === 'radio' || k === 'maison';
+const USE_COLOR: Record<UseKind, string> = { bol: '#e0899d', eau: '#4f9fb4', radio: '#8f74cf', maison: '#f27d55' };
 const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 });
 
 interface Agent {
@@ -575,7 +586,7 @@ export class Garden3D {
       const lt = LIGHT[p.k];
       if (lt && lamps < 6) { lamps++; const l = new THREE.PointLight(0xffcf8a, 0, lt.dist, 1.4); l.position.set(lt.x, lt.y, 0); l.userData.gain = lt.gain; g.add(l); }
     });
-    this.ambT = 99; this.placeClock(); this.updateBowlFill();
+    this.ambT = 99; this.placeClock(); this.updateBowlFill(); this.measureUsable();
     this.updateBlocks(); this.buildFOverlay(); this.ejectCats();
   }
   private updateBlocks() {
@@ -1079,10 +1090,86 @@ export class Garden3D {
     if (!it || this.vault <= 0 || this.expand || this.layout) { if (b) b.visible = false; return; }
     if (!b) { this.coinTex ??= coinTexture(); b = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.coinTex, transparent: true, depthWrite: false })); b.renderOrder = 5; b.userData.cat = id; this.bubbles.set(id, b); this.scene.add(b); }
     b.visible = true; b.scale.setScalar(0.24 + Math.min(0.1, this.vault * 0.008));
-    b.position.set(it.gx * GRID, 1.5 + Math.sin(this.t * 2.4) * 0.03, it.gz * GRID);
+    const m = this.useBox.get(it.id), g = this.fMap.get(it.id);
+    b.position.set((g?.position.x ?? it.gx * GRID) + (m?.ox ?? 0), (m ? m.top + 0.78 : 1.5) + Math.sin(this.t * 2.4) * 0.03, (g?.position.z ?? it.gz * GRID) + (m?.oz ?? 0));
+  }
+
+  // ---------- meubles utilisables (gamelles, radio, maison à chats) : une petite pastille flotte au-dessus ----------
+  /** Centre (décalage par rapport à l'origine du meuble) et hauteur de chaque meuble utilisable. */
+  private useBox = new Map<string, { ox: number; oz: number; top: number }>();
+  private useIcons = new Map<string, THREE.Sprite>();
+  private useTex: Partial<Record<UseKind, THREE.CanvasTexture>> = {};
+  private measureUsable() {
+    this.useBox.clear();
+    for (const p of this.items) {
+      if (!isUsable(p.k)) continue;
+      const g = this.fMap.get(p.id); if (!g) continue;
+      g.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3());
+      this.useBox.set(p.id, { ox: c.x - g.position.x, oz: c.z - g.position.z, top: b.max.y });
+    }
+    for (const [id, sp] of this.useIcons) if (!this.useBox.has(id)) { this.scene.remove(sp); sp.material.dispose(); this.useIcons.delete(id); }
+  }
+  private useTexture(k: UseKind) {
+    let t = this.useTex[k];
+    if (!t) {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const x = c.getContext('2d')!, col = USE_COLOR[k];
+      x.fillStyle = 'rgba(74,58,61,.22)'; x.beginPath(); x.arc(64, 70, 54, 0, Math.PI * 2); x.fill();     // petite ombre
+      x.fillStyle = '#ffffff'; x.strokeStyle = col; x.lineWidth = 9; x.beginPath(); x.arc(64, 62, 52, 0, Math.PI * 2); x.fill(); x.stroke();
+      x.fillStyle = col; x.strokeStyle = col; x.lineCap = 'round'; x.lineJoin = 'round';
+      if (k === 'radio') {          // note de musique
+        x.lineWidth = 8; x.beginPath(); x.moveTo(52, 82); x.lineTo(52, 38); x.lineTo(86, 30); x.lineTo(86, 74); x.stroke();
+        x.beginPath(); x.ellipse(43, 84, 12, 9.5, -0.3, 0, Math.PI * 2); x.fill(); x.beginPath(); x.ellipse(77, 76, 12, 9.5, -0.3, 0, Math.PI * 2); x.fill();
+        x.lineWidth = 12; x.beginPath(); x.moveTo(52, 41); x.lineTo(86, 33); x.stroke();
+      } else if (k === 'maison') {  // maisonnette avec un chat dans l'entrée
+        x.beginPath(); x.moveTo(26, 60); x.lineTo(64, 26); x.lineTo(102, 60); x.closePath(); x.fill();
+        x.fillRect(36, 56, 56, 38);
+        x.fillStyle = '#ffffff'; x.beginPath(); x.arc(64, 84, 15, Math.PI, 0); x.lineTo(79, 94); x.lineTo(49, 94); x.closePath(); x.fill();
+        x.fillStyle = col; x.beginPath(); x.moveTo(54, 86); x.lineTo(55, 72); x.lineTo(61, 79); x.lineTo(67, 79); x.lineTo(73, 72); x.lineTo(74, 86); x.closePath(); x.fill();
+      } else if (k === 'bol') {     // croquettes dans un bol
+        for (const [px, py] of [[50, 56], [64, 50], [78, 56], [57, 62], [71, 62]]) { x.beginPath(); x.arc(px, py, 8, 0, Math.PI * 2); x.fill(); }
+        x.beginPath(); x.moveTo(28, 66); x.quadraticCurveTo(64, 72, 100, 66); x.lineTo(90, 90); x.quadraticCurveTo(64, 98, 38, 90); x.closePath(); x.fill();
+      } else {                      // goutte d'eau
+        x.beginPath(); x.moveTo(64, 26); x.bezierCurveTo(64, 26, 38, 60, 38, 76); x.arc(64, 76, 26, Math.PI, 0, true); x.bezierCurveTo(90, 60, 64, 26, 64, 26); x.fill();
+        x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.arc(55, 78, 6, 0, Math.PI * 2); x.fill();
+      }
+      t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.useTex[k] = t;
+    }
+    return t;
+  }
+  private updateUsable() {
+    const show = !this.expand && !this.layout;
+    for (const p of this.items) {
+      const m = this.useBox.get(p.id); if (!m || !isUsable(p.k)) continue;
+      let sp = this.useIcons.get(p.id);
+      if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.useTexture(p.k), transparent: true, depthWrite: false })); sp.renderOrder = 6; sp.userData.use = p.id; this.useIcons.set(p.id, sp); this.scene.add(sp); }
+      sp.visible = show;
+      if (!show) continue;
+      const g = this.fMap.get(p.id), ph = (p.gx * 7 + p.gz * 3) % 6.28, big = p.k === 'maison' || p.k === 'radio';
+      const s = (big ? 0.3 : 0.24) * (1 + Math.sin(this.t * 3 + ph) * 0.04);
+      sp.scale.set(s, s, 1);
+      sp.position.set((g?.position.x ?? 0) + m.ox, m.top + (big ? 0.32 : 0.2) + Math.sin(this.t * 2 + ph) * 0.025, (g?.position.z ?? 0) + m.oz);
+    }
+  }
+  /** Pastille touchée : le meuble utilisable correspondant. */
+  private pickUseIcon(e: PointerEvent): Placed | null {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
+    const hit = ray.intersectObjects([...this.useIcons.values()].filter((s) => s.visible), false)[0];
+    const id = hit?.object.userData.use as string | undefined;
+    if (id) return this.items.find((p) => p.id === id) ?? null;
+    // la pastille est petite : on tolère un doigt à côté (30 px)
+    const r = this.renderer.domElement.getBoundingClientRect(); let best: Placed | null = null, bd = 30;
+    for (const [uid, sp] of this.useIcons) {
+      if (!sp.visible) continue;
+      const v = sp.position.clone().project(this.camera); if (v.z > 1) continue;
+      const d = Math.hypot(r.left + (v.x + 1) / 2 * r.width - e.clientX, r.top + (1 - v.y) / 2 * r.height - e.clientY);
+      if (d < bd) { bd = d; best = this.items.find((p) => p.id === uid) ?? null; }
+    }
+    return best;
   }
   private update(dt: number) {
-    this.updateArrive(); this.updateVault();
+    this.updateArrive(); this.updateVault(); this.updateUsable();
     const list = [...this.agents.values()];
     for (const a of list) {
       if (this.arrive?.a === a) continue;
@@ -1203,6 +1290,10 @@ export class Garden3D {
     }
     if (this.expand) return;
     if (this.pickLoot(e)) return;
+    // meuble utilisable : sa pastille d'abord, puis le meuble lui-même s'il est plus près que le chat touché
+    // (avant, un chat caché derrière la maison ou à côté d'une gamelle « volait » le toucher)
+    const useHit = this.pickUseIcon(e) ?? this.pickUsable(e);
+    if (useHit) { this.pendBowl = this.useTarget(useHit, e); return; }
     const a = this.pickAgent(e);
     if (a) {
       unlockAudio();
@@ -1211,10 +1302,23 @@ export class Garden3D {
       clearTimeout(this.holdTimer);
       this.holdTimer = window.setTimeout(() => this.grab(e.pointerId), 380);
     } else {
-      const fid = this.pickFurniture(e);
-      const it = (fid ? this.items.find((p) => p.id === fid) : null) ?? this.nearBowl(e);   // les gamelles sont petites : on tolère un doigt à côté
-      if (it && (it.k === 'bol' || it.k === 'eau' || it.k === 'radio' || it.k === 'maison')) this.pendBowl = { k: it.k === 'bol' ? 'f' : it.k === 'eau' ? 'w' : it.k === 'maison' ? 'v' : 'r', room: this.roomAt(it.gx * GRID, it.gz * GRID),  x: e.clientX, y: e.clientY, t: performance.now() };
+      const it = this.nearBowl(e);   // les gamelles sont petites : on tolère un doigt à côté
+      if (it) this.pendBowl = this.useTarget(it, e);
     }
+  }
+  private useTarget(it: Placed, e: PointerEvent) {
+    return { k: it.k === 'bol' ? 'f' as const : it.k === 'eau' ? 'w' as const : it.k === 'maison' ? 'v' as const : 'r' as const, room: this.roomAt(it.gx * GRID, it.gz * GRID), x: e.clientX, y: e.clientY, t: performance.now() };
+  }
+  /** Meuble utilisable touché directement, s'il n'y a pas de chat devant lui. */
+  private pickUsable(e: PointerEvent): Placed | null {
+    const ray = new THREE.Raycaster(); ray.setFromCamera(this.ndc(e), this.camera);
+    const gs = this.items.filter((p) => isUsable(p.k)).map((p) => this.fMap.get(p.id)!).filter(Boolean);
+    const f = ray.intersectObjects(gs, true)[0]; if (!f) return null;
+    const c = ray.intersectObjects([...this.agents.values()].map((a) => a.rig.group), true)[0];
+    if (c && c.distance < f.distance) return null;
+    let n: THREE.Object3D | null = f.object;
+    while (n && !n.userData.fid) n = n.parent;
+    return n ? this.items.find((p) => p.id === n!.userData.fid) ?? null : null;
   }
   /** Gamelle dont le centre est à moins de 40 px du doigt (la plus proche). */
   private nearBowl(e: PointerEvent): Placed | null {
@@ -1286,7 +1390,7 @@ export class Garden3D {
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
     const pb = this.pendBowl; this.pendBowl = null;
-    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { if (pb.k === 'r') { if (pb.room) this.o.onRadio?.(pb.room); } else if (pb.k === 'v') this.o.onVault?.(); else this.o.onBowl?.(pb.k); return; }
+    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { swallowClick(); if (pb.k === 'r') { if (pb.room) this.o.onRadio?.(pb.room); } else if (pb.k === 'v') this.o.onVault?.(); else this.o.onBowl?.(pb.k); return; }
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
       clearTimeout(this.holdTimer);
@@ -1295,7 +1399,7 @@ export class Garden3D {
       this.pending = null; this.controls.enabled = true;
       if (!wasHeld && !cancelled) {
         const now = performance.now(), lt = this.lastTap;
-        if (lt && lt.id === pd.a.id && now - lt.t < 400) { this.lastTap = null; this.o.onCat(pd.a.id); } // double toucher : la fiche
+        if (lt && lt.id === pd.a.id && now - lt.t < 400) { this.lastTap = null; swallowClick(); this.o.onCat(pd.a.id); } // double toucher : la fiche
         else {                                                                                          // toucher : il se tourne vers toi
           const asleep = pd.a.wait > 0 && pd.a.act === 'sleep';
           this.lastTap = { id: pd.a.id, t: now }; this.faceCamera(pd.a);

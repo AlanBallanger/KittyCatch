@@ -694,10 +694,8 @@ function openFamily(fid: string) {
         <span class="no">${pad(c.num)}</span><div class="stage">${catImg(c.hex, c.eyes, undefined, false, traitsOf(c))}</div>
         <b>${esc(c.name)}</b>
       </button>`).join('')}</div>
-    <button class="ghost" id="close">Fermer</button>
   </div></div>`;
   const close = () => { m.innerHTML = ''; };
-  $('#close').addEventListener('click', close);
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
   m.querySelectorAll<HTMLButtonElement>('.card').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.id!, fid)));
 }
@@ -713,7 +711,7 @@ function openDetail(id: string, backTo?: string) {
     <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k); return `<span class="nd ${k}${v < 0.15 ? ' low' : ''}">${NEED_ICON[k]}<i><b style="width:${Math.round(v * 100)}%"></b></i></span>`; }).join('')}</div>
     <div class="where"><span class="wl">Trouvé</span><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}">${p.icon}<small>${p.label}</small></button>`).join('')}</div></div>
     <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
-    <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
+    <div class="dbar"><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
   m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
   const after = () => {
@@ -728,7 +726,6 @@ function openDetail(id: string, backTo?: string) {
     if (v && v !== c.name) { c.name = v; await db.putCat(c); void quest([['rename']]); }
     after();
   };
-  $('#ok').addEventListener('click', () => void close());
   m.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((b) => b.addEventListener('click', async () => {
     const id = b.dataset.place as Cat['place'];
     c.place = c.place === id ? undefined : id;   // re-toucher le même lieu l'enlève
@@ -750,7 +747,7 @@ function openDetail(id: string, backTo?: string) {
   let armed = false;
   $('#del').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
-    if (!armed) { armed = true; b.textContent = `Confirmer la suppression de ${c.name}`; b.classList.add('armed'); $('#ok').style.display = 'none'; return; }
+    if (!armed) { armed = true; b.textContent = `Confirmer la suppression de ${c.name}`; b.classList.add('armed'); return; }
     b.disabled = true;
     await flushFx(c);
     cats = cats.filter((x) => x.id !== id);
@@ -982,7 +979,10 @@ function syncVault() {
 const SORTS = [['num', 'N°'], ['name', 'A–Z'], ['date', 'Date'], ['color', 'Couleur']] as const;
 type VSort = (typeof SORTS)[number][0];
 let vTab: 'out' | 'in' = 'out', vSort: VSort = 'num', vDesc = false, vFam: string | null = null, vQ = '';
-/** Toucher la maison à chats : ranger / sortir des chats (recherche, filtre par couleur, tri, sélection multiple). */
+/** Toucher la maison à chats : ranger / sortir des chats (recherche, filtre par couleur, tri, sélection multiple).
+ *  La fenêtre est construite une seule fois ; ensuite, seules les parties qui changent sont mises à jour (pas de rechargement). */
+const CHECK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const SORT_DIR = (desc: boolean) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${desc ? 180 : 0}deg)"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`;
 function openVault() {
   const m = $('#modal'), sel = new Set<string>();
   const list = () => {
@@ -992,35 +992,66 @@ function openVault() {
     l.sort((a, b) => (vSort === 'name' ? a.name.localeCompare(b.name, 'fr') : vSort === 'date' ? a.date - b.date : vSort === 'color' ? fi(a) - fi(b) || lum(a.hex) - lum(b.hex) : a.num - b.num));
     return vDesc ? l.reverse() : l;
   };
-  const draw = () => {
-    const l = list(), nIn = Object.keys(meta.stored ?? {}).length, nOut = cats.length - nIn, room = capacity(meta) - outCats().length;
-    const all = l.length > 0 && l.every((c) => sel.has(c.id)), pend = vaultPending();
-    m.innerHTML = `<div class="overlay"><div class="sheet vault">
-      <div class="vtabs"><button data-t="out" class="${vTab === 'out' ? 'on' : ''}">Dehors <b>${nOut}</b></button><button data-t="in" class="${vTab === 'in' ? 'on' : ''}">Dedans <b>${nIn}</b>${pend ? `<i>+${pend}</i>` : ''}</button></div>
-      <div class="vtools"><input id="vq" type="search" placeholder="Nom ou n°" value="${esc(vQ)}" aria-label="Rechercher" />
-        <span class="vsort">${SORTS.map(([k, t]) => `<button data-s="${k}" class="${vSort === k ? 'on' : ''}">${t}</button>`).join('')}<button id="vdir" aria-label="Sens du tri">${vDesc ? '↓' : '↑'}</button></span></div>
-      <div class="vfam"><button data-f="" class="${vFam ? '' : 'on'}" aria-label="Toutes les couleurs">Tous</button>${FAMILIES.map((f) => `<button data-f="${f.id}" class="${vFam === f.id ? 'on' : ''}" aria-label="${f.label}"><i style="background:${f.hex}"></i></button>`).join('')}</div>
-      <div class="vgrid">${l.length ? l.map((c) => `<button class="vc ${sel.has(c.id) ? 'on' : ''}" data-c="${c.id}"><img src="${photoUrl(c)}" alt="" /><b>${esc(c.name)}</b><small>n° ${pad(c.num)}</small><em>${sel.has(c.id) ? '✓' : ''}</em></button>`).join('') : '<p class="vempty">Aucun chat</p>'}</div>
-      <div class="dbar"><button class="opt big2" id="vall" ${l.length ? '' : 'disabled'}>${all ? 'Aucun' : 'Tout'}</button>
-        <button class="primary" id="vgo" ${sel.size && (vTab === 'in' || room > 0) ? '' : 'disabled'}>${vTab === 'out' ? 'Ranger' : 'Sortir'}${sel.size ? ` · ${sel.size}` : ''}</button>
-        <button class="danger trash neutral" id="vx" aria-label="Fermer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    </div></div>`;
-    m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) m.innerHTML = ''; });
-    $('#vx').addEventListener('click', () => { m.innerHTML = ''; });
-    m.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.addEventListener('click', () => { vTab = b.dataset.t as 'out' | 'in'; sel.clear(); draw(); }));
-    m.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => b.addEventListener('click', () => { vSort = b.dataset.s as VSort; draw(); }));
-    m.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.addEventListener('click', () => { vFam = b.dataset.f || null; draw(); }));
-    $('#vdir').addEventListener('click', () => { vDesc = !vDesc; draw(); });
-    $<HTMLInputElement>('#vq').addEventListener('input', (e) => { vQ = (e.target as HTMLInputElement).value; const pos = vQ.length; draw(); const i = $<HTMLInputElement>('#vq'); i.focus(); i.setSelectionRange(pos, pos); });
-    m.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.c!; if (sel.has(id)) sel.delete(id); else sel.add(id); draw(); }));
-    $('#vall').addEventListener('click', () => { if (all) l.forEach((c) => sel.delete(c.id)); else l.forEach((c) => sel.add(c.id)); draw(); });
-    $('#vgo').addEventListener('click', async () => {
-      let ids = [...sel];
-      if (vTab === 'in') { if (ids.length > room) { ids = ids.slice(0, Math.max(0, room)); toast('Maison pleine : pas assez de place dehors'); } }
-      sel.clear(); await moveCats(ids, vTab === 'out'); draw();
-    });
+  m.innerHTML = `<div class="overlay"><div class="sheet vault">
+    <div class="vtabs"><button data-t="out"></button><button data-t="in"></button></div>
+    <div class="vtools"><input id="vq" type="search" placeholder="Nom ou n°" value="${esc(vQ)}" aria-label="Rechercher" />
+      <span class="vsort">${SORTS.map(([k, t]) => `<button data-s="${k}">${t}</button>`).join('')}<button id="vdir" aria-label="Sens du tri"></button></span></div>
+    <div class="vfam"><button data-f="" aria-label="Toutes les couleurs">Tous</button>${FAMILIES.map((f) => `<button data-f="${f.id}" aria-label="${f.label}"><i style="background:${f.hex}"></i></button>`).join('')}</div>
+    <div class="vgrid" id="vgrid"></div>
+    <div class="dbar"><button class="opt big2" id="vall"></button><button class="primary" id="vgo"></button></div>
+  </div></div>`;
+  let shown: Cat[] = [];
+  /** Onglets, tri, filtre : juste les classes et les compteurs. */
+  const head = () => {
+    const nIn = Object.keys(meta.stored ?? {}).length, pend = vaultPending();
+    m.querySelector('[data-t="out"]')!.innerHTML = `Dehors <b>${cats.length - nIn}</b>`;
+    m.querySelector('[data-t="in"]')!.innerHTML = `Dedans <b>${nIn}</b>${pend ? `<i>+${pend}</i>` : ''}`;
+    m.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === vTab));
+    m.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === vSort));
+    m.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.classList.toggle('on', (b.dataset.f || null) === vFam));
+    $('#vdir').innerHTML = SORT_DIR(vDesc);
   };
-  draw();
+  /** Liste des chats (modèles 3D) : reconstruite seulement quand la liste elle-même change, en gardant le défilement. */
+  const grid = (keepScroll = false) => {
+    const g = $('#vgrid'), top = keepScroll ? g.scrollTop : 0;
+    shown = list();
+    g.innerHTML = shown.length ? shown.map((c) => `<button class="vc ${sel.has(c.id) ? 'on' : ''}" data-c="${c.id}"><span class="vm">${catImg(c.hex, c.eyes, undefined, false, traitsOf(c))}</span><b>${esc(c.name)}</b><small>n° ${pad(c.num)}</small><em>${CHECK}</em></button>`).join('') : '<p class="vempty">Aucun chat</p>';
+    g.scrollTop = top;
+  };
+  /** Boutons du bas : « tout / aucun » et « ranger / sortir ». */
+  const bar = () => {
+    const room = capacity(meta) - outCats().length, all = shown.length > 0 && shown.every((c) => sel.has(c.id));
+    const va = $<HTMLButtonElement>('#vall'), go = $<HTMLButtonElement>('#vgo');
+    va.disabled = !shown.length; va.textContent = all ? 'Aucun' : 'Tout';
+    go.disabled = !(sel.size && (vTab === 'in' || room > 0));
+    go.textContent = `${vTab === 'out' ? 'Ranger' : 'Sortir'}${sel.size ? ` · ${sel.size}` : ''}`;
+  };
+  const relist = (keepScroll = false) => { head(); grid(keepScroll); bar(); };
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) m.innerHTML = ''; });
+  m.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.addEventListener('click', () => { if (vTab === b.dataset.t) return; vTab = b.dataset.t as 'out' | 'in'; sel.clear(); relist(); }));
+  m.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => b.addEventListener('click', () => { vSort = b.dataset.s as VSort; relist(); }));
+  m.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.addEventListener('click', () => { vFam = b.dataset.f || null; relist(); }));
+  $('#vdir').addEventListener('click', () => { vDesc = !vDesc; relist(); });
+  $<HTMLInputElement>('#vq').addEventListener('input', (e) => { vQ = (e.target as HTMLInputElement).value; grid(); bar(); });
+  $('#vgrid').addEventListener('click', (e) => {   // sélectionner un chat : seule sa case change
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-c]'); if (!b) return;
+    const id = b.dataset.c!; if (sel.has(id)) sel.delete(id); else sel.add(id);
+    b.classList.toggle('on', sel.has(id)); sfx('tap', { gain: 0.4 }); bar();
+  });
+  $('#vall').addEventListener('click', () => {
+    const all = shown.every((c) => sel.has(c.id));
+    shown.forEach((c) => (all ? sel.delete(c.id) : sel.add(c.id)));
+    m.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => b.classList.toggle('on', sel.has(b.dataset.c!)));
+    bar();
+  });
+  $('#vgo').addEventListener('click', async () => {
+    let ids = [...sel];
+    const room = capacity(meta) - outCats().length;
+    if (vTab === 'in' && ids.length > room) { ids = ids.slice(0, Math.max(0, room)); toast('Maison pleine : pas assez de place dehors'); }
+    sel.clear(); await moveCats(ids, vTab === 'out');
+    if (document.getElementById('vgrid')) relist(true);
+  });
+  relist();
 }
 
 /** Radios : l'état de chaque pièce qui en a une (créé à la pose), les titres possédés, l'interrupteur « Musique » des réglages. */
@@ -1044,73 +1075,90 @@ const R_ICON = {
   lock: RI('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke-width="2.2"/>', 18),
 };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-/** Toucher une radio : le lecteur de sa pièce. */
+/** Toucher une radio : le lecteur de sa pièce. Construit une fois, puis mis à jour sur place (pas de rechargement). */
 function openRadio(room: MRoom) {
   const m = $('#modal');
   const st = () => meta.radios?.[room] ?? newRadio();
-  const draw = () => {
-    const s = st(), t = trackOf(s.track), owned = new Set(['salon', ...(meta.tracks ?? [])]);
-    m.innerHTML = `<div class="overlay"><div class="sheet radio">
-      <div class="rtitle"><b>${t.title}</b><small>${ROOMS[room].label}</small></div>
-      <div class="rbar"><span id="rt">0:00</span><input type="range" id="rseek" min="0" max="1000" value="0" aria-label="Position" /><span id="rd">0:00</span></div>
-      <div class="rctl"><button class="rmode ${s.shuffle ? 'on' : ''}" id="rsh" aria-label="Aléatoire" aria-pressed="${s.shuffle}">${R_ICON.shuffle}</button>
-        <button id="rprev" aria-label="Précédent">${R_ICON.prev}</button><button class="rplay" id="rplay" aria-label="${s.on ? 'Pause' : 'Lecture'}">${s.on ? R_ICON.pause : R_ICON.play}</button><button id="rnext" aria-label="Suivant">${R_ICON.next}</button>
-        <button class="rmode ${s.repeat !== 'off' ? 'on' : ''}" id="rrep" aria-label="Répéter" aria-pressed="${s.repeat !== 'off'}">${R_ICON.repeat}${s.repeat === 'one' ? '<i>1</i>' : ''}</button></div>
-      <div class="rvol">${R_ICON.vol}<input type="range" id="rvol" min="0" max="100" value="${Math.round(s.vol * 100)}" aria-label="Volume" /></div>
-      <div class="rlist">${TRACKS.map((x) => { const has = owned.has(x.id); return `<button data-tr="${x.id}" class="${x.id === s.track ? 'on' : ''} ${has ? '' : 'lock'}"><span>${x.title}</span>${has ? (x.id === s.track && s.on ? '<em>♪</em>' : '') : `<small>${R_ICON.lock}${x.price} ${coinIcon}</small>`}</button>`; }).join('')}</div>
-      <div class="dbar"><button class="primary" id="rok">Fermer</button></div>
-    </div></div>`;
-    m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
-    $('#rok').addEventListener('click', close);
-    $('#rplay').addEventListener('click', () => { radioPatch(room, { on: !st().on }); draw(); });
-    $('#rnext').addEventListener('click', () => { radioStep(room, 1); draw(); });
-    $('#rprev').addEventListener('click', () => { const x = radioStatus(room); if (x.t > 4) radioSeek(room, 0); else radioStep(room, -1); draw(); });
-    $('#rsh').addEventListener('click', () => { radioPatch(room, { shuffle: !st().shuffle }); draw(); });
-    $('#rrep').addEventListener('click', () => { const r = st().repeat; radioPatch(room, { repeat: r === 'off' ? 'all' : r === 'all' ? 'one' : 'off' }); draw(); });
-    $<HTMLInputElement>('#rvol').addEventListener('input', (e) => radioPatch(room, { vol: +(e.target as HTMLInputElement).value / 100 }));
-    $<HTMLInputElement>('#rseek').addEventListener('input', (e) => { const x = radioStatus(room); if (x.d) radioSeek(room, (+(e.target as HTMLInputElement).value / 1000) * x.d); });
-    m.querySelectorAll<HTMLButtonElement>('[data-tr]').forEach((b) => b.addEventListener('click', async () => {
-      const x = TRACKS.find((y) => y.id === b.dataset.tr)!;
-      if (!owned.has(x.id)) {
-        if (meta.coins < x.price) { toast('Pas assez de pièces.'); return; }
-        meta = { ...meta, coins: meta.coins - x.price, tracks: [...(meta.tracks ?? []), x.id] }; await db.setMeta(meta); updateHeader(); syncRadios(); sfx('success');
-      }
-      radioPatch(room, { track: x.id, on: true }); draw();
-    }));
+  m.innerHTML = `<div class="overlay"><div class="sheet radio">
+    <div class="rtitle"><b id="rti"></b><small>${ROOMS[room].label}</small></div>
+    <div class="rbar"><span id="rt">0:00</span><input type="range" id="rseek" min="0" max="1000" value="0" aria-label="Position" /><span id="rd">0:00</span></div>
+    <div class="rctl"><button class="rmode" id="rsh" aria-label="Aléatoire">${R_ICON.shuffle}</button>
+      <button id="rprev" aria-label="Précédent">${R_ICON.prev}</button><button class="rplay" id="rplay"></button><button id="rnext" aria-label="Suivant">${R_ICON.next}</button>
+      <button class="rmode" id="rrep" aria-label="Répéter"></button></div>
+    <div class="rvol">${R_ICON.vol}<input type="range" id="rvol" min="0" max="100" aria-label="Volume" /></div>
+    <div class="rlist">${TRACKS.map((x) => `<button data-tr="${x.id}"><span>${x.title}</span><small></small></button>`).join('')}</div>
+  </div></div>`;
+  const NOTE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M9 17V6.5l10-2.5V15" fill="none"/><path d="M9 6.5l10-2.5v3L9 9.5z"/><ellipse cx="6.6" cy="17" rx="2.6" ry="2.1" stroke="none"/><ellipse cx="16.6" cy="15" rx="2.6" ry="2.1" stroke="none"/></svg>';
+  /** Remet l'affichage à l'état de la radio : titre, boutons, liste ; rien n'est reconstruit. */
+  const update = () => {
+    const s = st(), owned = new Set(['salon', ...(meta.tracks ?? [])]);
+    $('#rti').textContent = trackOf(s.track).title;
+    const pl = $('#rplay'); pl.innerHTML = s.on ? R_ICON.pause : R_ICON.play; pl.setAttribute('aria-label', s.on ? 'Pause' : 'Lecture');
+    const sh = $('#rsh'); sh.classList.toggle('on', s.shuffle); sh.setAttribute('aria-pressed', String(s.shuffle));
+    const rp = $('#rrep'); rp.classList.toggle('on', s.repeat !== 'off'); rp.setAttribute('aria-pressed', String(s.repeat !== 'off')); rp.innerHTML = R_ICON.repeat + (s.repeat === 'one' ? '<i>1</i>' : '');
+    const vol = $<HTMLInputElement>('#rvol'); if (document.activeElement !== vol) vol.value = String(Math.round(s.vol * 100));
+    m.querySelectorAll<HTMLButtonElement>('[data-tr]').forEach((b) => {
+      const x = trackOf(b.dataset.tr!), has = owned.has(x.id);
+      b.classList.toggle('on', x.id === s.track); b.classList.toggle('lock', !has);
+      b.querySelector('small')!.innerHTML = has ? (x.id === s.track && s.on ? `<em>${NOTE}</em>` : '') : `${R_ICON.lock}${x.price} ${coinIcon}`;
+    });
     tick();
   };
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+  $('#rplay').addEventListener('click', () => { radioPatch(room, { on: !st().on }); update(); });
+  $('#rnext').addEventListener('click', () => { radioStep(room, 1); update(); });
+  $('#rprev').addEventListener('click', () => { const x = radioStatus(room); if (x.t > 4) radioSeek(room, 0); else radioStep(room, -1); update(); });
+  $('#rsh').addEventListener('click', () => { radioPatch(room, { shuffle: !st().shuffle }); update(); });
+  $('#rrep').addEventListener('click', () => { const r = st().repeat; radioPatch(room, { repeat: r === 'off' ? 'all' : r === 'all' ? 'one' : 'off' }); update(); });
+  $<HTMLInputElement>('#rvol').addEventListener('input', (e) => radioPatch(room, { vol: +(e.target as HTMLInputElement).value / 100 }));
+  $<HTMLInputElement>('#rseek').addEventListener('input', (e) => { const x = radioStatus(room); if (x.d) radioSeek(room, (+(e.target as HTMLInputElement).value / 1000) * x.d); });
+  m.querySelectorAll<HTMLButtonElement>('[data-tr]').forEach((b) => b.addEventListener('click', async () => {
+    const x = trackOf(b.dataset.tr!);
+    if (!(meta.tracks ?? []).includes(x.id) && x.id !== 'salon') {   // titre à débloquer : achat, puis lecture, sans recharger la fenêtre
+      if (meta.coins < x.price) { toast('Pas assez de pièces.'); return; }
+      meta = { ...meta, coins: meta.coins - x.price, tracks: [...(meta.tracks ?? []), x.id] }; await db.setMeta(meta); updateHeader(); syncRadios(); sfx('success');
+      b.classList.add('got'); setTimeout(() => b.classList.remove('got'), 600);
+    }
+    radioPatch(room, { track: x.id, on: true }); update();
+  }));
   const tick = () => {
     const x = radioStatus(room), sk = document.getElementById('rseek') as HTMLInputElement | null; if (!sk) return;
     $('#rt').textContent = fmt(x.t); $('#rd').textContent = x.d ? fmt(x.d) : '–:––';
     if (document.activeElement !== sk) sk.value = String(x.d ? Math.round((x.t / x.d) * 1000) : 0);
+    if ($('#rti').textContent !== trackOf(st().track).title) update();   // titre suivant joué tout seul
   };
   const off = radioSub(() => { if (document.getElementById('rseek')) tick(); else off(); });
   const close = () => { off(); m.innerHTML = ''; };
-  draw();
+  update();
 }
 
-/** Toucher une gamelle : portions restantes, remplir (peu de pièces), ou la remplacer par une plus grande. */
+/** Toucher une gamelle : portions restantes, remplir (peu de pièces), ou la remplacer par une plus grande. Mise à jour sur place. */
 function openBowl(k: NeedKind) {
-  meta = settle(meta, outCats(), Date.now(), false);
-  const b = bowlsOf(meta), stock = stockOf(b, k), cap = capOf(b, k), lvl = k === 'f' ? b.lf : b.lw, m = $('#modal');
-  const up = lvl < CAPS.length - 1 ? UPGRADE[lvl + 1] : 0;
-  const set = async (food: number, water: number, lf: number, lw: number, cost: number) => {
-    meta = { ...meta, coins: meta.coins - cost, bowls: { ...(meta.bowls ?? {}), food, water, lf, lw } };
-    await db.setMeta(meta); updateHeader(); pushNeeds(); garden?.setEarnings(earnings()); sfx('place'); openBowl(k);
-  };
+  const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet bowl">
     <div class="bowl-ico ${k}">${NEED_ICON[k].replace(/width="22" height="22"/, 'width="44" height="44"')}</div>
-    <div class="bowl-bar"><i style="width:${(stock / cap) * 100}%"></i><b>${stock}/${cap}</b></div>
-    <div class="dbar">
-      <button class="primary" id="fill" ${stock >= cap || meta.coins < REFILL ? 'disabled' : ''}>Remplir · ${REFILL} ${coinIcon}</button>
-      ${up ? `<button class="opt big2" id="up" ${meta.coins < up ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M6 14l6-6 6 6"/></svg> ${CAPS[lvl + 1]} · ${up} ${coinIcon}</button>` : ''}
-      <button class="danger trash neutral" id="x" aria-label="Fermer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div></div></div>`;
-  const close = () => { m.innerHTML = ''; };
-  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
-  $('#x').addEventListener('click', close);
-  $('#fill').addEventListener('click', () => void set(k === 'f' ? cap : b.food, k === 'w' ? cap : b.water, b.lf, b.lw, REFILL));
-  document.getElementById('up')?.addEventListener('click', () => void set(k === 'f' ? CAPS[lvl + 1] : b.food, k === 'w' ? CAPS[lvl + 1] : b.water, k === 'f' ? lvl + 1 : b.lf, k === 'w' ? lvl + 1 : b.lw, up));
+    <div class="bowl-bar"><i></i><b></b></div>
+    <div class="dbar"><button class="primary" id="fill"></button><button class="opt big2" id="up"></button></div>
+  </div></div>`;
+  let cur = { stock: 0, cap: 1, lvl: 0, up: 0 };
+  const update = () => {
+    meta = settle(meta, outCats(), Date.now(), false);
+    const b = bowlsOf(meta), lvl = k === 'f' ? b.lf : b.lw;
+    cur = { stock: stockOf(b, k), cap: capOf(b, k), lvl, up: lvl < CAPS.length - 1 ? UPGRADE[lvl + 1] : 0 };
+    m.querySelector<HTMLElement>('.bowl-bar i')!.style.width = `${(cur.stock / cur.cap) * 100}%`;
+    m.querySelector('.bowl-bar b')!.textContent = `${cur.stock}/${cur.cap}`;
+    const f = $<HTMLButtonElement>('#fill'); f.disabled = cur.stock >= cur.cap || meta.coins < REFILL; f.innerHTML = `Remplir · ${REFILL} ${coinIcon}`;
+    const u = $<HTMLButtonElement>('#up'); u.hidden = !cur.up; u.disabled = meta.coins < cur.up;
+    u.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M6 14l6-6 6 6"/></svg> ${CAPS[Math.min(cur.lvl + 1, CAPS.length - 1)]} · ${cur.up} ${coinIcon}`;
+  };
+  const set = async (food: number, water: number, lf: number, lw: number, cost: number) => {
+    meta = { ...meta, coins: meta.coins - cost, bowls: { ...(meta.bowls ?? {}), food, water, lf, lw } };
+    await db.setMeta(meta); updateHeader(); pushNeeds(); garden?.setEarnings(earnings()); sfx('place'); update();
+  };
+  m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) m.innerHTML = ''; });
+  $('#fill').addEventListener('click', () => { const b = bowlsOf(meta); void set(k === 'f' ? cur.cap : b.food, k === 'w' ? cur.cap : b.water, b.lf, b.lw, REFILL); });
+  $('#up').addEventListener('click', () => { const b = bowlsOf(meta), n = CAPS[cur.lvl + 1]; void set(k === 'f' ? n : b.food, k === 'w' ? n : b.water, k === 'f' ? cur.lvl + 1 : b.lf, k === 'w' ? cur.lvl + 1 : b.lw, cur.up); });
+  update();
 }
 
 /** Photo en plein écran : toucher, croix ou retour (bouton du téléphone) pour revenir à la fiche. */
@@ -1228,6 +1276,54 @@ function questNudge() {
   host.appendChild(el); setTimeout(bye, 5000);
 }
 
+// ---------- fenêtres du bas : on les ferme en les tirant vers le bas (pas de bouton « Fermer ») ----------
+/** Vrai si, entre le doigt et la fenêtre, une zone défilante n'est pas tout en haut (on la laisse défiler). */
+function scrolledAbove(el: HTMLElement | null, sheet: HTMLElement) {
+  for (let n = el; n; n = n.parentElement) {
+    if (n.scrollTop > 0 && n.scrollHeight > n.clientHeight + 1) return true;
+    if (n === sheet) break;
+  }
+  return false;
+}
+function sheetSwipe() {
+  let s: { sh: HTMLElement; y0: number; y: number; t: number; v: number; on: boolean } | null = null;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.target as HTMLElement, sh = t.closest<HTMLElement>('#modal .sheet');
+    s = null;
+    if (!sh || e.touches.length > 1 || t.closest('input[type=range], input[type=search], input:not([type])') || scrolledAbove(t, sh)) return;
+    s = { sh, y0: e.touches[0].clientY, y: e.touches[0].clientY, t: performance.now(), v: 0, on: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!s || e.touches.length > 1) return;
+    const y = e.touches[0].clientY, dy = y - s.y0, now = performance.now();
+    if (!s.on) {
+      if (dy < -2) { s = null; return; }                  // vers le haut : défilement normal
+      if (dy > 0 && e.cancelable) e.preventDefault();     // vers le bas, déjà tout en haut : c'est nous qui tirons
+      if (dy < 6) return;
+      s.on = true; s.y0 = y; s.sh.style.transition = 'none';
+    }
+    if (e.cancelable) e.preventDefault();
+    s.v = (y - s.y) / Math.max(1, now - s.t); s.y = y; s.t = now;
+    const d = Math.max(0, y - s.y0);
+    s.sh.style.transform = `translateY(${d}px)`;
+    const o = s.sh.parentElement as HTMLElement | null; if (o) o.style.background = `rgba(60,40,44,${0.5 * Math.max(0, 1 - d / 400)})`;
+  }, { passive: false });
+  const end = () => {
+    const c = s; s = null;
+    if (!c?.on) return;
+    const d = Math.max(0, c.y - c.y0), o = c.sh.parentElement as HTMLElement;
+    if (d > Math.min(130, c.sh.offsetHeight * 0.3) || (c.v > 0.6 && d > 30)) {
+      c.sh.style.transition = 'transform .2s ease-in'; c.sh.style.transform = 'translateY(105%)';
+      o.style.transition = 'background .2s'; o.style.background = 'rgba(60,40,44,0)';
+      // on ferme comme un toucher à côté de la fenêtre : chaque fenêtre garde sa façon de se fermer (enregistrer, etc.)
+      setTimeout(() => { o.dispatchEvent(new MouseEvent('click', { bubbles: true })); if (o.isConnected) { c.sh.style.transform = ''; o.style.background = ''; } }, 190);
+    } else {
+      c.sh.style.transition = 'transform .22s cubic-bezier(.2,1.3,.4,1)'; c.sh.style.transform = ''; o.style.transition = 'background .2s'; o.style.background = '';
+    }
+  };
+  document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+}
+
 // ---------- démarrage ----------
 (async () => {
   await db.init();
@@ -1241,6 +1337,7 @@ function questNudge() {
   setMuted(!!meta.mute);
   syncQuests();
   renderShell();
+  sheetSwipe();
   renderScreen();
   if ('serviceWorker' in navigator && import.meta.env.MODE !== 'single' && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

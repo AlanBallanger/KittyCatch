@@ -636,3 +636,21 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .vc.on { border-color:#5cc487; background:#e8f8ee; }
 .vc.on em { background:#3fbf73; }
 .vempty { grid-column:1/-1; text-align:center; color:var(--soft); font-weight:800; padding:24px 0; }
+
+/* fenêtres du bas : une poignée en haut, on les ferme en les tirant vers le bas */
+#modal .sheet { overscroll-behavior:contain; touch-action:pan-y; }
+#modal .sheet::before { content:''; flex:none; align-self:center; width:42px; height:5px; border-radius:3px; background:var(--line); margin:-8px 0 -4px; }
+.sheet.detail .dbar { justify-content:center; }
+.sheet.bowl .dbar { width:100%; }
+.dbar [hidden] { display:none; }
+/* maison à chats : les modèles 3D des chats plutôt que leurs photos */
+.vc .vm { width:100%; aspect-ratio:1; display:grid; place-items:center; border-radius:10px; background:#fff4ea; overflow:hidden; }
+.vc .vm img, .vc .vm svg { width:100%; height:100%; object-fit:contain; }
+.vc.on .vm { background:#d9f3e3; }
+.vc em { opacity:0; transform:scale(.4); transition:opacity .12s, transform .15s cubic-bezier(.2,1.6,.4,1); }
+.vc.on em { opacity:1; transform:none; }
+.vc { transition:border-color .12s, background .12s; }
+/* radio : titre débloqué */
+.rlist small em { display:grid; place-items:center; }
+.rlist button.got { animation:got .5s ease-out; }
+@keyframes got { 40% { transform:scale(1.04); background:#fff3c4; } }

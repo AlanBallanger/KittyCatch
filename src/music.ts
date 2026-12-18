@@ -5,12 +5,12 @@ export type Room = 'salon' | 'cuisine' | 'chambre';
 export interface Track { id: string; title: string; file: string; price: number }
 /** Le premier titre est offert avec la radio, les autres s'achètent dans le lecteur. */
 export const TRACKS: Track[] = [
-  { id: 'salon', title: 'Lofi du salon', file: 'salon.mp3', price: 0 },
-  { id: 'pluie', title: 'Pluie douce', file: 'pluie.mp3', price: 40 },
-  { id: 'boite', title: 'Boîte à musique', file: 'boite.mp3', price: 40 },
-  { id: 'cuisine', title: 'Matin gourmand', file: 'cuisine.mp3', price: 60 },
-  { id: 'chambre', title: 'Sieste du chat', file: 'chambre.mp3', price: 60 },
-  { id: 'bossa', title: 'Bossa chat', file: 'bossa.mp3', price: 80 },
+  { id: 'salon', title: 'Ronron lofi', file: 'salon.mp3', price: 0 },
+  { id: 'pluie', title: 'Patte de velours', file: 'pluie.mp3', price: 40 },
+  { id: 'boite', title: 'Clochette', file: 'boite.mp3', price: 40 },
+  { id: 'cuisine', title: 'Croquettes du matin', file: 'cuisine.mp3', price: 60 },
+  { id: 'chambre', title: 'Sieste au soleil', file: 'chambre.mp3', price: 60 },
+  { id: 'bossa', title: 'Queue qui danse', file: 'bossa.mp3', price: 80 },
 ];
 export type Repeat = 'off' | 'all' | 'one';
 export interface RadioState { track: string; on: boolean; vol: number; shuffle: boolean; repeat: Repeat }
