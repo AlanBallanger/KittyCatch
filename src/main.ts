@@ -4,7 +4,7 @@ import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d'
 import { Garden3D, totalCost, type Gift } from './garden3d';
 import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, area, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
-import { FAMILIES, familyById, sampleImage, sampleAt, mix } from './color';
+import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted, sfx } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
@@ -279,8 +279,8 @@ async function newCat(blob: Blob, skipCheck = false) {
         </div>
       </div>
       <div id="traits">${picker('court', 'ronde', 'moyen', s.hex)}</div>
-      <div class="dbar">${cats.length >= capacity(meta)
-        ? `<button class="primary full" id="add" disabled>${HOUSE_ICON} Maison pleine · ${cats.length}/${capacity(meta)}</button>`
+      <div class="dbar">${outCats().length >= capacity(meta)
+        ? `<button class="primary full" id="add" disabled>${HOUSE_ICON} Maison pleine · ${outCats().length}/${capacity(meta)}</button>`
         : `<button class="primary" id="add">Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}</button>`}<button class="danger trash neutral" id="cancel" aria-label="Annuler"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
@@ -314,7 +314,7 @@ async function newCat(blob: Blob, skipCheck = false) {
   $('#dice').addEventListener('click', () => { name = suggestName(s.family, cats.map((c) => c.name), input.value); input.value = name; });
   $('#cancel').addEventListener('click', () => { URL.revokeObjectURL(url); m.innerHTML = ''; renderScreen(); });
   $('#add').addEventListener('click', async () => {
-    if (cats.length >= capacity(meta)) return;   // un chat a besoin de CAT_SPACE m² : maison pleine
+    if (outCats().length >= capacity(meta)) return;   // un chat a besoin de CAT_SPACE m² : maison pleine
     unlockAudio();
     const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now(), coat, face, body };
     const gain = REWARD_CAT + (fresh ? REWARD_FAMILY : 0);
@@ -376,25 +376,26 @@ function renderGarden() {
     setTimeout(questNudge, 4000);
     clearInterval(ecoTimer); ecoTimer = window.setInterval(tickEco, 30000); setTimeout(tickEco, 600);
     salonMusic(true);
-    meta = settle(meta, cats, Date.now(), true); void db.setMeta(meta);   // repas pris pendant l'absence
-    garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
+    meta = settle(meta, outCats(), Date.now(), true); void db.setMeta(meta);   // repas pris pendant l'absence
+    garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats: outCats(), house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
-      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); queueMicrotask(syncRadios); },
+      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); queueMicrotask(syncRadios); queueMicrotask(syncVault); },
       onEvent: (t, arg) => { if (t === 'pet') sfx('purr', { gain: 0.8 }); if (t === 'move') sfx('place', { gain: 0.7 }); void quest([[t, arg]]); },
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: (r) => { roomMusic(r); if (arranging) updateGardenPanel(); },
-      onEat: onEat, onBowl: openBowl, onRadio: openRadio,
+      onEat: onEat, onBowl: openBowl, onRadio: openRadio, onVault: openVault,
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
-  syncRadios(); if (garden) roomMusic(garden.currentRoom());
+  syncRadios(); pushVault(); if (garden) roomMusic(garden.currentRoom());
   pushNeeds(); updateGardenPanel();
 }
 
 /** Place un meuble : d'abord depuis le stock, sinon on l'achète. */
 function buyFurniture(k: Kind) {
+  if (k === 'maison' && garden?.hasKind('maison')) { garden.focusKind('maison'); toast('Une seule maison à chats'); return; }
   if (k === 'radio' && garden?.hasRadioHere()) { toast('Une seule radio par pièce'); return; }
   if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { garden.focusKind(k); toast('Une seule gamelle de ce type'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
@@ -408,6 +409,7 @@ function buyFurniture(k: Kind) {
 /** Aperçus des meubles : petites versions dessinées, aux couleurs des modèles 3D. */
 const fi = (d: string) => `<svg viewBox="0 0 40 40" width="34" height="34">${d}</svg>`;
 const FURN_ICON: Record<string, string> = {
+  maison: fi('<rect x="8" y="17" width="24" height="16" rx="1.5" fill="#e8c58f"/><path d="M5 18L20 5l15 13z" fill="#d9695a"/><circle cx="20" cy="26" r="5.5" fill="#2a1c1e"/><rect x="7" y="32" width="26" height="3" rx="1" fill="#a87b4d"/>'),
   radio: fi('<rect x="6" y="15" width="28" height="17" rx="3" fill="#e9a86a"/><rect x="6" y="13" width="28" height="3" rx="1.5" fill="#c9824a"/><circle cx="14" cy="24" r="5" fill="#4a3a3a"/><circle cx="14" cy="24" r="2" fill="#7a6a6a"/><rect x="22" y="20" width="9" height="5" rx="1" fill="#fff3d6"/><circle cx="27" cy="29" r="1.6" fill="#7a4a3a"/><path d="M13 13L9 5" stroke="#8a8a8a" stroke-width="1.4" stroke-linecap="round"/>'),
   canape: fi('<rect x="6" y="10" width="28" height="12" rx="3" fill="#d98a8a"/><rect x="4" y="18" width="7" height="12" rx="3" fill="#c97777"/><rect x="29" y="18" width="7" height="12" rx="3" fill="#c97777"/><rect x="10" y="20" width="20" height="8" rx="2" fill="#efb0b0"/><rect x="8" y="30" width="3" height="4" fill="#8a5a3c"/><rect x="29" y="30" width="3" height="4" fill="#8a5a3c"/>'),
   table: fi('<rect x="5" y="16" width="30" height="5" rx="1.5" fill="#c99a62"/><rect x="8" y="21" width="3" height="11" fill="#a87b4d"/><rect x="29" y="21" width="3" height="11" fill="#a87b4d"/><rect x="18" y="11" width="4" height="5" rx="1" fill="#e8a0b0"/>'),
@@ -430,7 +432,7 @@ const FURN_ICON: Record<string, string> = {
 };
 /** Meubles proposés selon la pièce affichée. */
 const ROOM_CATALOG: Record<RoomId, Kind[]> = {
-  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau', 'radio'],
+  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau', 'radio', 'maison'],
   cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'bol', 'eau', 'plante', 'tapis', 'radio'],
   chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe', 'radio'],
 };
@@ -458,6 +460,7 @@ function updateGardenPanel() {
     document.getElementById('rot')?.addEventListener('click', () => garden?.rotateSelected());
     document.getElementById('rm')?.addEventListener('click', () => {
       const it = garden?.selectedFurniture(); if (!it || !garden) return;
+      if (it.k === 'maison' && Object.keys(meta.stored ?? {}).length) { toast('Sors d’abord les chats de la maison'); return; }
       garden.removeSelected();
       meta = { ...meta, stock: { ...(meta.stock ?? {}), [it.k]: (meta.stock?.[it.k] ?? 0) + 1 } }; void db.setMeta(meta);
       toast('Rangé dans ton stock'); updateGardenPanel();
@@ -467,7 +470,7 @@ function updateGardenPanel() {
   }
 
   const n = garden?.selectionCount() ?? 0, rn = garden?.removalCount() ?? 0;
-  garden?.setRemoveLimit(totalArea(meta) - CAT_SPACE * cats.length);      // chaque chat garde ses 4 m²
+  garden?.setRemoveLimit(totalArea(meta) - CAT_SPACE * outCats().length);      // chaque chat garde ses 4 m²
   const cost = totalCost(bought(meta, growRoom), n);
   const refund = rn ? totalCost(bought(meta, growRoom) - rn, rn) : 0;
   if (!expanding) {
@@ -601,7 +604,7 @@ function renderProfile() {
         <button class="gear" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
         <div class="pinfo">
           <input id="home" maxlength="24" placeholder="Nom de ton salon" aria-label="Nom de ton salon" value="${esc(meta.home ?? '')}" />
-          <div class="pchips"><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8l1-7 4 3.5h4L18 5l1 7v8"/><path d="M5 20h14"/><circle cx="9.5" cy="13.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="13.5" r=".9" fill="currentColor"/></svg><b>${cats.length}</b>/${capacity(meta)}</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg><b>${totalArea(meta)}</b> m²</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="M9 14l-2 7 5-2.5 5 2.5-2-7"/></svg><b>${earned}</b></span></div>
+          <div class="pchips"><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8l1-7 4 3.5h4L18 5l1 7v8"/><path d="M5 20h14"/><circle cx="9.5" cy="13.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="13.5" r=".9" fill="currentColor"/></svg><b>${outCats().length}</b>/${capacity(meta)}</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg><b>${totalArea(meta)}</b> m²</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="M9 14l-2 7 5-2.5 5 2.5-2-7"/></svg><b>${earned}</b></span></div>
         </div>
       </div>`;
   $('#screen').innerHTML = `
@@ -715,7 +718,7 @@ function openDetail(id: string, backTo?: string) {
   m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
   const after = () => {
     m.innerHTML = '';
-    if (tab === 'garden') garden?.setCats(cats), updateGardenPanel();
+    if (tab === 'garden') garden?.setCats(outCats()), updateGardenPanel();
     else renderScreen();
     if (backTo && cats.some((x) => x.family === backTo)) openFamily(backTo);
   };
@@ -753,7 +756,8 @@ function openDetail(id: string, backTo?: string) {
     cats = cats.filter((x) => x.id !== id);
     const { [id]: _gone, ...earnT } = meta.earnT ?? {};   // plus de minuterie de pièces pour un chat parti
     const { [id]: _fed, ...fed } = meta.fed ?? {};
-    meta = { ...meta, flushed: (meta.flushed ?? 0) + 1, earnT, fed }; await db.setMeta(meta);
+    const { [id]: _st, ...stored } = meta.stored ?? {};
+    meta = { ...meta, flushed: (meta.flushed ?? 0) + 1, earnT, fed, stored }; await db.setMeta(meta);
     await db.delCat(id);
     void awardBadges();
     const u = urls.get(id); if (u) { URL.revokeObjectURL(u); urls.delete(id); }
@@ -916,7 +920,7 @@ function coinState(c: Cat): { n: number; used: number } {
   return { n, used: t };
 }
 const pendingCoins = (c: Cat) => coinState(c).n;
-const earnings = () => Object.fromEntries(cats.map((c) => [c.id, pendingCoins(c)]));
+const earnings = () => Object.fromEntries(outCats().map((c) => [c.id, pendingCoins(c)]));
 // ---------- faim et soif : gamelles ----------
 const NEED_ICON: Record<NeedKind, string> = {
   f: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18l-2 7H5z"/><path d="M8 9l1-2M12 8V5M16 9l-1-2"/></svg>',
@@ -926,7 +930,7 @@ const NEED_ICON: Record<NeedKind, string> = {
 function pushNeeds() {
   if (!garden) return;
   const b = bowlsOf(meta);
-  garden.setNeeds(levelsOf(meta, cats)); garden.setBowls({ f: b.food, w: b.water, cf: CAPS[b.lf], cw: CAPS[b.lw] });
+  garden.setNeeds(levelsOf(meta, outCats())); garden.setBowls({ f: b.food, w: b.water, cf: CAPS[b.lf], cw: CAPS[b.lw] });
 }
 /** Un chat a mangé ou bu : une portion de moins, et sa jauge repart pleine. */
 function onEat(id: string, k: NeedKind) {
@@ -935,6 +939,90 @@ function onEat(id: string, k: NeedKind) {
   meta = { ...meta, bowls: { ...(meta.bowls ?? {}), food: b.food - (k === 'f' ? 1 : 0), water: b.water - (k === 'w' ? 1 : 0), lf: b.lf, lw: b.lw }, fed: { ...(meta.fed ?? {}), [id]: { ...prev, [k]: now } } };
   void db.setMeta(meta); pushNeeds(); garden?.setEarnings(earnings());
 }
+// ---------- maison à chats : les chats rangés disparaissent du salon, n'ont ni faim ni soif et rapportent un peu ----------
+const VAULT_MS = 2 * 3600e3;   // une pièce toutes les 2 h par chat rangé (le quart du rythme d'un chat dehors, 30 min en moyenne)
+const outCats = () => cats.filter((c) => !meta.stored?.[c.id]);
+const vaultOf = (id: string, now = Date.now()) => { const s = meta.stored?.[id]; return s ? Math.min(EARN_CAP, Math.floor((now - s.since) / VAULT_MS)) : 0; };
+const vaultPending = () => Object.keys(meta.stored ?? {}).reduce((n, id) => n + vaultOf(id), 0);
+const pushVault = () => garden?.setVault(vaultPending());
+async function collectVault(x: number, y: number) {
+  const now = Date.now(), st = { ...(meta.stored ?? {}) }; let n = 0;
+  for (const id of Object.keys(st)) { const k = vaultOf(id, now); if (!k) continue; n += k; st[id] = { ...st[id], since: k >= EARN_CAP ? now : st[id].since + k * VAULT_MS }; }
+  if (!n) return;
+  meta = { ...meta, coins: meta.coins + n, stored: st };
+  await db.setMeta(meta); updateHeader(); floatGain(x, y, n); sfx('coin'); void awardBadges(); pushVault();
+}
+/** Range des chats dans la maison (into) ou les en sort ; les pièces de la maison sont versées à la sortie. */
+async function moveCats(ids: string[], into: boolean) {
+  if (!ids.length) return;
+  const now = Date.now();
+  meta = settle(meta, outCats(), now, false);
+  const stored = { ...(meta.stored ?? {}) }, fed = { ...(meta.fed ?? {}) }, earnT = { ...(meta.earnT ?? {}) };
+  let coins = meta.coins, paid = 0;
+  for (const id of ids) {
+    const c = cats.find((x) => x.id === id); if (!c) continue;
+    if (into) { if (!stored[id]) stored[id] = { at: now, since: now }; continue; }
+    const s = stored[id]; if (!s) continue;
+    const dur = now - s.at, k = vaultOf(id, now); coins += k; paid += k;
+    const prev = fed[id] ?? { f: lastFed(meta, c, 'f'), w: lastFed(meta, c, 'w') };
+    fed[id] = { f: Math.min(now, prev.f + dur), w: Math.min(now, prev.w + dur) };   // ni faim ni soif pendant le séjour
+    earnT[id] = (earnT[id] ?? c.date) + dur;
+    delete stored[id];
+  }
+  meta = { ...meta, coins, stored, fed, earnT };
+  await db.setMeta(meta);
+  garden?.setCats(outCats()); pushNeeds(); garden?.setEarnings(earnings()); pushVault(); updateHeader(); updateGardenPanel();
+  if (paid) toast(`+${paid} pièces de la maison`);
+}
+/** Plus de maison à chats : tous les chats rangés ressortent. */
+function syncVault() {
+  if (!garden || garden.hasKind('maison') || !Object.keys(meta.stored ?? {}).length) return;
+  void moveCats(Object.keys(meta.stored ?? {}), false);
+}
+const SORTS = [['num', 'N°'], ['name', 'A–Z'], ['date', 'Date'], ['color', 'Couleur']] as const;
+type VSort = (typeof SORTS)[number][0];
+let vTab: 'out' | 'in' = 'out', vSort: VSort = 'num', vDesc = false, vFam: string | null = null, vQ = '';
+/** Toucher la maison à chats : ranger / sortir des chats (recherche, filtre par couleur, tri, sélection multiple). */
+function openVault() {
+  const m = $('#modal'), sel = new Set<string>();
+  const list = () => {
+    const inside = vTab === 'in', q = vQ.trim().toLowerCase();
+    const l = cats.filter((c) => !!meta.stored?.[c.id] === inside && (!vFam || c.family === vFam) && (!q || c.name.toLowerCase().includes(q) || String(c.num).includes(q)));
+    const fi = (c: Cat) => FAMILIES.findIndex((f) => f.id === c.family);
+    l.sort((a, b) => (vSort === 'name' ? a.name.localeCompare(b.name, 'fr') : vSort === 'date' ? a.date - b.date : vSort === 'color' ? fi(a) - fi(b) || lum(a.hex) - lum(b.hex) : a.num - b.num));
+    return vDesc ? l.reverse() : l;
+  };
+  const draw = () => {
+    const l = list(), nIn = Object.keys(meta.stored ?? {}).length, nOut = cats.length - nIn, room = capacity(meta) - outCats().length;
+    const all = l.length > 0 && l.every((c) => sel.has(c.id)), pend = vaultPending();
+    m.innerHTML = `<div class="overlay"><div class="sheet vault">
+      <div class="vtabs"><button data-t="out" class="${vTab === 'out' ? 'on' : ''}">Dehors <b>${nOut}</b></button><button data-t="in" class="${vTab === 'in' ? 'on' : ''}">Dedans <b>${nIn}</b>${pend ? `<i>+${pend}</i>` : ''}</button></div>
+      <div class="vtools"><input id="vq" type="search" placeholder="Nom ou n°" value="${esc(vQ)}" aria-label="Rechercher" />
+        <span class="vsort">${SORTS.map(([k, t]) => `<button data-s="${k}" class="${vSort === k ? 'on' : ''}">${t}</button>`).join('')}<button id="vdir" aria-label="Sens du tri">${vDesc ? '↓' : '↑'}</button></span></div>
+      <div class="vfam"><button data-f="" class="${vFam ? '' : 'on'}" aria-label="Toutes les couleurs">Tous</button>${FAMILIES.map((f) => `<button data-f="${f.id}" class="${vFam === f.id ? 'on' : ''}" aria-label="${f.label}"><i style="background:${f.hex}"></i></button>`).join('')}</div>
+      <div class="vgrid">${l.length ? l.map((c) => `<button class="vc ${sel.has(c.id) ? 'on' : ''}" data-c="${c.id}"><img src="${photoUrl(c)}" alt="" /><b>${esc(c.name)}</b><small>n° ${pad(c.num)}</small><em>${sel.has(c.id) ? '✓' : ''}</em></button>`).join('') : '<p class="vempty">Aucun chat</p>'}</div>
+      <div class="dbar"><button class="opt big2" id="vall" ${l.length ? '' : 'disabled'}>${all ? 'Aucun' : 'Tout'}</button>
+        <button class="primary" id="vgo" ${sel.size && (vTab === 'in' || room > 0) ? '' : 'disabled'}>${vTab === 'out' ? 'Ranger' : 'Sortir'}${sel.size ? ` · ${sel.size}` : ''}</button>
+        <button class="danger trash neutral" id="vx" aria-label="Fermer"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    </div></div>`;
+    m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) m.innerHTML = ''; });
+    $('#vx').addEventListener('click', () => { m.innerHTML = ''; });
+    m.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.addEventListener('click', () => { vTab = b.dataset.t as 'out' | 'in'; sel.clear(); draw(); }));
+    m.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => b.addEventListener('click', () => { vSort = b.dataset.s as VSort; draw(); }));
+    m.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => b.addEventListener('click', () => { vFam = b.dataset.f || null; draw(); }));
+    $('#vdir').addEventListener('click', () => { vDesc = !vDesc; draw(); });
+    $<HTMLInputElement>('#vq').addEventListener('input', (e) => { vQ = (e.target as HTMLInputElement).value; const pos = vQ.length; draw(); const i = $<HTMLInputElement>('#vq'); i.focus(); i.setSelectionRange(pos, pos); });
+    m.querySelectorAll<HTMLButtonElement>('[data-c]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.c!; if (sel.has(id)) sel.delete(id); else sel.add(id); draw(); }));
+    $('#vall').addEventListener('click', () => { if (all) l.forEach((c) => sel.delete(c.id)); else l.forEach((c) => sel.add(c.id)); draw(); });
+    $('#vgo').addEventListener('click', async () => {
+      let ids = [...sel];
+      if (vTab === 'in') { if (ids.length > room) { ids = ids.slice(0, Math.max(0, room)); toast('Maison pleine : pas assez de place dehors'); } }
+      sel.clear(); await moveCats(ids, vTab === 'out'); draw();
+    });
+  };
+  draw();
+}
+
 /** Radios : l'état de chaque pièce qui en a une (créé à la pose), les titres possédés, l'interrupteur « Musique » des réglages. */
 function syncRadios() {
   const rooms = garden?.radioRooms() ?? [], all = { ...(meta.radios ?? {}) };
@@ -1003,7 +1091,7 @@ function openRadio(room: MRoom) {
 
 /** Toucher une gamelle : portions restantes, remplir (peu de pièces), ou la remplacer par une plus grande. */
 function openBowl(k: NeedKind) {
-  meta = settle(meta, cats, Date.now(), false);
+  meta = settle(meta, outCats(), Date.now(), false);
   const b = bowlsOf(meta), stock = stockOf(b, k), cap = capOf(b, k), lvl = k === 'f' ? b.lf : b.lw, m = $('#modal');
   const up = lvl < CAPS.length - 1 ? UPGRADE[lvl + 1] : 0;
   const set = async (food: number, water: number, lf: number, lw: number, cost: number) => {
@@ -1041,8 +1129,8 @@ function viewPhoto(src: string) {
 function tickEco() {
   if (!garden || tab !== 'garden') return;
   if (giftsShownIn !== garden) { garden.setGifts(meta.gifts ?? []); giftsShownIn = garden; }   // cadeaux déjà par terre
-  meta = settle(meta, cats, Date.now(), false); void db.setMeta(meta); pushNeeds();
-  garden.setEarnings(earnings());
+  meta = settle(meta, outCats(), Date.now(), false); void db.setMeta(meta); pushNeeds();
+  garden.setEarnings(earnings()); pushVault();
   const gifts = meta.gifts ?? [];
   if (meta.giftAt === undefined) { meta = { ...meta, giftAt: Date.now() - GIFT_MS + 60e3 }; void db.setMeta(meta); }   // premier cadeau peu après la première visite
   if (cats.length && gifts.length < GIFT_MAX && Date.now() - (meta.giftAt ?? 0) > GIFT_MS) spawnGift();
@@ -1056,6 +1144,7 @@ function spawnGift() {
   garden?.setGifts(meta.gifts!);
 }
 async function collectCoins(id: string, x: number, y: number) {
+  if (id === '__vault') return collectVault(x, y);
   const c = cats.find((k) => k.id === id); if (!c) return;
   const { n, used } = coinState(c); if (n <= 0) return;
   const last = meta.earnT?.[id] ?? c.date, capped = n >= EARN_CAP;
@@ -1148,7 +1237,7 @@ function questNudge() {
   if (old.length) meta = { ...meta, furniture: (meta.furniture ?? []).flatMap((p) => ((p.k as string) === 'gamelles' ? [{ ...p, k: 'bol' as Kind }, { ...p, k: 'eau' as Kind, id: p.id + 'w', gz: p.gz + 2 }] : [p])) };
   const sg = (meta.stock as Record<string, number> | undefined)?.gamelles;
   if (sg) { const { gamelles: _g, ...rest } = meta.stock as Record<string, number>; meta = { ...meta, stock: { ...rest, bol: (rest.bol ?? 0) + sg, eau: (rest.eau ?? 0) + sg } }; }
-  meta = settle(meta, cats, Date.now(), true); void db.setMeta(meta);
+  meta = settle(meta, outCats(), Date.now(), true); void db.setMeta(meta);
   setMuted(!!meta.mute);
   syncQuests();
   renderShell();

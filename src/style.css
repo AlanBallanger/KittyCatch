@@ -611,3 +611,28 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .rlist button.lock { color:var(--soft); }
 .rlist small { display:flex; align-items:center; gap:4px; font-size:13px; font-weight:900; }
 .rlist em { font-style:normal; color:var(--peach-d, #e07a50); }
+
+/* maison à chats : ranger / sortir les chats */
+.sheet.vault { gap:10px; max-height:84dvh; }
+.vtabs { display:flex; gap:8px; }
+.vtabs button { flex:1; padding:10px; border-radius:14px; border:2px solid var(--line); background:#fff; font-weight:900; font-size:15px; color:var(--soft); position:relative; }
+.vtabs button.on { border-color:var(--peach); background:#ffe6dc; color:var(--peach-d, #e07a50); }
+.vtabs b { margin-left:4px; }
+.vtabs i { position:absolute; top:-8px; right:8px; font-style:normal; font-size:12px; font-weight:900; background:#ffc83d; color:#7a4a00; border-radius:10px; padding:1px 7px; }
+.vtools { display:flex; gap:8px; align-items:center; }
+.vtools input { flex:1; min-width:0; padding:9px 12px; border-radius:12px; border:2px solid var(--line); font-size:15px; font-weight:700; }
+.vsort { display:flex; gap:4px; }
+.vsort button, .vfam button { border:2px solid var(--line); background:#fff; border-radius:10px; font-weight:800; font-size:12px; padding:6px 8px; color:var(--soft); }
+.vsort button.on, .vfam button.on { border-color:var(--peach); background:#ffe6dc; color:var(--peach-d, #e07a50); }
+.vfam { display:flex; gap:6px; overflow-x:auto; }
+.vfam button { display:grid; place-items:center; min-width:34px; height:30px; flex:none; }
+.vfam i { width:16px; height:16px; border-radius:50%; box-shadow:0 0 0 2px #fff, 0 0 0 3px var(--line); }
+.vgrid { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; overflow-y:auto; min-height:120px; max-height:40dvh; padding:2px; }
+.vc { position:relative; display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 4px; border-radius:14px; border:2px solid var(--line); background:#fff; color:var(--ink); }
+.vc img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; }
+.vc b { font-size:13px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vc small { font-size:11px; color:var(--soft); font-weight:800; }
+.vc em { position:absolute; top:4px; right:4px; width:22px; height:22px; border-radius:50%; font-style:normal; font-weight:900; color:#fff; display:grid; place-items:center; }
+.vc.on { border-color:#5cc487; background:#e8f8ee; }
+.vc.on em { background:#3fbf73; }
+.vempty { grid-column:1/-1; text-align:center; color:var(--soft); font-weight:800; padding:24px 0; }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const GRID = 0.2;
 
 export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'bol' | 'eau'
-  | 'frigo' | 'evier' | 'cuisiniere' | 'tablerepas' | 'lit' | 'armoire' | 'chevet' | 'commode' | 'radio';
+  | 'frigo' | 'evier' | 'cuisiniere' | 'tablerepas' | 'lit' | 'armoire' | 'chevet' | 'commode' | 'radio' | 'maison';
 export interface Placed { id: string; k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
 
 /** Aménagement de départ (la pièce de base fait 5 m × 5 m = 25 × 25 cases). rot : quart de tour, 0 = face vers +Z. */
@@ -28,6 +28,7 @@ export const CATALOG: { k: Kind; label: string; room?: 'cuisine' | 'chambre' }[]
   { k: 'canape', label: 'Canapé' }, { k: 'table', label: 'Table basse' }, { k: 'tapis', label: 'Tapis' }, { k: 'arbre', label: 'Arbre à chat' },
   { k: 'panier', label: 'Panier' }, { k: 'plante', label: 'Plante' }, { k: 'biblio', label: 'Bibliothèque' }, { k: 'lampe', label: 'Lampadaire' }, { k: 'bol', label: 'Croquettes' }, { k: 'eau', label: 'Eau' },
   { k: 'radio', label: 'Radio' },
+  { k: 'maison', label: 'Maison à chats' },
   { k: 'frigo', label: 'Frigo', room: 'cuisine' }, { k: 'evier', label: 'Évier', room: 'cuisine' }, { k: 'cuisiniere', label: 'Cuisinière', room: 'cuisine' }, { k: 'tablerepas', label: 'Table à manger', room: 'cuisine' },
   { k: 'lit', label: 'Lit', room: 'chambre' }, { k: 'armoire', label: 'Armoire', room: 'chambre' }, { k: 'chevet', label: 'Table de nuit', room: 'chambre' }, { k: 'commode', label: 'Commode', room: 'chambre' },
 ];
@@ -54,6 +55,7 @@ export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
   chevet: { w: 0.4, d: 0.4, block: true },
   commode: { w: 1.0, d: 0.45, block: true },
   radio: { w: 0.4, d: 0.22, block: true },
+  maison: { w: 0.9, d: 0.9, block: true },
 };
 
 const mat = (c: string, emissive?: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.9, ...(emissive ? { emissive, emissiveIntensity: 0.7 } : {}) });
@@ -162,6 +164,15 @@ export function buildFurniture(k: Kind): THREE.Group {
       g.add(box(0.38, 0.46, 0.36, '#c99a62', 0, 0.25, 0), box(0.3, 0.012, 0.01, '#9c7146', 0, 0.3, 0.181), box(0.08, 0.03, 0.03, '#f0e2c8', 0, 0.38, 0.19),
         cyl(0.06, 0.07, 0.04, '#7a6a5a', 8, 0.06, 0.5, -0.04), cyl(0.012, 0.012, 0.18, '#7a6a5a', 5, 0.06, 0.6, -0.04), (() => { const sh = cyl(0.06, 0.1, 0.12, '#ffe9b8', 8, 0.06, 0.72, -0.04, '#ffd37a'); sh.name = 'shade'; return sh; })());
       break;
+    case 'maison': {   // grande niche : socle, cabine à toit pointu, grand trou rond sur le devant, et un petit coussin devant
+      const hole = cyl(0.2, 0.2, 0.02, '#2a1c1e', 20, 0, 0.42, 0.405); hole.rotation.x = Math.PI / 2;
+      const rim = cyl(0.235, 0.235, 0.015, '#8a5a3a', 20, 0, 0.42, 0.398); rim.rotation.x = Math.PI / 2;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.38, 4), mat('#d9695a')); roof.rotation.y = Math.PI / 4; roof.position.set(0, 0.97, 0);
+      g.add(box(0.9, 0.08, 0.9, '#a87b4d', 0, 0.04, 0), box(0.78, 0.7, 0.78, '#e8c58f', 0, 0.43, 0), rim, hole,
+        box(0.8, 0.05, 0.8, '#c99a62', 0, 0.8, 0), roof, cyl(0.045, 0.05, 0.12, '#8a5a3a', 8, 0.25, 1.1, -0.15),
+        box(0.34, 0.04, 0.2, '#ff9fb0', 0, 0.1, 0.5));
+      break;
+    }
     case 'radio': {
       const spk = cyl(0.055, 0.055, 0.012, '#4a3a3a', 14, -0.1, 0.15, 0.104); spk.rotation.x = Math.PI / 2;
       const knob = cyl(0.025, 0.025, 0.02, '#7a4a3a', 10, 0.1, 0.07, 0.106); knob.rotation.x = Math.PI / 2;
@@ -190,4 +201,4 @@ export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, p
 
 /** Prix (pièces) de chaque meuble. */
 export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 150, table: 75, tapis: 60, arbre: 200, panier: 60, plante: 40, biblio: 120, lampe: 50, bol: 30, eau: 30,
-  frigo: 180, evier: 120, cuisiniere: 140, tablerepas: 110, lit: 220, armoire: 170, chevet: 40, commode: 100, radio: 90 };
+  frigo: 180, evier: 120, cuisiniere: 140, tablerepas: 110, lit: 220, armoire: 170, chevet: 40, commode: 100, radio: 90, maison: 400 };
