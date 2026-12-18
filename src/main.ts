@@ -13,7 +13,7 @@ import * as db from './store';
 import { isCat, warmCatCheck } from './catcheck';
 import { shareCat } from './share';
 import { PLACES, placeById } from './places';
-import { salonMusic, roomMusic, setMusic } from './music';
+import { salonMusic, roomMusic, configure, patch as radioPatch, step as radioStep, seek as radioSeek, status as radioStatus, subscribe as radioSub, TRACKS, trackOf, newRadio, type Room as MRoom, type RadioState } from './music';
 import { settle, levelsOf, levelOf, lastFed, bowlsOf, capOf, stockOf, CAPS, UPGRADE, REFILL, type NeedKind } from './needs';
 import type { Cat, Meta } from './store';
 
@@ -379,21 +379,23 @@ function renderGarden() {
     meta = settle(meta, cats, Date.now(), true); void db.setMeta(meta);   // repas pris pendant l'absence
     garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats, house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
-      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); },
+      onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); queueMicrotask(syncRadios); },
       onEvent: (t, arg) => { if (t === 'pet') sfx('purr', { gain: 0.8 }); if (t === 'move') sfx('place', { gain: 0.7 }); void quest([[t, arg]]); },
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: (r) => { roomMusic(r); if (arranging) updateGardenPanel(); },
-      onEat: onEat, onBowl: openBowl,
+      onEat: onEat, onBowl: openBowl, onRadio: openRadio,
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
+  syncRadios(); if (garden) roomMusic(garden.currentRoom());
   pushNeeds(); updateGardenPanel();
 }
 
 /** Place un meuble : d'abord depuis le stock, sinon on l'achète. */
 function buyFurniture(k: Kind) {
+  if (k === 'radio' && garden?.hasRadioHere()) { toast('Une seule radio par pièce'); return; }
   if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { garden.focusKind(k); toast('Une seule gamelle de ce type'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
   if (!st && meta.coins < price) { toast('Pas assez de pièces.'); return; }
@@ -406,6 +408,7 @@ function buyFurniture(k: Kind) {
 /** Aperçus des meubles : petites versions dessinées, aux couleurs des modèles 3D. */
 const fi = (d: string) => `<svg viewBox="0 0 40 40" width="34" height="34">${d}</svg>`;
 const FURN_ICON: Record<string, string> = {
+  radio: fi('<rect x="6" y="15" width="28" height="17" rx="3" fill="#e9a86a"/><rect x="6" y="13" width="28" height="3" rx="1.5" fill="#c9824a"/><circle cx="14" cy="24" r="5" fill="#4a3a3a"/><circle cx="14" cy="24" r="2" fill="#7a6a6a"/><rect x="22" y="20" width="9" height="5" rx="1" fill="#fff3d6"/><circle cx="27" cy="29" r="1.6" fill="#7a4a3a"/><path d="M13 13L9 5" stroke="#8a8a8a" stroke-width="1.4" stroke-linecap="round"/>'),
   canape: fi('<rect x="6" y="10" width="28" height="12" rx="3" fill="#d98a8a"/><rect x="4" y="18" width="7" height="12" rx="3" fill="#c97777"/><rect x="29" y="18" width="7" height="12" rx="3" fill="#c97777"/><rect x="10" y="20" width="20" height="8" rx="2" fill="#efb0b0"/><rect x="8" y="30" width="3" height="4" fill="#8a5a3c"/><rect x="29" y="30" width="3" height="4" fill="#8a5a3c"/>'),
   table: fi('<rect x="5" y="16" width="30" height="5" rx="1.5" fill="#c99a62"/><rect x="8" y="21" width="3" height="11" fill="#a87b4d"/><rect x="29" y="21" width="3" height="11" fill="#a87b4d"/><rect x="18" y="11" width="4" height="5" rx="1" fill="#e8a0b0"/>'),
   tapis: fi('<rect x="4" y="11" width="32" height="18" rx="3" fill="#9fd3c7"/><rect x="8" y="15" width="24" height="10" rx="2" fill="#c7ece2"/>'),
@@ -427,9 +430,9 @@ const FURN_ICON: Record<string, string> = {
 };
 /** Meubles proposés selon la pièce affichée. */
 const ROOM_CATALOG: Record<RoomId, Kind[]> = {
-  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau'],
-  cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'bol', 'eau', 'plante', 'tapis'],
-  chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe'],
+  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau', 'radio'],
+  cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'bol', 'eau', 'plante', 'tapis', 'radio'],
+  chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe', 'radio'],
 };
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
@@ -633,7 +636,7 @@ function openSettings() {
   const close = () => { m.innerHTML = ''; renderProfile(); };
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
   $<HTMLInputElement>('#mus').addEventListener('change', async (e) => {
-    meta = { ...meta, noMusic: !(e.target as HTMLInputElement).checked }; setMusic(!meta.noMusic); await db.setMeta(meta);
+    meta = { ...meta, noMusic: !(e.target as HTMLInputElement).checked }; syncRadios(); await db.setMeta(meta);
   });
   $<HTMLInputElement>('#snd').addEventListener('change', async (e) => {
     meta = { ...meta, mute: !(e.target as HTMLInputElement).checked }; setMuted(!!meta.mute); await db.setMeta(meta);
@@ -932,6 +935,72 @@ function onEat(id: string, k: NeedKind) {
   meta = { ...meta, bowls: { ...(meta.bowls ?? {}), food: b.food - (k === 'f' ? 1 : 0), water: b.water - (k === 'w' ? 1 : 0), lf: b.lf, lw: b.lw }, fed: { ...(meta.fed ?? {}), [id]: { ...prev, [k]: now } } };
   void db.setMeta(meta); pushNeeds(); garden?.setEarnings(earnings());
 }
+/** Radios : l'état de chaque pièce qui en a une (créé à la pose), les titres possédés, l'interrupteur « Musique » des réglages. */
+function syncRadios() {
+  const rooms = garden?.radioRooms() ?? [], all = { ...(meta.radios ?? {}) };
+  let changed = false;
+  rooms.forEach((r) => { if (!all[r]) { all[r] = newRadio(); changed = true; } });
+  if (changed) { meta = { ...meta, radios: all }; void db.setMeta(meta); }
+  const live: Partial<Record<MRoom, RadioState>> = {};
+  rooms.forEach((r) => { live[r as MRoom] = all[r]; });
+  configure({ radios: live, owned: ['salon', ...(meta.tracks ?? [])], master: !meta.noMusic,
+    onChange: (r, s) => { meta = { ...meta, radios: { ...(meta.radios ?? {}), [r]: s } }; void db.setMeta(meta); } });
+}
+const RI = (d: string, s = 26) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const R_ICON = {
+  play: RI('<path d="M7 4.5v15l12-7.5z"/>', 30), pause: RI('<rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/>', 30),
+  next: RI('<path d="M5 5v14l10-7z"/><path d="M19 5v14" fill="none" stroke-width="2.4"/>'), prev: RI('<path d="M19 5v14L9 12z"/><path d="M5 5v14" fill="none" stroke-width="2.4"/>'),
+  shuffle: RI('<path d="M3 7h3c4 0 5 10 9 10h5M3 17h3c1.6 0 2.7-1.3 3.7-3M15 7h5M17 4.5L20 7l-3 2.5M17 14.5l3 2.5-3 2.5" fill="none" stroke-width="2.2"/>', 22),
+  repeat: RI('<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3" fill="none" stroke-width="2.2"/>', 22),
+  vol: RI('<path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M16.5 9a4 4 0 0 1 0 6" fill="none" stroke-width="2.2"/>', 20),
+  lock: RI('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke-width="2.2"/>', 18),
+};
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** Toucher une radio : le lecteur de sa pièce. */
+function openRadio(room: MRoom) {
+  const m = $('#modal');
+  const st = () => meta.radios?.[room] ?? newRadio();
+  const draw = () => {
+    const s = st(), t = trackOf(s.track), owned = new Set(['salon', ...(meta.tracks ?? [])]);
+    m.innerHTML = `<div class="overlay"><div class="sheet radio">
+      <div class="rtitle"><b>${t.title}</b><small>${ROOMS[room].label}</small></div>
+      <div class="rbar"><span id="rt">0:00</span><input type="range" id="rseek" min="0" max="1000" value="0" aria-label="Position" /><span id="rd">0:00</span></div>
+      <div class="rctl"><button class="rmode ${s.shuffle ? 'on' : ''}" id="rsh" aria-label="Aléatoire" aria-pressed="${s.shuffle}">${R_ICON.shuffle}</button>
+        <button id="rprev" aria-label="Précédent">${R_ICON.prev}</button><button class="rplay" id="rplay" aria-label="${s.on ? 'Pause' : 'Lecture'}">${s.on ? R_ICON.pause : R_ICON.play}</button><button id="rnext" aria-label="Suivant">${R_ICON.next}</button>
+        <button class="rmode ${s.repeat !== 'off' ? 'on' : ''}" id="rrep" aria-label="Répéter" aria-pressed="${s.repeat !== 'off'}">${R_ICON.repeat}${s.repeat === 'one' ? '<i>1</i>' : ''}</button></div>
+      <div class="rvol">${R_ICON.vol}<input type="range" id="rvol" min="0" max="100" value="${Math.round(s.vol * 100)}" aria-label="Volume" /></div>
+      <div class="rlist">${TRACKS.map((x) => { const has = owned.has(x.id); return `<button data-tr="${x.id}" class="${x.id === s.track ? 'on' : ''} ${has ? '' : 'lock'}"><span>${x.title}</span>${has ? (x.id === s.track && s.on ? '<em>♪</em>' : '') : `<small>${R_ICON.lock}${x.price} ${coinIcon}</small>`}</button>`; }).join('')}</div>
+      <div class="dbar"><button class="primary" id="rok">Fermer</button></div>
+    </div></div>`;
+    m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
+    $('#rok').addEventListener('click', close);
+    $('#rplay').addEventListener('click', () => { radioPatch(room, { on: !st().on }); draw(); });
+    $('#rnext').addEventListener('click', () => { radioStep(room, 1); draw(); });
+    $('#rprev').addEventListener('click', () => { const x = radioStatus(room); if (x.t > 4) radioSeek(room, 0); else radioStep(room, -1); draw(); });
+    $('#rsh').addEventListener('click', () => { radioPatch(room, { shuffle: !st().shuffle }); draw(); });
+    $('#rrep').addEventListener('click', () => { const r = st().repeat; radioPatch(room, { repeat: r === 'off' ? 'all' : r === 'all' ? 'one' : 'off' }); draw(); });
+    $<HTMLInputElement>('#rvol').addEventListener('input', (e) => radioPatch(room, { vol: +(e.target as HTMLInputElement).value / 100 }));
+    $<HTMLInputElement>('#rseek').addEventListener('input', (e) => { const x = radioStatus(room); if (x.d) radioSeek(room, (+(e.target as HTMLInputElement).value / 1000) * x.d); });
+    m.querySelectorAll<HTMLButtonElement>('[data-tr]').forEach((b) => b.addEventListener('click', async () => {
+      const x = TRACKS.find((y) => y.id === b.dataset.tr)!;
+      if (!owned.has(x.id)) {
+        if (meta.coins < x.price) { toast('Pas assez de pièces.'); return; }
+        meta = { ...meta, coins: meta.coins - x.price, tracks: [...(meta.tracks ?? []), x.id] }; await db.setMeta(meta); updateHeader(); syncRadios(); sfx('success');
+      }
+      radioPatch(room, { track: x.id, on: true }); draw();
+    }));
+    tick();
+  };
+  const tick = () => {
+    const x = radioStatus(room), sk = document.getElementById('rseek') as HTMLInputElement | null; if (!sk) return;
+    $('#rt').textContent = fmt(x.t); $('#rd').textContent = x.d ? fmt(x.d) : '–:––';
+    if (document.activeElement !== sk) sk.value = String(x.d ? Math.round((x.t / x.d) * 1000) : 0);
+  };
+  const off = radioSub(() => { if (document.getElementById('rseek')) tick(); else off(); });
+  const close = () => { off(); m.innerHTML = ''; };
+  draw();
+}
+
 /** Toucher une gamelle : portions restantes, remplir (peu de pièces), ou la remplacer par une plus grande. */
 function openBowl(k: NeedKind) {
   meta = settle(meta, cats, Date.now(), false);
@@ -1080,7 +1149,7 @@ function questNudge() {
   const sg = (meta.stock as Record<string, number> | undefined)?.gamelles;
   if (sg) { const { gamelles: _g, ...rest } = meta.stock as Record<string, number>; meta = { ...meta, stock: { ...rest, bol: (rest.bol ?? 0) + sg, eau: (rest.eau ?? 0) + sg } }; }
   meta = settle(meta, cats, Date.now(), true); void db.setMeta(meta);
-  setMuted(!!meta.mute); setMusic(!meta.noMusic);
+  setMuted(!!meta.mute);
   syncQuests();
   renderShell();
   renderScreen();

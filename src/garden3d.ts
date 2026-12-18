@@ -152,6 +152,8 @@ export interface GardenOpts {
   onEat?: (catId: string, k: 'f' | 'w') => void;
   /** toucher une gamelle (hors mode Agencer) */
   onBowl?: (k: 'f' | 'w') => void;
+  /** toucher une radio : la pièce où elle se trouve */
+  onRadio?: (room: RoomId) => void;
 }
 
 /** Halo vert doux autour d'un rectangle w × d (m) : le halo dépasse le meuble de ~12 cm, flou compris. */
@@ -493,14 +495,15 @@ export class Garden3D {
     c.fillStyle = '#b98a5a'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 26); c.fill();
     c.strokeStyle = '#8f6a42'; c.lineWidth = 8; c.stroke();
     c.fillStyle = 'rgba(255,255,255,.12)'; for (let y = 28; y < H - 20; y += 38) c.fillRect(22, y, W - 44, 3);
-    let fs = 96; c.font = `900 ${fs}px ui-rounded, 'Nunito', system-ui, sans-serif`;
-    while (c.measureText(name).width > W - 90 && fs > 28) { fs -= 4; c.font = `900 ${fs}px ui-rounded, 'Nunito', system-ui, sans-serif`; }
+    let fs = 130; c.font = `900 ${fs}px ui-rounded, 'Nunito', system-ui, sans-serif`;
+    while (c.measureText(name).width > W - 70 && fs > 28) { fs -= 4; c.font = `900 ${fs}px ui-rounded, 'Nunito', system-ui, sans-serif`; }
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = 'rgba(80,50,25,.45)'; c.fillText(name, W / 2 + 3, H / 2 + 6);
     c.fillStyle = '#fff4e2'; c.fillText(name, W / 2, H / 2 + 3);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0 * H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-    m.position.set(bx + 0.5, 2.0, bz + 0.03); this.decor.add(m); this.signX = bx + 0.5;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * H / W), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    const sx = Math.max(bx + 0.5, 0.85);   // la plus grande enseigne ne doit pas dépasser du coin
+    m.position.set(sx, 2.0, bz + 0.03); this.decor.add(m); this.signX = sx;
   }
   private signX: number | null = null;
 
@@ -515,7 +518,7 @@ export class Garden3D {
     if (!back.length) return;
     const cv = document.createElement('canvas'); cv.width = 320; cv.height = 150;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.55 * 150 / 320), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85 * 150 / 320), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
     this.decor.add(mesh);
     // positions possibles : le long du mur du fond, par pas de 25 cm, à 40 cm des angles
     const xs: number[] = [];
@@ -530,11 +533,11 @@ export class Garden3D {
     const taken: [number, number][] = this.items.filter((p) => p.k === 'fenetre').map((p) => [p.gx * GRID, 0.86]);
     const TALL: Record<string, number> = { biblio: 0.62, armoire: 0.62, frigo: 0.55, arbre: 0.5, lampe: 0.4 };   // meubles hauts contre le mur : ils masqueraient l'horloge
     this.items.forEach((p) => { const hw = TALL[p.k]; if (hw && Math.abs(p.gz * GRID - (k.z - 0.03)) < 1.0) taken.push([p.gx * GRID, hw]); });
-    if (this.signX !== null) taken.push([this.signX, 0.5]);   // enseigne
+    if (this.signX !== null) taken.push([this.signX, 0.75]);   // enseigne
     // marge = demi-largeur de l'horloge (0,31) + un peu d'air ; sinon, la place où elle gêne le moins
     const room = (x: number) => Math.min(...taken.map(([tx, hw]) => Math.abs(x - tx) - hw), 9);
-    const ok = k.xs.filter((x) => x > lo + 0.28 && x < hi - 0.28);
-    const x = ok.find((v) => room(v) >= 0.32) ?? ok.reduce((best, v) => (room(v) > room(best) ? v : best), ok[0] ?? hi);
+    const ok = k.xs.filter((x) => x > lo + 0.2 && x < hi - 0.2);
+    const x = ok.find((v) => room(v) >= 0.47) ?? ok.reduce((best, v) => (room(v) > room(best) ? v : best), ok[0] ?? hi);
     k.mesh.position.set(x, 1.72, k.z);
   }
   private drawClock() {
@@ -546,7 +549,7 @@ export class Garden3D {
     c.fillStyle = '#b98a5a'; c.beginPath(); c.roundRect(4, 4, W - 8, H - 8, 24); c.fill();           // cadre en bois, comme l'enseigne
     c.strokeStyle = '#8f6a42'; c.lineWidth = 8; c.stroke();
     c.fillStyle = '#2a2430'; c.beginPath(); c.roundRect(20, 20, W - 40, H - 40, 14); c.fill();        // écran
-    c.font = `900 84px ui-monospace, 'SF Mono', Menlo, Consolas, monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `900 96px ui-monospace, 'SF Mono', Menlo, Consolas, monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
     const t = blink ? txt : txt.replace(':', ' ');
     if (night) { c.shadowColor = '#ff9a5a'; c.shadowBlur = 22; }
     c.fillStyle = night ? '#ffb27a' : '#ff9a5a'; c.fillText(t, W / 2, H / 2 + 4);
@@ -631,6 +634,7 @@ export class Garden3D {
     const ok = (x: number, z: number) => this.roomAt(x, z) === r0;
     for (let x = f.x0 + e; x <= f.x1 - e + 1e-6; x += 0.1) for (let z = f.z0 + e; z <= f.z1 - e + 1e-6; z += 0.1) if (!ok(x, z)) return false;
     for (const [x, z] of [[f.x1 - e, f.z0 + e], [f.x0 + e, f.z1 - e], [f.x1 - e, f.z1 - e]]) if (!ok(x, z)) return false;
+    if (p.k === 'radio' && this.items.some((o) => o.k === 'radio' && o.id !== p.id && this.roomAt(o.gx * GRID, o.gz * GRID) === r0)) return false;   // une seule radio par pièce
     if (!f.block) return true;
     if (this.doors.some((d) => f.x0 < d.x1 && f.x1 > d.x0 && f.z0 < d.z1 && f.z1 > d.z0)) return false;
     return !this.items.some((o) => { if (o.id === p.id) return false; const g = footprint(o); return g.block && f.x0 < g.x1 - 0.001 && f.x1 > g.x0 + 0.001 && f.z0 < g.z1 - 0.001 && f.z1 > g.z0 + 0.001; });
@@ -651,6 +655,10 @@ export class Garden3D {
     const t = this.controls.target, dx = (it.gx + 0.5) * GRID - t.x, dz = (it.gz + 0.5) * GRID - t.z;
     t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.controls.update();
   }
+  /** Pièces qui ont une radio. */
+  radioRooms(): RoomId[] { return [...new Set(this.items.filter((p) => p.k === 'radio').map((p) => this.roomAt(p.gx * GRID, p.gz * GRID)).filter((r): r is RoomId => !!r))]; }
+  /** Une radio dans la pièce affichée ? */
+  hasRadioHere() { return this.radioRooms().includes(this.currentRoom()); }
   hasKind(k: Kind) { return this.items.some((p) => p.k === k); }
   private emitFurn() { this.o.onFurniture(this.items.map((p) => ({ ...p }))); }
   /** Ajoute un meuble à la place libre la plus proche du centre de la pièce affichée. */
@@ -889,7 +897,7 @@ export class Garden3D {
   private bowlStock = { f: 0, w: 0, cf: 6, cw: 6 };
   private needTex: Partial<Record<'f' | 'w', THREE.CanvasTexture>> = {};
   private needIcons = new Map<string, THREE.Sprite>();
-  private pendBowl: { k: 'f' | 'w'; x: number; y: number; t: number } | null = null;
+  private pendBowl: { k: 'f' | 'w' | 'r'; room?: RoomId; x: number; y: number; t: number } | null = null;
   /** Niveau de faim (f) et de soif (w) de chaque chat, de 0 (vide) à 1 (plein). */
   setNeeds(m: Record<string, { f: number; w: number }>) { this.needs = { ...m }; }
   /** Portions restantes (f, w) et capacité (cf, cw) des gamelles. */
@@ -1190,7 +1198,7 @@ export class Garden3D {
     } else {
       const fid = this.pickFurniture(e);
       const it = (fid ? this.items.find((p) => p.id === fid) : null) ?? this.nearBowl(e);   // les gamelles sont petites : on tolère un doigt à côté
-      if (it && (it.k === 'bol' || it.k === 'eau')) this.pendBowl = { k: it.k === 'bol' ? 'f' : 'w', x: e.clientX, y: e.clientY, t: performance.now() };
+      if (it && (it.k === 'bol' || it.k === 'eau' || it.k === 'radio')) this.pendBowl = { k: it.k === 'bol' ? 'f' : it.k === 'eau' ? 'w' : 'r', room: this.roomAt(it.gx * GRID, it.gz * GRID),  x: e.clientX, y: e.clientY, t: performance.now() };
     }
   }
   /** Gamelle dont le centre est à moins de 40 px du doigt (la plus proche). */
@@ -1198,7 +1206,7 @@ export class Garden3D {
     const r = this.renderer.domElement.getBoundingClientRect();
     let best: Placed | null = null, bd = 40;
     for (const it of this.items) {
-      if (it.k !== 'bol' && it.k !== 'eau') continue;
+      if (it.k !== 'bol' && it.k !== 'eau' && it.k !== 'radio') continue;
       const v = new THREE.Vector3((it.gx + 0.5) * GRID, 0.06, (it.gz + 0.5) * GRID).project(this.camera);
       if (v.z > 1) continue;
       const d = Math.hypot(r.left + (v.x + 1) / 2 * r.width - e.clientX, r.top + (1 - v.y) / 2 * r.height - e.clientY);
@@ -1263,7 +1271,7 @@ export class Garden3D {
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
     const pb = this.pendBowl; this.pendBowl = null;
-    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { this.o.onBowl?.(pb.k); return; }
+    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { if (pb.k === 'r') { if (pb.room) this.o.onRadio?.(pb.room); } else this.o.onBowl?.(pb.k); return; }
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
       clearTimeout(this.holdTimer);

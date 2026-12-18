@@ -5,7 +5,7 @@ export interface Cat {
   /** où il a été trouvé (choisi à la main) */
   place?: import('./places').PlaceId;
 }
-export interface Meta { coins: number; cells: string[]; nextNum: number; families: string[]; furniture?: import('./furniture').Placed[]; home?: string; mute?: boolean; noMusic?: boolean; flushed?: number; badges?: Record<string, number>; stock?: Record<string, number>; rooms?: Partial<Record<'cuisine' | 'chambre', import('./rooms').RoomState>>; quests?: import('./quests').QuestState;
+export interface Meta { /** radios : réglages du lecteur de chaque pièce ; tracks : titres achetés en plus du titre offert */ radios?: Record<string, import('./music').RadioState>; tracks?: string[]; coins: number; cells: string[]; nextNum: number; families: string[]; furniture?: import('./furniture').Placed[]; home?: string; mute?: boolean; noMusic?: boolean; flushed?: number; badges?: Record<string, number>; stock?: Record<string, number>; rooms?: Partial<Record<'cuisine' | 'chambre', import('./rooms').RoomState>>; quests?: import('./quests').QuestState;
   /** dernier ramassage des pièces de chaque chat, cadeaux par terre, date du dernier cadeau */
   earnT?: Record<string, number>; gifts?: import('./garden3d').Gift[]; giftAt?: number;
   /** gamelles : portions restantes et niveau (0 gamelle, 1 grande, 2 distributeur) ; fed : dernier repas / dernière boisson de chaque chat ; needT : dernière mise à jour des jauges */
