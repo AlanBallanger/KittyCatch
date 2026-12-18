@@ -709,6 +709,7 @@ function openDetail(id: string, backTo?: string) {
     <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
     <div class="dbar"><button class="primary" id="ok">Fermer</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
+  m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
   const after = () => {
     m.innerHTML = '';
     if (tab === 'garden') garden?.setCats(cats), updateGardenPanel();
@@ -953,6 +954,18 @@ function openBowl(k: NeedKind) {
   $('#x').addEventListener('click', close);
   $('#fill').addEventListener('click', () => void set(k === 'f' ? cap : b.food, k === 'w' ? cap : b.water, b.lf, b.lw, REFILL));
   document.getElementById('up')?.addEventListener('click', () => void set(k === 'f' ? CAPS[lvl + 1] : b.food, k === 'w' ? CAPS[lvl + 1] : b.water, k === 'f' ? lvl + 1 : b.lf, k === 'w' ? lvl + 1 : b.lw, up));
+}
+
+/** Photo en plein écran : toucher, croix ou retour (bouton du téléphone) pour revenir à la fiche. */
+function viewPhoto(src: string) {
+  const v = document.createElement('div'); v.className = 'photoview';
+  v.innerHTML = `<img src="${src}" alt="" /><button class="pvx" aria-label="Fermer"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  document.body.appendChild(v);
+  history.pushState({ pv: 1 }, '');
+  const close = () => { window.removeEventListener('popstate', onPop); v.remove(); };
+  const onPop = () => close();
+  window.addEventListener('popstate', onPop);
+  v.addEventListener('click', () => { if (history.state?.pv) history.back(); else close(); });
 }
 
 /** Toutes les 30 s dans le salon : bulles de pièces à jour, et peut-être un nouveau cadeau. */
