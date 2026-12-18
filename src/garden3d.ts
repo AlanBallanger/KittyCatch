@@ -1188,9 +1188,23 @@ export class Garden3D {
       clearTimeout(this.holdTimer);
       this.holdTimer = window.setTimeout(() => this.grab(e.pointerId), 380);
     } else {
-      const fid = this.pickFurniture(e), it = fid ? this.items.find((p) => p.id === fid) : null;
+      const fid = this.pickFurniture(e);
+      const it = (fid ? this.items.find((p) => p.id === fid) : null) ?? this.nearBowl(e);   // les gamelles sont petites : on tolère un doigt à côté
       if (it && (it.k === 'bol' || it.k === 'eau')) this.pendBowl = { k: it.k === 'bol' ? 'f' : 'w', x: e.clientX, y: e.clientY, t: performance.now() };
     }
+  }
+  /** Gamelle dont le centre est à moins de 40 px du doigt (la plus proche). */
+  private nearBowl(e: PointerEvent): Placed | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    let best: Placed | null = null, bd = 40;
+    for (const it of this.items) {
+      if (it.k !== 'bol' && it.k !== 'eau') continue;
+      const v = new THREE.Vector3((it.gx + 0.5) * GRID, 0.06, (it.gz + 0.5) * GRID).project(this.camera);
+      if (v.z > 1) continue;
+      const d = Math.hypot(r.left + (v.x + 1) / 2 * r.width - e.clientX, r.top + (1 - v.y) / 2 * r.height - e.clientY);
+      if (d < bd) { bd = d; best = it; }
+    }
+    return best;
   }
   private grab(pointerId: number) {
     const pd = this.pending;
