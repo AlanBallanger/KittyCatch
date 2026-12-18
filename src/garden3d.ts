@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { look } from './style3d';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCat, animateCat, type CatRig, type Act } from './cat3d';
 import { meow, unlockAudio } from './meow';
@@ -418,7 +419,7 @@ export class Garden3D {
     cells.forEach((c) => { const r = this.roomOf.get(key(c[0], c[1]))!; if (!byRoom.has(r)) byRoom.set(r, []); byRoom.get(r)!.push(c); });
     this.hit = [];
     byRoom.forEach((list, r) => {
-      const floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), new THREE.MeshStandardMaterial({ map: floorTexture(r), flatShading: true, roughness: 0.75 }), list.length);
+      const floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), new THREE.MeshStandardMaterial({ map: floorTexture(r), flatShading: !look.ac, roughness: 0.75 }), list.length);
       list.forEach(([x, z], i) => { m4.makeTranslation(x + 0.5, -0.06, z + 0.5); floor.setMatrixAt(i, m4); });
       this.ground.add(floor); this.hit.push(floor);
     });
@@ -431,8 +432,8 @@ export class Garden3D {
     const H = 2.6, LO = 1.1;
     const lo = {} as Record<RoomId, THREE.Material>, hi = {} as Record<RoomId, THREE.Material>;
     (Object.keys(WALLS) as RoomId[]).forEach((r) => {
-      lo[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][0], roughness: 1, flatShading: true, ...(r === 'cuisine' ? { map: kitchenTiles() } : {}) });
-      hi[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][1], roughness: 1, flatShading: true });
+      lo[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][0], roughness: 1, flatShading: !look.ac, ...(r === 'cuisine' ? { map: kitchenTiles() } : {}) });
+      hi[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][1], roughness: 1, flatShading: !look.ac });
     });
     const trim = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
     const plane = (h: number, m: THREE.Material, px: number, py: number, pz: number, ry: number, inX: number, inZ: number, off: number, hits: boolean) => {

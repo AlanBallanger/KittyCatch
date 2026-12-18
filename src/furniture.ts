@@ -61,12 +61,12 @@ export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
   maison: { w: 0.9, d: 0.9, block: true },
 };
 
-const pastel = (c: string) => mix(mix(c, '#fff1dc', 0.22), '#ffb98a', 0.04);
+const pastel = (c: string) => { const k = new THREE.Color(mix(c, '#fff1dc', 0.1)), h = { h: 0, s: 0, l: 0 }; k.getHSL(h); k.setHSL(h.h, Math.min(1, h.s * 1.18), Math.min(0.9, h.l + 0.035)); return '#' + k.getHexString(); };
 const mat = (c: string, emissive?: string): THREE.Material => look.ac
   ? new THREE.MeshToonMaterial({ color: pastel(c), gradientMap: GRAD, ...(emissive ? { emissive, emissiveIntensity: 0.6 } : {}) })
   : new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.9, ...(emissive ? { emissive, emissiveIntensity: 0.7 } : {}) });
 const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number) => {
-  const m = new THREE.Mesh(look.ac ? new RoundedBoxGeometry(w, h, d, 3, Math.min(0.05, Math.min(w, h, d) * 0.32)) : new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); return m;
+  const m = new THREE.Mesh(look.ac ? new RoundedBoxGeometry(w, h, d, 3, Math.min(0.075, Math.min(w, h, d) * 0.45)) : new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); return m;
 };
 const cyl = (rt: number, rb: number, h: number, c: string, seg: number, x: number, y: number, z: number, emi?: string) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, look.ac ? Math.max(seg, 18) : seg), mat(c, emi)); m.position.set(x, y, z); return m; };
 const ico = (r: number, c: string, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(look.ac ? new THREE.SphereGeometry(r, 18, 14) : new THREE.IcosahedronGeometry(r, 0), mat(c)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m; };

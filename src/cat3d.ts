@@ -62,7 +62,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     g.add(inked(leg, 0.007), inked(paw, 0.006)); group.add(g); legs.push(g);
   }
 
-  const head = new THREE.Group(); head.position.set(0, 0.43 + lift, 0.2 * BM[2] + (BM[2] - 1) * 0.1); head.userData.hy = 0.43 + lift; if (bd === 'costaud') head.scale.setScalar(1.1);
+  const head = new THREE.Group(); head.position.set(0, 0.43 + lift, 0.2 * BM[2] + (BM[2] - 1) * 0.1); head.userData.hy = 0.43 + lift; if (bd === 'costaud') head.scale.setScalar(1.1); else if (look.ac) head.scale.setScalar(1.08);
   const skull = new THREE.Mesh(ball(0.17, 22, 16), bodyM); skull.scale.set(plate ? 1.2 : tri ? 0.98 : 1.15, tri ? 0.92 : 0.95, plate ? 0.85 : tri ? 1.15 : 1);
   const muzzle = new THREE.Mesh(ball(0.075, 14, 10), lightM); if (plate) { muzzle.position.set(0, -0.035, 0.115); muzzle.scale.set(1.3, 0.75, 0.5); } else if (tri) { muzzle.position.set(0, -0.05, 0.16); muzzle.scale.set(0.85, 0.75, 1.1); } else { muzzle.position.set(0, -0.045, 0.14); muzzle.scale.set(1.25, 0.8, 0.9); }
   const nose = new THREE.Mesh(ball(0.02, 10, 7), pinkM); nose.position.set(0, plate ? 0.005 : -0.005, plate ? 0.16 : tri ? 0.235 : 0.208); nose.scale.set(1.2, 0.75, 0.8);
@@ -83,7 +83,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     const inner = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.095, 10), pinkM); inner.position.set(s * 0.105, nu ? 0.165 : 0.15, 0.022); inner.rotation.z = -s * 0.28; inner.scale.setScalar(k);
     // grands yeux brillants
     const eg = new THREE.Group(); eg.position.set(s * ex, ey, sz(ex, ey) - 0.012); eg.userData.s = plate ? 1.1 : 1; eg.scale.setScalar(eg.userData.s);
-    const iris = new THREE.Mesh(ball(0.05, 16, 12), look.ac ? new THREE.MeshBasicMaterial({ color: '#2b1b1e' }) : soft(eyeHex)); if (look.ac) iris.scale.set(0.78, 1.15, 0.5); else iris.scale.set(1, 1.18, 0.5);
+    const iris = new THREE.Mesh(ball(0.05, 16, 12), look.ac ? new THREE.MeshBasicMaterial({ color: '#2b1b1e' }) : soft(eyeHex)); if (look.ac) iris.scale.set(0.85, 1.25, 0.5); else iris.scale.set(1, 1.18, 0.5);
     const pupil = look.ac ? new THREE.Group() : new THREE.Mesh(ball(0.03, 12, 10), new THREE.MeshBasicMaterial({ color: '#1a0f12' })); pupil.position.z = 0.014; pupil.scale.set(0.62, 1.2, 0.5);
     const hl = new THREE.Mesh(ball(0.015, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl.position.set(-0.016, 0.026, 0.03);
     const hl2 = new THREE.Mesh(ball(0.007, 6, 5), new THREE.MeshBasicMaterial({ color: '#ffffff' })); hl2.position.set(0.016, -0.02, 0.03);
