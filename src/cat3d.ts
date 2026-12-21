@@ -18,7 +18,34 @@ const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, Math.ma
 export type Coat = 'court' | 'long' | 'nu';
 export type Face = 'ronde' | 'triangle' | 'plate';
 export type Body = 'trapu' | 'moyen' | 'fin' | 'costaud';
-export interface Traits { coat?: Coat; face?: Face; body?: Body }
+export interface Traits { coat?: Coat; face?: Face; body?: Body; pelage?: import('./coat').Pelage }
+
+/** Texture de robe : base + motif. meridian = bandes du dos vers le ventre (corps, tête) ; ring = anneaux (pattes, queue). Haut de l'image = dos / base. */
+const patCache = new Map<string, THREE.CanvasTexture>();
+function patternTex(p: import('./coat').Pelage, ring: boolean): THREE.CanvasTexture {
+  const key = `${ring ? 'r' : 'm'}|${p.kind}|${p.colors.join(',')}`, hit = patCache.get(key); if (hit) return hit;
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d')!;
+  const [c0, c1 = c0, c2 = c1] = p.colors;
+  let h = 2166136261; for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return ((h >>> 0) % 10000) / 10000; };
+  g.fillStyle = c0; g.fillRect(0, 0, S, S);
+  g.save(); if (ring) { g.translate(0, S); g.rotate(-Math.PI / 2); g.translate(0, 0); }   // en anneaux : on tourne le dessin d'un quart de tour
+  if (p.kind === 'bicolore') {   // ventre, menton et bas des pattes dans la 2e couleur, avec une limite ondulée
+    g.fillStyle = c1; g.beginPath(); g.moveTo(0, S * 0.62);
+    for (let x = 0; x <= S; x += 8) g.lineTo(x, S * 0.62 + Math.sin(x / 22 + rnd() * 2) * 10);
+    g.lineTo(S, S); g.lineTo(0, S); g.fill();
+  } else if (p.kind === 'tigre') {   // rayures sombres
+    g.fillStyle = c1;
+    for (let x = 0; x < S; x += 22) { g.beginPath(); const w0 = 7 + rnd() * 5; g.moveTo(x, 0); g.quadraticCurveTo(x + w0 + rnd() * 6, S * 0.4, x + 4, S * (0.62 + rnd() * 0.15)); g.quadraticCurveTo(x - 2, S * 0.4, x, 0); g.fill(); }
+    g.fillStyle = c2; g.fillRect(0, S * 0.78, S, S * 0.22);
+  } else if (p.kind === 'ecaille' || p.kind === 'taches') {
+    const n = p.kind === 'ecaille' ? 7 : 16, cols = p.kind === 'ecaille' ? [c1, c2] : [c1];
+    for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); const r0 = p.kind === 'ecaille' ? 26 + rnd() * 36 : 9 + rnd() * 12; g.ellipse(rnd() * S, rnd() * S * 0.85, r0, r0 * (0.6 + rnd() * 0.5), rnd() * 3, 0, 7); g.fill(); }
+    if (p.kind === 'ecaille') { g.fillStyle = c2; g.fillRect(0, S * 0.8, S, S * 0.2); }
+  }
+  g.restore();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; patCache.set(key, t); return t;
+}
 
 export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const coat = tr.coat ?? 'court', plate = tr.face === 'plate', tri = tr.face === 'triangle', long = coat === 'long', nu = coat === 'nu';
@@ -29,6 +56,9 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const lift = 0.18 * (ll - 1);                                               // le haut du corps suit la hauteur des pattes
   const dark = lum(hex) < 0.22;
   const bodyM = soft(nu ? mix(hex, '#f2b3ab', 0.25) : hex);
+  const pel = tr.pelage && tr.pelage.kind !== 'unie' && tr.pelage.colors.length > 1 ? tr.pelage : null;
+  const meridM = pel ? new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: GRAD, map: patternTex(pel, false) }) : bodyM;
+  const ringM = pel ? new THREE.MeshToonMaterial({ color: '#ffffff', gradientMap: GRAD, map: patternTex(pel, true) }) : bodyM;
   const lightM = soft(mix(hex, '#ffffff', dark ? 0.25 : 0.5));
   const pinkM = soft('#f19ab0');
   const inkM = new THREE.MeshBasicMaterial({ color: mix(hex, '#1c1013', dark ? 0.9 : 0.7), side: THREE.BackSide });
@@ -43,7 +73,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const group = new THREE.Group(); group.rotation.order = 'YXZ';
 
   const body = new THREE.Group();
-  const torso = new THREE.Mesh(ball(1, 22, 14), bodyM);
+  const torso = new THREE.Mesh(ball(1, 22, 14), meridM);
   const ts = long ? [0.17, 0.16, 0.27] : nu ? [0.13, 0.12, 0.24] : [0.15, 0.14, 0.25];
   torso.scale.set(ts[0] * BM[0], ts[1] * BM[1], ts[2] * BM[2]); torso.userData.sy = ts[1] * BM[1]; torso.position.set(0, 0.24 + lift, 0);
   inked(torso, 0.009);
@@ -57,13 +87,13 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   for (const [sx, z] of [[-1, 0.14], [1, -0.14], [1, 0.14], [-1, -0.14]] as const) {
     const g = new THREE.Group(); g.position.set(sx * 0.085 * BM[0], 0.18 + lift, z * BM[2]);
     const r = 0.041 * lt;
-    const leg = new THREE.Mesh(capsule(r, 0.17 * ll - 2 * r), bodyM); leg.position.y = -0.085 * ll;
+    const leg = new THREE.Mesh(capsule(r, 0.17 * ll - 2 * r), ringM); leg.position.y = -0.085 * ll;
     const paw = new THREE.Mesh(ball(0.05, 12, 8), lightM); paw.position.set(0, -0.165 * ll, 0.016); paw.scale.set(1, 0.6, 1.1);
     g.add(inked(leg, 0.007), inked(paw, 0.006)); group.add(g); legs.push(g);
   }
 
   const head = new THREE.Group(); head.position.set(0, 0.43 + lift, 0.2 * BM[2] + (BM[2] - 1) * 0.1); head.userData.hy = 0.43 + lift; if (bd === 'costaud') head.scale.setScalar(1.1); else if (look.ac) head.scale.setScalar(1.08);
-  const skull = new THREE.Mesh(ball(0.17, 22, 16), bodyM); skull.scale.set(plate ? 1.2 : tri ? 0.98 : 1.15, tri ? 0.92 : 0.95, plate ? 0.85 : tri ? 1.15 : 1);
+  const skull = new THREE.Mesh(ball(0.17, 22, 16), meridM); skull.scale.set(plate ? 1.2 : tri ? 0.98 : 1.15, tri ? 0.92 : 0.95, plate ? 0.85 : tri ? 1.15 : 1);
   const muzzle = new THREE.Mesh(ball(0.075, 14, 10), lightM); if (plate) { muzzle.position.set(0, -0.035, 0.115); muzzle.scale.set(1.3, 0.75, 0.5); } else if (tri) { muzzle.position.set(0, -0.05, 0.16); muzzle.scale.set(0.85, 0.75, 1.1); } else { muzzle.position.set(0, -0.045, 0.14); muzzle.scale.set(1.25, 0.8, 0.9); }
   const nose = new THREE.Mesh(ball(0.02, 10, 7), pinkM); nose.position.set(0, plate ? 0.005 : -0.005, plate ? 0.16 : tri ? 0.235 : 0.208); nose.scale.set(1.2, 0.75, 0.8);
   inked(skull, 0.01);
@@ -119,7 +149,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   angles.forEach((_, i) => { const bn = new THREE.Bone(); bn.position.set(0, i === 0 ? 0 : SEG, 0); if (i) bones[i - 1].add(bn); bones.push(bn); });
   // la queue est accrochée au corps (elle suit respiration, rebond et position assise), base un peu enfoncée dedans
   const tailRoot = new THREE.Group(); tailRoot.position.set(0, 0.26 + lift, -0.2 * BM[2]);
-  const tailMesh = new THREE.SkinnedMesh(tg, bodyM); tailMesh.frustumCulled = false;
+  const tailMesh = new THREE.SkinnedMesh(tg, ringM); tailMesh.frustumCulled = false;
   const hg = tg.clone(), hp = hg.getAttribute('position');            // contour de la queue : même tube, un peu plus épais
   for (let i = 0; i < hp.count; i++) { const x = hp.getX(i), z = hp.getZ(i), rr = Math.hypot(x, z); if (rr > 1e-5) { const f = (rr + 0.0065) / rr; hp.setX(i, x * f); hp.setZ(i, z * f); } }
   const tailHull = new THREE.SkinnedMesh(hg, inkM); tailHull.frustumCulled = false; tailHull.userData.hull = true;
@@ -194,7 +224,7 @@ function softShadow(): THREE.Mesh {
 
 /** Image (data URL) d'un chat 3D (sans socle, avec une ombre douce) ; null si WebGL est indisponible. */
 export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean; size?: number; crop?: boolean } = {}): string | null {
-  const key = `${opts.crop ? 'c|' : ''}${opts.size ? opts.size + '|' : ''}${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
+  const key = `${opts.traits?.pelage ? opts.traits.pelage.kind + opts.traits.pelage.colors.join('') + '|' : ''}${opts.crop ? 'c|' : ''}${opts.size ? opts.size + '|' : ''}${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
   if (tr === undefined) {

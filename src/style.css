@@ -696,3 +696,15 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .achprog { width:100%; max-width:280px; display:flex; align-items:center; gap:10px; margin-top:6px; } .achprog .nbar { flex:1; height:10px; } .achprog b { font-size:14px; }
 .achok { margin-top:6px; font-weight:800; color:#2f9e67; background:#e4f7ec; padding:7px 14px; border-radius:99px; font-size:13px; }
 .achrew { display:flex; align-items:center; gap:5px; font-weight:900; margin:4px 0 8px; } .achrew .coin { width:20px; height:20px; }
+
+/* mode analyse du pelage (réglages) */
+.coatdbg { display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:14px; background:#2a2430; color:#f3ecf7; font-size:12px; font-weight:700; }
+.coatdbg canvas { width:100%; border-radius:8px; image-rendering:pixelated; }
+.cdpal { display:flex; gap:8px; flex-wrap:wrap; }
+.cdpal span { display:flex; align-items:center; gap:4px; }
+.cdpal i { width:18px; height:18px; border-radius:5px; box-shadow:0 0 0 2px #fff4; }
+.cdsel { display:flex; gap:4px; flex-wrap:wrap; }
+.cdsel button { padding:5px 9px; border-radius:9px; border:0; background:#473e55; color:#f3ecf7; font-weight:800; font-size:12px; }
+.cdsel button.on { background:#ff9a5a; color:#3a1c00; }
+.cdinfo { margin:0; color:#cbbfd6; line-height:1.35; }
+.cdr { display:flex; align-items:center; gap:8px; } .cdr input { flex:1; }

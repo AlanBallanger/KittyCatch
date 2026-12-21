@@ -57,7 +57,7 @@ export function familyOf(rgb: RGB): string {
   return s < 0.25 ? 'gris' : 'fantaisie';
 }
 
-async function toBitmap(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
+export async function toBitmap(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
   try {
     return await createImageBitmap(blob, { imageOrientation: 'from-image' });
   } catch {

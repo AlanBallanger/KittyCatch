@@ -4,6 +4,7 @@ import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d'
 import { Garden3D, totalCost, type Gift } from './garden3d';
 import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
+import { analyzeCoat, PATTERNS, PATTERN_LABEL, DEFAULT_OPTS, type Pelage, type CoatOpts, type Pattern } from './coat';
 import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted, sfx } from './meow';
@@ -41,7 +42,7 @@ const photoUrl = (c: Cat) => { let u = urls.get(c.id); if (!u) { u = URL.createO
 const COATS: [Coat, string][] = [['court', 'Court'], ['long', 'Long'], ['nu', 'Sans poil']];
 const FACES: [Face, string][] = [['ronde', 'Ronde'], ['triangle', 'Triangulaire'], ['plate', 'Plate']];
 const BODIES: [Body, string][] = [['trapu', 'Trapu'], ['moyen', 'Moyen'], ['fin', 'Fin'], ['costaud', 'Costaud']];
-const traitsOf = (c: { coat?: Coat; face?: Face; body?: Body }): Traits => ({ coat: c.coat, face: c.face, body: c.body });
+const traitsOf = (c: { coat?: Coat; face?: Face; body?: Body; pelage?: Pelage }): Traits => ({ coat: c.coat, face: c.face, body: c.body, pelage: c.pelage });
 /** Coupe de peau : rose, avec des poils de la couleur du chat (aucun / courts / longs). */
 /** Poil : une tête de face, où le poil se voit le mieux — court (petites pointes aux joues), long (crinière), sans poil (plis). */
 const coatIcon = (k: Coat, _hex: string) => {
@@ -279,6 +280,7 @@ async function newCat(blob: Blob, skipCheck = false) {
           <div class="fmeta" id="fmeta"><small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}</div>
         </div>
       </div>
+      ${meta.debugCoat ? '<div class="coatdbg" id="coatdbg"><p class="loading">Analyse…</p></div>' : ''}
       <div id="traits">${picker('court', 'ronde', 'moyen', s.hex)}</div>
       <div class="dbar">${outCats().length >= capacity(meta)
         ? `<button class="primary full" id="add" disabled>${HOUSE_ICON} Maison pleine · ${outCats().length}/${capacity(meta)}</button>`
@@ -286,7 +288,27 @@ async function newCat(blob: Blob, skipCheck = false) {
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
   let coat: Coat = 'court', face: Face = 'ronde', body: Body = 'moyen';
-  const bindTraits = () => bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body }, false, true); });
+  let pelage: Pelage | undefined, copts: CoatOpts = { ...DEFAULT_OPTS }, cseed = { fx: 0.5, fy: 0.5 };
+  const traits = (): Traits => ({ coat, face, body, pelage });
+  const showMini = () => { $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, traits(), false, true); };
+  /** Lit la robe sur la photo ; en mode analyse, détaille ce que l'algorithme a vu et laisse régler les seuils. */
+  const readCoat = async () => {
+    const r = await analyzeCoat(s.thumb, cseed, copts); pelage = r.pelage; showMini();
+    const box = document.getElementById('coatdbg'); if (!box) return;
+    const sc = r.scores;
+    box.innerHTML = `<canvas id="cdcv" width="${r.overlay.width}" height="${r.overlay.height}"></canvas>
+      <div class="cdpal">${r.pelage.colors.map((c, i) => `<span><i style="background:${c}"></i>${Math.round(r.pelage.shares[i] * 100)}%</span>`).join('')}</div>
+      <div class="cdsel">${PATTERNS.map((k) => `<button data-k="${k}" class="${r.pelage.kind === k ? 'on' : ''}">${PATTERN_LABEL[k]}</button>`).join('')}</div>
+      <p class="cdinfo">${r.fallback ? 'chat non isolé (zone centrale) · ' : ''}zone ${Math.round(r.maskShare * 100)} % · couleurs ${sc.couleurs} · dominante ${Math.round(sc.dominante * 100)} % · blanc ${Math.round(sc.blanc * 100)} % · rayures ${sc.rayures.toFixed(1)} · plaques ${sc.plaques}</p>
+      <label class="cdr">Fond <input type="range" id="cdtol" min="6" max="40" value="${copts.tol}" /><b>${copts.tol}</b></label>
+      <label class="cdr">Couleurs <input type="range" id="cdk" min="1" max="6" value="${copts.k}" /><b>${copts.k}</b></label>`;
+    (document.getElementById('cdcv') as HTMLCanvasElement).getContext('2d')!.drawImage(r.overlay, 0, 0);
+    box.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => b.addEventListener('click', () => { pelage = { ...pelage!, kind: b.dataset.k as Pattern }; showMini(); box.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    box.querySelector('#cdtol')!.addEventListener('change', (e) => { copts = { ...copts, tol: +(e.target as HTMLInputElement).value }; void readCoat(); });
+    box.querySelector('#cdk')!.addEventListener('change', (e) => { copts = { ...copts, k: +(e.target as HTMLInputElement).value }; void readCoat(); });
+  };
+  void readCoat();
+  const bindTraits = () => bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; showMini(); });
   bindTraits();
   // toucher la photo : on mesure la couleur du pelage à cet endroit (le fond ne fausse plus le résultat)
   let aimBusy = false;
@@ -306,7 +328,7 @@ async function newCat(blob: Blob, skipCheck = false) {
       if (r.family !== s.family) { s.family = r.family; fam = familyById(r.family); fresh = !meta.families.includes(r.family); if (auto) { name = suggestName(s.family, cats.map((c) => c.name)); input.value = name; } }
       $('#fcoat').innerHTML = `<span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b>`;
       $('#fmeta').innerHTML = `<small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}`;
-      $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, { coat, face, body });
+      cseed = { fx, fy }; void readCoat();
       $('#traits').innerHTML = picker(coat, face, body, s.hex); bindTraits();
       const add = document.getElementById('add'); if (add && !add.hasAttribute('disabled')) add.innerHTML = `Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}`;
       sfx('tap', { gain: 0.4 });
@@ -317,7 +339,7 @@ async function newCat(blob: Blob, skipCheck = false) {
   $('#add').addEventListener('click', async () => {
     if (outCats().length >= capacity(meta)) return;   // un chat a besoin de CAT_SPACE m² : maison pleine
     unlockAudio();
-    const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now(), coat, face, body };
+    const cat: Cat = { id: crypto.randomUUID?.() ?? String(Date.now() + Math.random()), num, name: input.value.trim() || name, hex: s.hex, family: s.family, eyes, photo: s.thumb, date: Date.now(), coat, face, body, pelage };
     const gain = REWARD_CAT + (fresh ? REWARD_FAMILY : 0);
     meta = { ...meta, coins: meta.coins + gain, nextNum: num + 1, families: fresh ? [...meta.families, s.family] : meta.families };
     cats.push(cat);
@@ -623,6 +645,7 @@ function openSettings() {
     <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
     <label class="row"><span>Musique</span><input type="checkbox" id="mus" ${meta.noMusic ? '' : 'checked'} /></label>
     <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
+    <label class="row"><span>Analyse du pelage</span><input type="checkbox" id="dbgcoat" ${meta.debugCoat ? 'checked' : ''} /></label>
     <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats pleins</button><button class="opt" id="dbgGift">Cadeau</button><button class="opt" id="dbgHungry">Affamés</button></span></div>
     <button class="danger" id="reset">Tout effacer</button>
   </div></div>`;
@@ -631,6 +654,7 @@ function openSettings() {
   $<HTMLInputElement>('#mus').addEventListener('change', async (e) => {
     meta = { ...meta, noMusic: !(e.target as HTMLInputElement).checked }; syncRadios(); await db.setMeta(meta);
   });
+  $<HTMLInputElement>('#dbgcoat').addEventListener('change', async (e) => { meta = { ...meta, debugCoat: (e.target as HTMLInputElement).checked }; await db.setMeta(meta); });
   $<HTMLInputElement>('#snd').addEventListener('change', async (e) => {
     meta = { ...meta, mute: !(e.target as HTMLInputElement).checked }; setMuted(!!meta.mute); await db.setMeta(meta);
   });
