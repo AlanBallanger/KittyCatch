@@ -426,7 +426,7 @@ function buyFurniture(k: Kind) {
   if (k === 'radio' && garden?.hasRadioHere()) { toast('Une seule radio par pièce'); return; }
   if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { garden.focusKind(k); toast('Une seule gamelle de ce type'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
-  if (!st && meta.coins < price) { toast('Pas assez de pièces.'); return; }
+  if (!st && meta.coins < price) { toast('Pas assez de Kittycoins.'); return; }
   if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
   meta = st ? { ...meta, stock: { ...meta.stock, [k]: st - 1 } } : { ...meta, coins: meta.coins - price };
   void db.setMeta(meta); updateHeader(); updateGardenPanel();
@@ -473,7 +473,7 @@ function applyBuild(tool: BuildTool, k: string): boolean {
     else return false;
   } else if (tool === 'floor') { const st = buildStyle.floor; if (nh.floors[k] === st) return false; nh.floors[k] = st; cost = FLOORS[st].price; }
   else { const st = buildStyle.paint; if ((nh.paint[k] ?? 'creme') === st) return false; nh.paint[k] = st; cost = PAINTS[st].price; }
-  if (cost > meta.coins) { toast('Pas assez de pièces'); return false; }
+  if (cost > meta.coins) { toast('Pas assez de Kittycoins'); return false; }
   meta = { ...meta, coins: meta.coins - cost, house: nh };
   void db.setMeta(meta); sfx('place', { gain: 0.5 });
   garden.setHouse(nh, undefined, false, true);
@@ -648,7 +648,7 @@ function openSettings() {
     <h2 class="fh">Réglages</h2>
     <label class="row"><span>Miaulements</span><input type="checkbox" id="snd" ${meta.mute ? '' : 'checked'} /></label>
     <label class="row"><span>Musique</span><input type="checkbox" id="mus" ${meta.noMusic ? '' : 'checked'} /></label>
-    <div class="row cheat"><span>Pièces</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
+    <div class="row cheat"><span>Kittycoins</span><span class="cbtns"><button class="opt" data-give="50">+50</button><button class="opt" data-give="500">+500</button><button class="opt" data-give="5000">+5000</button></span></div>
     <label class="row"><span>Analyse du pelage</span><input type="checkbox" id="dbgcoat" ${meta.debugCoat ? 'checked' : ''} /></label>
     <div class="row cheat"><span>Test</span><span class="cbtns"><button class="opt" id="dbgEarn">Chats pleins</button><button class="opt" id="dbgGift">Cadeau</button><button class="opt" id="dbgHungry">Affamés</button></span></div>
     <button class="danger" id="reset">Tout effacer</button>
@@ -668,7 +668,7 @@ function openSettings() {
   // tests : remplir tout de suite les pièces des chats (8 h d'avance) ; faire tomber un cadeau au prochain passage au salon
   $('#dbgEarn').addEventListener('click', async () => {
     const t = Date.now() - EARN_CAP * EARN_MAX;
-    meta = { ...meta, earnT: Object.fromEntries(cats.map((c) => [c.id, t])) }; await db.setMeta(meta); toast('Pièces prêtes dans le salon');
+    meta = { ...meta, earnT: Object.fromEntries(cats.map((c) => [c.id, t])) }; await db.setMeta(meta); toast('Kittycoins prêts dans le salon');
   });
   $('#dbgHungry').addEventListener('click', async () => {
     const t = Date.now() - 2.9 * 3600e3;
@@ -1009,7 +1009,7 @@ async function moveCats(ids: string[], into: boolean) {
   meta = { ...meta, coins, stored, fed, earnT };
   await db.setMeta(meta);
   garden?.setCats(outCats()); pushNeeds(); garden?.setEarnings(earnings()); pushVault(); updateHeader(); updateGardenPanel();
-  if (paid) toast(`+${paid} pièces de la maison`);
+  if (paid) toast(`+${paid} Kittycoins de la maison`);
 }
 /** Plus de maison à chats : tous les chats rangés ressortent. */
 function syncVault() {
@@ -1163,7 +1163,7 @@ function openPerso(id: string) {
     m.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => b.addEventListener('click', async () => {
       const a = accOf(b.dataset.acc!)!; let own = [...(meta.accOwned ?? [])];
       if (!own.includes(a.id)) {
-        if (meta.coins < a.price) { toast('Pas assez de pièces.'); return; }
+        if (meta.coins < a.price) { toast('Pas assez de Kittycoins.'); return; }
         own.push(a.id); meta = { ...meta, coins: meta.coins - a.price, accOwned: own }; await db.setMeta(meta); updateHeader(); sfx('success');
       }
       const cur = (c.acc ?? []).filter((x) => accOf(x)?.slot !== a.slot || x === a.id);   // un seul accessoire par emplacement
@@ -1236,7 +1236,7 @@ function openRadio(room: MRoom) {
   m.querySelectorAll<HTMLButtonElement>('[data-tr]').forEach((b) => b.addEventListener('click', async () => {
     const x = trackOf(b.dataset.tr!);
     if (!(meta.tracks ?? []).includes(x.id) && x.id !== 'salon') {   // titre à débloquer : achat, puis lecture, sans recharger la fenêtre
-      if (meta.coins < x.price) { toast('Pas assez de pièces.'); return; }
+      if (meta.coins < x.price) { toast('Pas assez de Kittycoins.'); return; }
       meta = { ...meta, coins: meta.coins - x.price, tracks: [...(meta.tracks ?? []), x.id] }; await db.setMeta(meta); updateHeader(); syncRadios(); sfx('success');
       b.classList.add('got'); setTimeout(() => b.classList.remove('got'), 600);
     }
