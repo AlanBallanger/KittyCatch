@@ -6,7 +6,7 @@ import { Garden3D, totalCost, type Gift, type BuildTool } from './garden3d';
 import { houseOf, FLOORS, PAINTS, ownedStyles, totalArea, capacity, CAT_SPACE, bought, type House } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { analyzeCoat, PATTERNS, PATTERN_LABEL, DEFAULT_OPTS, type Pelage, type CoatOpts, type Pattern } from './coat';
-import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum } from './color';
+import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum, familyOf, hexToRgb } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted, sfx } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
@@ -294,12 +294,12 @@ async function newCat(blob: Blob, skipCheck = false) {
     </div></div>`;
   const input = $<HTMLInputElement>('#nm');
   let coat: Coat = 'court', face: Face = 'ronde', body: Body = 'moyen';
-  let pelage: Pelage | undefined, copts: CoatOpts = { ...DEFAULT_OPTS }, cseed = { fx: 0.5, fy: 0.5 };
+  let pelage: Pelage | undefined, copts: CoatOpts = { ...DEFAULT_OPTS }, cseed = { fx: 0.5, fy: 0.5 }, cregion: { fx: number; fy: number }[] | undefined;
   const traits = (): Traits => ({ coat, face, body, pelage });
   const showMini = () => { $('.found .mini').innerHTML = catImg(s.hex, eyes, 170, false, traits(), false, true); };
   /** Lit la robe sur la photo ; en mode analyse, détaille ce que l'algorithme a vu et laisse régler les seuils. */
   const readCoat = async () => {
-    const r = await analyzeCoat(s.thumb, cseed, copts); pelage = r.pelage; showMini();
+    const r = await analyzeCoat(s.thumb, cseed, copts, cregion); pelage = r.pelage; showMini();
     const box = document.getElementById('coatdbg'); if (!box) return;
     const sc = r.scores;
     box.innerHTML = `<canvas id="cdcv" width="${r.overlay.width}" height="${r.overlay.height}"></canvas>
@@ -317,27 +317,64 @@ async function newCat(blob: Blob, skipCheck = false) {
   const bindTraits = () => bindPicker($('#traits'), (v) => { coat = v.coat ?? coat; face = v.face ?? face; body = v.body ?? body; showMini(); });
   bindTraits();
   // toucher la photo : on mesure la couleur du pelage à cet endroit (le fond ne fausse plus le résultat)
-  let aimBusy = false;
-  $('#shot').addEventListener('click', async (e) => {
-    // la photo est « contain » dans son cadre : on retrouve le rectangle réellement occupé par l'image
-    const el = $<HTMLImageElement>('#shot img'), box = el.getBoundingClientRect(), sh = $('#shot').getBoundingClientRect();
+  let aimBusy = false, lassoed = false;
+  /** Rectangle réellement occupé par la photo (« contain » dans son cadre), pour passer des pixels aux fractions de l'image. */
+  const imgRect = () => {
+    const el = $<HTMLImageElement>('#shot img'), box = el.getBoundingClientRect();
     const k = Math.min(box.width / el.naturalWidth, box.height / el.naturalHeight), iw = el.naturalWidth * k, ih = el.naturalHeight * k;
-    const ix = box.left + (box.width - iw) / 2, iy = box.top + (box.height - ih) / 2;
+    return { ix: box.left + (box.width - iw) / 2, iy: box.top + (box.height - ih) / 2, iw, ih };
+  };
+  /** Nouvelle couleur de pelage (toucher ou zone entourée) : nom, famille, fiche et motif suivent. */
+  const applyCoat = (hex: string, family: string) => {
+    const auto = input.value === name;
+    s.hex = hex;
+    if (family !== s.family) { s.family = family; fam = familyById(family); fresh = !meta.families.includes(family); if (auto) { name = suggestName(s.family, cats.map((c) => c.name)); input.value = name; } }
+    $('#fcoat').innerHTML = `<span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b>`;
+    $('#fmeta').innerHTML = `<small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}`;
+    $('#traits').innerHTML = picker(coat, face, body, s.hex); bindTraits();
+    const add = document.getElementById('add'); if (add && !add.hasAttribute('disabled')) add.innerHTML = `Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}`;
+    sfx('tap', { gain: 0.4 });
+  };
+  // entourer le chat au doigt : la zone dessinée remplace la devinette du fond
+  const lasso = document.createElement('canvas'); lasso.className = 'lasso'; $('#shot').appendChild(lasso);
+  const lctx = () => { const sh = $('#shot').getBoundingClientRect(); if (lasso.width !== Math.round(sh.width) || lasso.height !== Math.round(sh.height)) { lasso.width = Math.round(sh.width); lasso.height = Math.round(sh.height); } return lasso.getContext('2d')!; };
+  const clearLasso = () => { lctx().clearRect(0, 0, lasso.width, lasso.height); };
+  let path: { x: number; y: number }[] = [];
+  const drawPath = (closed: boolean) => {
+    const g = lctx(); g.clearRect(0, 0, lasso.width, lasso.height); if (path.length < 2) return;
+    g.beginPath(); path.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); if (closed) g.closePath();
+    if (closed) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fill(); }
+    g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = 'rgba(40,30,30,.7)'; g.lineWidth = 6; g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.setLineDash(closed ? [] : [8, 6]); g.stroke(); g.setLineDash([]);
+  };
+  const shotEl = $('#shot'), pt = (e: PointerEvent) => { const sh = shotEl.getBoundingClientRect(); return { x: e.clientX - sh.left, y: e.clientY - sh.top }; };
+  shotEl.addEventListener('dragstart', (e) => e.preventDefault());
+  shotEl.addEventListener('pointerdown', (e) => { path = [pt(e)]; lassoed = false; try { shotEl.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
+  shotEl.addEventListener('pointermove', (e) => { if (!path.length) return; const q = pt(e), l = path[path.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) > 3) { path.push(q); drawPath(false); } });
+  const endLasso = async () => {
+    const pts = path; path = [];
+    const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y), span = pts.length > 5 ? Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : 0;
+    if (span < 28) { clearLasso(); return; }   // simple toucher : on laisse le clic faire
+    lassoed = true; path = pts; drawPath(true); path = [];
+    const { ix, iy, iw, ih } = imgRect(), sh = shotEl.getBoundingClientRect();
+    cregion = pts.map((q) => ({ fx: Math.min(1, Math.max(0, (q.x + sh.left - ix) / iw)), fy: Math.min(1, Math.max(0, (q.y + sh.top - iy) / ih)) }));
+    cseed = { fx: cregion.reduce((a, q) => a + q.fx, 0) / cregion.length, fy: cregion.reduce((a, q) => a + q.fy, 0) / cregion.length };
+    const r = await analyzeCoat(s.thumb, cseed, copts, cregion); pelage = r.pelage;
+    const hx = r.pelage.colors[0];
+    applyCoat(hx, familyOf(hexToRgb(hx))); void readCoat();
+  };
+  shotEl.addEventListener('pointerup', () => void endLasso());
+  shotEl.addEventListener('pointercancel', () => { path = []; clearLasso(); });
+  // toucher la photo : on mesure la couleur du pelage à cet endroit (le fond ne fausse plus le résultat)
+  shotEl.addEventListener('click', async (e) => {
+    if (lassoed) { lassoed = false; return; }
+    const { ix, iy, iw, ih } = imgRect(), sh = shotEl.getBoundingClientRect();
     const fx = (e.clientX - ix) / iw, fy = (e.clientY - iy) / ih;
     if (aimBusy || fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
-    aimBusy = true;
+    aimBusy = true; cregion = undefined; clearLasso();
     const aim = $('#aim'); aim.style.left = `${e.clientX - sh.left}px`; aim.style.top = `${e.clientY - sh.top}px`;
     try {
       const r = await sampleAt(s.thumb, fx, fy);
-      const auto = input.value === name;
-      s.hex = r.hex;
-      if (r.family !== s.family) { s.family = r.family; fam = familyById(r.family); fresh = !meta.families.includes(r.family); if (auto) { name = suggestName(s.family, cats.map((c) => c.name)); input.value = name; } }
-      $('#fcoat').innerHTML = `<span class="swatch" style="background:${s.hex}"></span><b>Pelage ${fam.label}</b>`;
-      $('#fmeta').innerHTML = `<small>n° ${pad(num)}</small>${fresh ? '<em class="new">Nouvelle couleur !</em>' : ''}`;
-      cseed = { fx, fy }; void readCoat();
-      $('#traits').innerHTML = picker(coat, face, body, s.hex); bindTraits();
-      const add = document.getElementById('add'); if (add && !add.hasAttribute('disabled')) add.innerHTML = `Ajouter · +${REWARD_CAT + (fresh ? REWARD_FAMILY : 0)} ${coinIcon}`;
-      sfx('tap', { gain: 0.4 });
+      cseed = { fx, fy }; applyCoat(r.hex, r.family); void readCoat();
     } finally { aimBusy = false; }
   });
   $('#dice').addEventListener('click', () => { name = suggestName(s.family, cats.map((c) => c.name), input.value); input.value = name; });

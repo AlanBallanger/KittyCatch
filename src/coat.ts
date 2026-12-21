@@ -62,7 +62,7 @@ function components(w: number, h: number, on: (i: number) => boolean): { id: Int
 }
 
 /** Analyse d'une photo. seed : point visé (fraction de l'image), au centre par défaut. */
-export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts: CoatOpts = DEFAULT_OPTS): Promise<CoatResult> {
+export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts: CoatOpts = DEFAULT_OPTS, region?: { fx: number; fy: number }[]): Promise<CoatResult> {
   const bmp = await toBitmap(blob), W0 = 'width' in bmp ? bmp.width : 1, H0 = 'height' in bmp ? bmp.height : 1;
   const w = 96, h = Math.max(24, Math.round((96 * H0) / W0)), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const cx = cv.getContext('2d', { willReadFrequently: true })!; cx.drawImage(bmp, 0, 0, w, h);
@@ -126,6 +126,15 @@ export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts:
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rad(x, y) <= 0.7) { mask[y * w + x] = 1; count++; }
   }
 
+  // zone entourée au doigt : c'est elle qui fait foi, quel que soit le fond
+  if (region && region.length > 2) {
+    const pc = document.createElement('canvas'); pc.width = w; pc.height = h; const pg = pc.getContext('2d')!;
+    pg.fillStyle = '#fff'; pg.beginPath(); region.forEach((q, i) => (i ? pg.lineTo(q.fx * w, q.fy * h) : pg.moveTo(q.fx * w, q.fy * h))); pg.closePath(); pg.fill();
+    const d = pg.getImageData(0, 0, w, h).data; let n2 = 0; mask = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (d[i * 4 + 3] > 127) { mask[i] = 1; n2++; }
+    if (n2 >= N * 0.02) { count = n2; fallback = false; }
+  }
+
   // 3. palette : k-means sur le chat, couleurs trop proches fusionnées, parts minuscules absorbées
   // les pixels du bord de la zone mélangent chat et fond : on ne garde que l'intérieur
   let inner = mask; for (let k = 0; k < 2; k++) inner = close(inner, false);
@@ -158,7 +167,7 @@ export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts:
 
   // 5. règles : on regarde la nature des couleurs (blanc, noir, teinte) plus que leur nombre
   const chroma = (c: Lab) => Math.hypot(c[1], c[2]), hueOf = (c: Lab) => (Math.atan2(c[2], c[1]) * 180) / Math.PI;
-  const isWhite = (c: Lab) => c[0] > 82 && chroma(c) < 11, isDarkGrey = (c: Lab) => c[0] < 36 && chroma(c) < 13, isChroma = (c: Lab) => chroma(c) >= 13;
+  const isWhite = (c: Lab) => c[0] > 74 && chroma(c) < 16, isDarkGrey = (c: Lab) => c[0] < 36 && chroma(c) < 13, isChroma = (c: Lab) => chroma(c) >= 13;
   const whiteShare = gcol.reduce((n, c, j) => n + (isWhite(c) ? shares[j] : 0), 0);
   const darkShare = gcol.reduce((n, c, j) => n + (isDarkGrey(c) ? shares[j] : 0), 0);
   const hues = gcol.filter(isChroma).map(hueOf);
