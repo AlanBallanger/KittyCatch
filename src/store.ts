@@ -14,7 +14,7 @@ export interface Meta { /** maison libre (terrain, murs, portes, sols, peintures
   earnT?: Record<string, number>; gifts?: import('./garden3d').Gift[]; giftAt?: number;
   /** gamelles : portions restantes et niveau (0 gamelle, 1 grande, 2 distributeur) ; fed : dernier repas / dernière boisson de chaque chat ; needT : dernière mise à jour des jauges */
   bowls?: { food?: number; water?: number; lf?: number; lw?: number }; fed?: Record<string, { f: number; w: number }>; needT?: number }
-const DEFAULT_META: Meta = { coins: 0, cells: [], nextNum: 1, families: [] };
+const DEFAULT_META: Meta = { coins: 100, cells: [], nextNum: 1, families: [] };
 
 let dbp: Promise<IDBDatabase> | null = null;
 const memCats = new Map<string, Cat>();

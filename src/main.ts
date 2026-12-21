@@ -683,7 +683,7 @@ function openSettings() {
     if (!armed) { armed = true; b.textContent = 'Sûr ? Tous les chats et badges seront perdus'; b.classList.add('armed'); return; }
     for (const c of cats) await db.delCat(c.id);
     cats = []; urls.forEach((u) => URL.revokeObjectURL(u)); urls.clear();
-    meta = { coins: 0, cells: [], nextNum: 1, families: [] }; syncQuests(); await db.setMeta(meta);
+    meta = { coins: 100, cells: [], nextNum: 1, families: [] }; syncQuests(); await db.setMeta(meta);
     updateHeader(); close();
   });
 }

@@ -11,17 +11,12 @@ export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier'
 export interface Placed { id: string; k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
 
 /** Aménagement de départ (la pièce de base fait 5 m × 5 m = 25 × 25 cases). rot : quart de tour, 0 = face vers +Z. */
+/** Départ : une pièce presque vide, les deux gamelles, un panier et une plante. */
 const LAYOUT: Omit<Placed, 'id'>[] = [
-  { k: 'fenetre', gx: 17, gz: 0, rot: 0 },    // sur le mur du fond, au-dessus du canapé
-  { k: 'biblio', gx: 8, gz: 1, rot: 0 },      // contre le mur du fond
-  { k: 'canape', gx: 17, gz: 3, rot: 0 },     // contre le mur du fond, face à la caméra
-  { k: 'lampe', gx: 22, gz: 2, rot: 0 },
-  { k: 'arbre', gx: 3, gz: 3, rot: 0 },       // coin du fond, à gauche
-  { k: 'tapis', gx: 13, gz: 11, rot: 0 },
-  { k: 'table', gx: 13, gz: 11, rot: 0 },
+  { k: 'fenetre', gx: 11, gz: 0, rot: 0 },
   { k: 'bol', gx: 22, gz: 8, rot: 0 },        // gamelle de croquettes
   { k: 'eau', gx: 22, gz: 10, rot: 0 },       // gamelle d'eau
-  { k: 'panier', gx: 21, gz: 18, rot: 0 },
+  { k: 'panier', gx: 5, gz: 5, rot: 0 },
   { k: 'plante', gx: 3, gz: 21, rot: 0 },
 ];
 
