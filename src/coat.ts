@@ -25,7 +25,6 @@ function toLab(r: number, g: number, b: number): Lab {
   return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
 }
 const dE = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const ldist = (a: Lab, b: Lab) => dE(a, b);
 
 /** k-means déterministe (centres choisis par éloignement), renvoie centres et affectations. */
 function kmeans(pts: Lab[], k: number, iters = 12): { c: Lab[]; lab: Int16Array } {
@@ -67,28 +66,51 @@ export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts:
   const bmp = await toBitmap(blob), W0 = 'width' in bmp ? bmp.width : 1, H0 = 'height' in bmp ? bmp.height : 1;
   const w = 96, h = Math.max(24, Math.round((96 * H0) / W0)), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const cx = cv.getContext('2d', { willReadFrequently: true })!; cx.drawImage(bmp, 0, 0, w, h);
-  const px = cx.getImageData(0, 0, w, h).data, N = w * h, lab: Lab[] = new Array(N);
-  for (let i = 0; i < N; i++) lab[i] = toLab(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+  const px = cx.getImageData(0, 0, w, h).data, N = w * h;
+  // flou léger : efface la texture du poil, qui casserait la zone et multiplierait les « couleurs »
+  const blur = (r: number) => {
+    const o = new Float32Array(N * 3);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let R = 0, G = 0, B = 0, n = 0;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const i = (yy * w + xx) * 4; R += px[i]; G += px[i + 1]; B += px[i + 2]; n++; }
+      o[(y * w + x) * 3] = R / n; o[(y * w + x) * 3 + 1] = G / n; o[(y * w + x) * 3 + 2] = B / n;
+    }
+    return o;
+  };
+  const b2 = blur(2), b1 = blur(1);
+  const lab: Lab[] = new Array(N), labS: Lab[] = new Array(N);
+  for (let i = 0; i < N; i++) { lab[i] = toLab(b2[i * 3], b2[i * 3 + 1], b2[i * 3 + 2]); labS[i] = toLab(b1[i * 3], b1[i * 3 + 1], b1[i * 3 + 2]); }
 
-  // 1. fond : les couleurs qui occupent le pourtour de la photo
-  const m = Math.max(2, Math.round(w * 0.1)), border: Lab[] = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < m || x >= w - m || y < m || y >= h - m) border.push(lab[y * w + x]);
-  const bk = kmeans(border, 3), cnt = [0, 0, 0]; bk.lab.forEach((l) => cnt[l]++);
-  const bgC = bk.c.filter((_, j) => cnt[j] / border.length > 0.12);
-  const isBg = (i: number) => bgC.some((b) => ldist(lab[i], b) < opts.tol);
-
-  // 2. zone du chat : morceau hors-fond qui contient le point visé, refermé et sans trous
+  // 1-2. zone du chat : deux modèles de couleurs (chat = ellipse autour du point visé, fond = pourtour), affinés 3 fois.
+  // En cas d'égalité (chat blanc sur fond blanc), la position tranche : près du centre = chat.
   const sx = Math.min(w - 1, Math.max(0, Math.round(seed.fx * w))), sy = Math.min(h - 1, Math.max(0, Math.round(seed.fy * h)));
-  const fg = components(w, h, (i) => !isBg(i));
-  let pick = -1, bd = Infinity;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (fg.id[i] < 0) continue; const d = Math.hypot(x - sx, y - sy); if (d < bd && d < w * 0.3) { bd = d; pick = fg.id[i]; } }
+  const rad = (x: number, y: number) => Math.hypot((x - sx) / (w * 0.42), (y - sy) / (h * 0.46));   // 1 = bord de l'ellipse
+  const m = Math.max(2, Math.round(w * 0.08));
+  const onBorder = (x: number, y: number) => x < m || x >= w - m || y < m || y >= h - m;
   let mask = new Uint8Array(N);
-  if (pick >= 0) for (let i = 0; i < N; i++) if (fg.id[i] === pick) mask[i] = 1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rad(x, y) < 0.55) mask[y * w + x] = 1;
+  for (let it = 0; it < 3; it++) {
+    const fgp: Lab[] = [], bgp: Lab[] = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (mask[i] && rad(x, y) < 0.9) fgp.push(lab[i]); else if (!mask[i] && (onBorder(x, y) || rad(x, y) > 1.15)) bgp.push(lab[i]); }
+    if (fgp.length < 20 || bgp.length < 20) break;
+    const fgk = kmeans(fgp, 4), bgk = kmeans(bgp, 4);
+    const next = new Uint8Array(N);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, dF = Math.min(...fgk.c.map((q) => dE(lab[i], q))), dB = Math.min(...bgk.c.map((q) => dE(lab[i], q)));
+      // tol : plus il est grand, plus on garde de pixels dans le chat
+      next[i] = dF - dB + 9 * (rad(x, y) - 0.75) < opts.tol - 16 + 2 ? 1 : 0;
+    }
+    // morceau connexe le plus proche du point visé
+    const cc = components(w, h, (i) => !!next[i]);
+    let pick = -1, bd = Infinity;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (cc.id[i] < 0) continue; const d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; pick = cc.id[i]; } }
+    mask = new Uint8Array(N); if (pick >= 0) for (let i = 0; i < N; i++) if (cc.id[i] === pick) mask[i] = 1;
+  }
   const close = (src: Uint8Array, grow: boolean) => {
     const o = new Uint8Array(N);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       let v = grow ? 0 : 1;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; const s = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : src[yy * w + xx]; if (grow ? s : !s) { v = grow ? 1 : 0; } }
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; const s2 = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : src[yy * w + xx]; if (grow ? s2 : !s2) { v = grow ? 1 : 0; } }
       o[y * w + x] = v;
     }
     return o;
@@ -101,22 +123,26 @@ export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts:
   let fallback = false;
   if (count < N * 0.04) {   // rien trouvé : on prend l'ellipse centrale
     fallback = true; mask = new Uint8Array(N); count = 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (((x - w / 2) / (w * 0.3)) ** 2 + ((y - h / 2) / (h * 0.3)) ** 2 <= 1) { mask[y * w + x] = 1; count++; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rad(x, y) <= 0.7) { mask[y * w + x] = 1; count++; }
   }
 
   // 3. palette : k-means sur le chat, couleurs trop proches fusionnées, parts minuscules absorbées
-  const idx: number[] = []; for (let i = 0; i < N; i++) if (mask[i]) idx.push(i);
-  const pts = idx.map((i) => lab[i]), km = kmeans(pts, Math.max(1, Math.min(6, opts.k)));
+  // les pixels du bord de la zone mélangent chat et fond : on ne garde que l'intérieur
+  let inner = mask; for (let k = 0; k < 2; k++) inner = close(inner, false);
+  let innerN = 0; for (let i = 0; i < N; i++) innerN += inner[i];
+  if (innerN < count * 0.3) inner = mask;
+  const idx: number[] = []; for (let i = 0; i < N; i++) if (inner[i]) idx.push(i);
+  const pts = idx.map((i) => labS[i]), km = kmeans(pts, Math.max(1, Math.min(6, opts.k)));
   let cl = km.c.map((c, j) => ({ c, n: 0, j, to: j })); km.lab.forEach((l) => cl[l].n++);
-  for (let a = 0; a < cl.length; a++) for (let b = a + 1; b < cl.length; b++) if (cl[a].to === a && cl[b].to === b && dE(cl[a].c, cl[b].c) < 14) { cl[b].to = a; }
   const root = (j: number): number => (cl[j].to === j ? j : root(cl[j].to));
+  for (let a = 0; a < cl.length; a++) for (let b = a + 1; b < cl.length; b++) if (root(a) !== root(b) && dE(cl[a].c, cl[b].c) < 17) cl[root(b)].to = root(a);   // teintes trop proches : une seule couleur
   const total = pts.length, groupN = new Map<number, number>(); cl.forEach((q) => groupN.set(root(q.j), (groupN.get(root(q.j)) ?? 0) + q.n));
   let groups = [...groupN.entries()].filter(([, n]) => n / total >= 0.04).sort((a, b) => b[1] - a[1]);
   if (!groups.length) groups = [[0, total]];
   const gcol: Lab[] = groups.map(([j]) => cl[j].c);
   // affectation finale : couleur de palette la plus proche
   const labelOf = new Int8Array(N).fill(-1);
-  idx.forEach((i) => { let bj = 0, bdd = Infinity; gcol.forEach((q, j) => { const d = dE(lab[i], q); if (d < bdd) { bdd = d; bj = j; } }); labelOf[i] = bj; });
+  idx.forEach((i) => { let bj = 0, bdd = Infinity; gcol.forEach((q, j) => { const d = dE(labS[i], q); if (d < bdd) { bdd = d; bj = j; } }); labelOf[i] = bj; });
   const shares = gcol.map((_, j) => idx.filter((i) => labelOf[i] === j).length / total);
   // couleur affichée : moyenne RVB des pixels de chaque groupe
   const colors = gcol.map((_, j) => { let r = 0, g = 0, b = 0, n = 0; idx.forEach((i) => { if (labelOf[i] === j) { r += px[i * 4]; g += px[i * 4 + 1]; b += px[i * 4 + 2]; n++; } }); return rgbToHex([r / (n || 1), g / (n || 1), b / (n || 1)]); });
@@ -124,19 +150,28 @@ export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts:
   // 4. mesures pour les règles : blanc, rayures (changements de couleur le long des lignes), plaques (morceaux de couleur)
   let white = 0; idx.forEach((i) => { if (lab[i][0] > 78 && Math.hypot(lab[i][1], lab[i][2]) < 14) white++; });
   let trans = 0, rowPx = 0;
-  for (let y = 0; y < h; y++) for (let x = 1; x < w; x++) { const a = y * w + x - 1, b = a + 1; if (mask[a] && mask[b]) { rowPx++; if (labelOf[a] !== labelOf[b]) trans++; } }
+  for (let y = 0; y < h; y++) for (let x = 1; x < w; x++) { const a = y * w + x - 1, b = a + 1; if (inner[a] && inner[b]) { rowPx++; if (labelOf[a] !== labelOf[b]) trans++; } }
   const rayures = rowPx ? (trans / rowPx) * 100 : 0;
   let plaques = 0;
   for (let j = 1; j < gcol.length; j++) { const cc = components(w, h, (i) => labelOf[i] === j); plaques += cc.sizes.filter((s) => s > total * 0.01).length; }
   const dominante = shares[0] ?? 1, scores = { couleurs: colors.length, blanc: white / total, rayures, plaques, dominante };
 
-  // 5. règles
+  // 5. règles : on regarde la nature des couleurs (blanc, noir, teinte) plus que leur nombre
+  const chroma = (c: Lab) => Math.hypot(c[1], c[2]), hueOf = (c: Lab) => (Math.atan2(c[2], c[1]) * 180) / Math.PI;
+  const isWhite = (c: Lab) => c[0] > 82 && chroma(c) < 11, isDarkGrey = (c: Lab) => c[0] < 36 && chroma(c) < 13, isChroma = (c: Lab) => chroma(c) >= 13;
+  const whiteShare = gcol.reduce((n, c, j) => n + (isWhite(c) ? shares[j] : 0), 0);
+  const darkShare = gcol.reduce((n, c, j) => n + (isDarkGrey(c) ? shares[j] : 0), 0);
+  const hues = gcol.filter(isChroma).map(hueOf);
+  const hueSpread = hues.length ? Math.max(...hues.map((a) => Math.max(...hues.map((b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; })))) : 0;
+  const oneTint = hues.length > 0 && hueSpread < 40;
+  const lumGap = gcol.length > 1 ? Math.abs(gcol[0][0] - gcol[1][0]) : 0;
   let kind: Pattern;
-  if (colors.length === 1 || dominante > 0.86) kind = 'unie';
-  else if (rayures > 9 && plaques >= 6 && colors.length <= 3) kind = 'tigre';
-  else if (colors.length >= 3 && plaques <= 10) kind = 'ecaille';
-  else if (colors.length === 2 && plaques <= 4) kind = 'bicolore';
-  else kind = plaques >= 5 ? 'taches' : 'bicolore';
+  if (colors.length === 1 || (dominante > 0.78 && rayures < 8 && !(oneTint && lumGap >= 22 && shares[1] >= 0.1)) || dominante > 0.95) kind = 'unie';
+  else if (whiteShare > 0.15 && whiteShare < 0.8) kind = plaques >= 6 && rayures > 12 ? 'taches' : plaques >= 5 && colors.length === 2 && !oneTint ? 'taches' : darkShare > 0.1 && hues.length ? 'ecaille' : 'bicolore';
+  else if (hues.length && darkShare > 0.12 && (whiteShare > 0.05 || rayures < 10)) kind = 'ecaille';
+  else if ((rayures > 8 || (oneTint && lumGap >= 22 && shares[1] >= 0.1)) && colors.length >= 2) kind = 'tigre';
+  else if (plaques >= 5) kind = 'taches';
+  else kind = 'bicolore';
 
   // aperçu : contour de la zone, reste assombri
   const ov = document.createElement('canvas'); ov.width = w * 3; ov.height = h * 3; const o = ov.getContext('2d')!;
@@ -154,5 +189,9 @@ export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts:
     if (y === h - 1 || !mask[i + w]) { o.moveTo(x * 3, y * 3 + 3); o.lineTo(x * 3 + 3, y * 3 + 3); }
   }
   o.stroke();
+  if (kind === 'bicolore') {   // la 2e couleur (ventre, museau, pattes) est le blanc s'il y en a ; sinon la moins présente
+    const wi = gcol.findIndex(isWhite);
+    if (wi >= 0) { const o = colors.map((_, j) => j).filter((j) => j !== wi); o.push(wi); const oc = o.map((j) => colors[j]), os = o.map((j) => shares[j]); colors.splice(0, colors.length, ...oc); shares.splice(0, shares.length, ...os); }
+  }
   return { pelage: { colors, shares, kind }, w, h, mask, maskShare: count / N, fallback, scores, overlay: ov };
 }
