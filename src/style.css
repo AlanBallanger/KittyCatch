@@ -708,3 +708,30 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .cdsel button.on { background:#ff9a5a; color:#3a1c00; }
 .cdinfo { margin:0; color:#cbbfd6; line-height:1.35; }
 .cdr { display:flex; align-items:center; gap:8px; } .cdr input { flex:1; }
+
+/* personnaliser un chat */
+.sheet.perso { gap:10px; max-height:90dvh; }
+.pstage { position:relative; height:30dvh; min-height:170px; border-radius:22px; background:var(--c); display:grid; place-items:center; overflow:hidden; }
+.pstage .cat3 { width:auto; max-width:90%; height:86%; aspect-ratio:auto; }
+.pstage .pname { position:absolute; left:14px; top:10px; font-size:18px; font-weight:900; }
+.pstage .prot { position:absolute; right:10px; top:10px; width:42px; height:42px; border-radius:50%; border:0; background:#fff; color:var(--ink); display:grid; place-items:center; box-shadow:0 2px 0 var(--line); }
+.ptabs { display:flex; gap:8px; }
+.ptabs button { flex:1; height:46px; border-radius:14px; border:2px solid var(--line); background:#fff; color:var(--soft); display:grid; place-items:center; }
+.ptabs button.on { border-color:var(--peach); background:#ffe6dc; color:var(--peach-d, #e07a50); }
+.pbody { display:flex; flex-direction:column; gap:10px; min-height:120px; max-height:30dvh; overflow-y:auto; }
+.pk { display:flex; gap:6px; flex-wrap:wrap; }
+.pk .opt { padding:8px 12px; font-weight:800; }
+.pslots { display:flex; gap:8px; }
+.pslots button { width:40px; height:40px; border-radius:12px; border:2px solid var(--line); background:#fff; display:grid; place-items:center; }
+.pslots button.on { border-color:var(--peach); background:#ffe6dc; }
+.pslots i { width:22px; height:22px; border-radius:50%; box-shadow:0 0 0 2px #fff, 0 0 0 3px var(--line); }
+.psw { display:grid; grid-template-columns:repeat(7, 1fr); gap:8px; }
+.psw button { aspect-ratio:1; border-radius:50%; border:0; box-shadow:0 0 0 2px #fff, 0 0 0 3px var(--line); }
+.psw.eyes { grid-template-columns:repeat(8, 1fr); }
+.psw button.on { box-shadow:0 0 0 2px #fff, 0 0 0 5px var(--peach); }
+.pacc { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+.pacc button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 4px; border-radius:14px; border:2px solid var(--line); background:#fff; color:var(--ink); }
+.pacc button b { font-size:12px; line-height:1.15; text-align:center; }
+.pacc button small { font-size:11px; font-weight:800; color:var(--soft); display:flex; align-items:center; gap:3px; }
+.pacc button.on { border-color:#5cc487; background:#e8f8ee; }
+.pacc button.lock .ai { opacity:.55; }

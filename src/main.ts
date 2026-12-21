@@ -1,6 +1,6 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
-import { catThumb, type Coat, type Face, type Body, type Traits } from './cat3d';
+import { catThumb, ACCS, accOf, type AccSlot, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, totalCost, type Gift } from './garden3d';
 import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
@@ -92,8 +92,8 @@ const trashIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" s
 const shareIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
-const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false, crop = false) => {
-  const u = catThumb(hex, eyes, { silhouette, traits, noBase, crop });
+const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false, crop = false, yaw = 0) => {
+  const u = catThumb(hex, eyes, { silhouette, traits, noBase, crop, yaw });
   return u ? `<img class="cat3" src="${u}" alt=""${size && !crop ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
 };
 /** Pièce : disque doré avec une empreinte de patte (gros coussinet + 4 doigts, lisible même tout petit). */
@@ -750,7 +750,7 @@ function openDetail(id: string, backTo?: string) {
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k); return `<span class="nd ${k}${v < 0.15 ? ' low' : ''}">${NEED_ICON[k]}<i><b style="width:${Math.round(v * 100)}%"></b></i></span>`; }).join('')}</div>
     <div class="where"><span class="wl">Trouvé</span><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}">${p.icon}<small>${p.label}</small></button>`).join('')}</div></div>
-    <div id="traits">${picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex)}</div>
+    <button class="primary full" id="perso">${PTAB_ICON.acc} Personnaliser</button>
     <div class="dbar"><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
   m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
@@ -779,11 +779,7 @@ function openDetail(id: string, backTo?: string) {
     catch { toast('Partage impossible'); }
     b.disabled = false;
   });
-  bindPicker($('#traits'), async (v) => {
-    c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body;
-    $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));
-    await db.putCat(c);
-  });
+  $('#perso').addEventListener('click', async () => { const v = $<HTMLInputElement>('#nm').value.trim(); if (v && v !== c.name) { c.name = v; await db.putCat(c); } openPerso(id); });
   let armed = false;
   $('#del').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
@@ -1092,6 +1088,86 @@ function openVault() {
     if (document.getElementById('vgrid')) relist(true);
   });
   relist();
+}
+
+// ---------- personnaliser un chat : robe, style, yeux, accessoires ----------
+const SWATCHES = ['#2b2730', '#6d605b', '#9a9aa0', '#cfc7c0', '#f4f1ea', '#efd6a8', '#e8a860', '#d98a3a', '#b8946a', '#8b5a3c', '#5a3a24', '#a0a8b8', '#e6b4a6', '#c9a0e0'];
+const EYE_COLORS = ['#7ccf6a', '#e0b030', '#5db4ff', '#c97a3a', '#8fbf5a', '#b47be0', '#2fb5a8', '#e8564f'];
+const AI = (d: string) => `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ACC_ICON: Record<string, string> = {
+  lunettes: AI('<circle cx="7" cy="13" r="3.6"/><circle cx="17" cy="13" r="3.6"/><path d="M10.6 12.5h2.8M3.4 12L2 10M20.6 12L22 10"/>'),
+  soleil: AI('<circle cx="7" cy="13" r="3.6" fill="currentColor"/><circle cx="17" cy="13" r="3.6" fill="currentColor"/><path d="M10.6 12.5h2.8M3.4 12L2 10M20.6 12L22 10"/>'),
+  bonnet: AI('<path d="M4 16c0-6 3.5-10 8-10s8 4 8 10z" fill="currentColor" fill-opacity=".25"/><rect x="3" y="15" width="18" height="4" rx="2"/><circle cx="12" cy="4.5" r="1.8"/>'),
+  couronne: AI('<path d="M4 18L3 8l5 4 4-7 4 7 5-4-1 10z" fill="currentColor" fill-opacity=".25"/>'),
+  noeud: AI('<path d="M12 12L4 7v10zM12 12l8-5v10z" fill="currentColor" fill-opacity=".25"/><circle cx="12" cy="12" r="2"/>'),
+  collier: AI('<path d="M4 8c2 6 14 6 16 0"/><circle cx="12" cy="16.5" r="2.4" fill="currentColor" fill-opacity=".3"/>'),
+};
+const SLOT_LABEL: Record<AccSlot, string> = { tete: 'Tête', visage: 'Visage', cou: 'Cou' };
+type PTab = 'robe' | 'style' | 'yeux' | 'acc';
+const PTAB_ICON: Record<PTab, string> = {
+  robe: AI('<path d="M12 3c4 0 8 3 8 8 0 4-3 6-6 6h-1a2 2 0 0 0-1 3.7c0 .8-.5 1.3-1.5 1.3C6.5 22 3 18 3 12 3 6.5 7.5 3 12 3z"/><circle cx="8" cy="11" r="1.1" fill="currentColor"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1.1" fill="currentColor"/>'),
+  style: AI('<path d="M5 20v-8l1-7 4 3.5h4L18 5l1 7v8"/><path d="M5 20h14"/>'),
+  yeux: AI('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  acc: AI('<path d="M4 16c0-6 3.5-10 8-10s8 4 8 10z"/><rect x="3" y="15" width="18" height="4" rx="2"/>'),
+};
+let pTab: PTab = 'robe';
+function openPerso(id: string) {
+  const c = cats.find((x) => x.id === id); if (!c) return;
+  const m = $('#modal'); let slot = 0, yawI = 0;
+  const YAWS = [0, 0.9, -0.9, 2.4];
+  const pel = (): Pelage => c.pelage ?? { colors: [c.hex, '#f4f1ea', '#2b2730'], shares: [1], kind: 'unie' };
+  const save = async () => { await db.putCat(c); };
+  const stage = () => catImg(c.hex, c.eyes, undefined, false, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined }, false, true, YAWS[yawI]);
+  const draw = () => {
+    const p = pel(), owned = new Set(meta.accOwned ?? []), worn = new Set(c.acc ?? []);
+    let body = '';
+    if (pTab === 'robe') {
+      const nCol = p.kind === 'ecaille' ? 3 : p.kind === 'unie' ? 1 : 2;
+      body = `<div class="pk">${PATTERNS.map((k) => `<button class="opt ${p.kind === k ? 'on' : ''}" data-pat="${k}">${PATTERN_LABEL[k]}</button>`).join('')}</div>
+        <div class="pslots">${Array.from({ length: nCol }, (_, i) => `<button class="${slot === i ? 'on' : ''}" data-slot="${i}" aria-label="Couleur ${i + 1}"><i style="background:${p.colors[i] ?? '#cccccc'}"></i></button>`).join('')}</div>
+        <div class="psw">${SWATCHES.map((s) => `<button data-sw="${s}" style="background:${s}" aria-label="${s}"></button>`).join('')}</div>`;
+    } else if (pTab === 'style') {
+      body = picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex);
+    } else if (pTab === 'yeux') {
+      body = `<div class="psw eyes">${EYE_COLORS.map((s) => `<button class="${c.eyes === s ? 'on' : ''}" data-eye="${s}" style="background:${s}" aria-label="${s}"></button>`).join('')}</div>`;
+    } else {
+      body = `<div class="pacc">${ACCS.map((a) => `<button class="${worn.has(a.id) ? 'on' : ''} ${owned.has(a.id) ? '' : 'lock'}" data-acc="${a.id}"><span class="ai">${ACC_ICON[a.id]}</span><b>${a.label}</b><small>${worn.has(a.id) ? 'Porté' : owned.has(a.id) ? SLOT_LABEL[a.slot] : `${a.price} ${coinIcon}`}</small></button>`).join('')}</div>`;
+    }
+    m.innerHTML = `<div class="overlay"><div class="sheet perso">
+      <div class="pstage" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="pimg">${stage()}</span><button class="prot" id="prot" aria-label="Tourner">${AI('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>')}</button><b class="pname">${esc(c.name)}</b></div>
+      <div class="ptabs">${(['robe', 'style', 'yeux', 'acc'] as PTab[]).map((t) => `<button class="${pTab === t ? 'on' : ''}" data-pt="${t}" aria-label="${t}">${PTAB_ICON[t]}</button>`).join('')}</div>
+      <div class="pbody" id="pbody">${body}</div>
+      <div class="dbar"><button class="done" id="pdone" aria-label="Terminé"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></button></div>
+    </div></div>`;
+    const refresh = () => { $('#pimg').innerHTML = stage(); };
+    m.querySelectorAll<HTMLButtonElement>('[data-pt]').forEach((b) => b.addEventListener('click', () => { pTab = b.dataset.pt as PTab; draw(); }));
+    $('#prot').addEventListener('click', () => { yawI = (yawI + 1) % YAWS.length; refresh(); });
+    $('#pdone').addEventListener('click', () => { m.innerHTML = ''; openDetail(id); });
+    m.querySelectorAll<HTMLButtonElement>('[data-pat]').forEach((b) => b.addEventListener('click', async () => {
+      const k = b.dataset.pat as Pattern, cur = pel();
+      c.pelage = { colors: [...cur.colors, '#f4f1ea', '#2b2730'].slice(0, 3), shares: cur.shares, kind: k }; slot = 0; await save(); draw();
+    }));
+    m.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach((b) => b.addEventListener('click', () => { slot = +b.dataset.slot!; draw(); }));
+    m.querySelectorAll<HTMLButtonElement>('[data-sw]').forEach((b) => b.addEventListener('click', async () => {
+      const col = b.dataset.sw!, cur = pel(), colors = [...cur.colors]; colors[slot] = col;
+      c.pelage = { ...cur, colors };
+      if (slot === 0) c.hex = col;   // la couleur principale suit (le chat uni n'utilise que celle-là) ; la famille de collection ne change pas
+      await save(); draw();
+    }));
+    m.querySelectorAll<HTMLButtonElement>('[data-eye]').forEach((b) => b.addEventListener('click', async () => { c.eyes = b.dataset.eye!; await save(); draw(); }));
+    if (pTab === 'style') bindPicker($('#pbody'), async (v) => { c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body; await save(); refresh(); });
+    m.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => b.addEventListener('click', async () => {
+      const a = accOf(b.dataset.acc!)!; let own = [...(meta.accOwned ?? [])];
+      if (!own.includes(a.id)) {
+        if (meta.coins < a.price) { toast('Pas assez de pièces.'); return; }
+        own.push(a.id); meta = { ...meta, coins: meta.coins - a.price, accOwned: own }; await db.setMeta(meta); updateHeader(); sfx('success');
+      }
+      const cur = (c.acc ?? []).filter((x) => accOf(x)?.slot !== a.slot || x === a.id);   // un seul accessoire par emplacement
+      c.acc = cur.includes(a.id) ? cur.filter((x) => x !== a.id) : [...cur, a.id];
+      await save(); sfx('tap', { gain: 0.5 }); draw();
+    }));
+  };
+  draw();
 }
 
 /** Radios : l'état de chaque pièce qui en a une (créé à la pose), les titres possédés, l'interrupteur « Musique » des réglages. */
