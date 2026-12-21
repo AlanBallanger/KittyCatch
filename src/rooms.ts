@@ -26,14 +26,24 @@ export const edge = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`
 export const edgeCells = (e: string): [string, string] => e.split('|') as [string, string];
 export const SIDES = [['n', 0, -1], ['e', 1, 0], ['s', 0, 1], ['w', -1, 0]] as const;
 
+/** Revêtements : le prix est celui du déblocage (une fois acheté, on l'utilise autant qu'on veut). Parquet et crème sont offerts. */
 export const FLOORS: Record<string, { label: string; price: number }> = {
-  parquet: { label: 'Parquet', price: 0 }, carrelage: { label: 'Carrelage', price: 10 }, moquette: { label: 'Moquette', price: 10 },
+  parquet: { label: 'Parquet', price: 0 }, carrelage: { label: 'Carrelage', price: 60 }, moquette: { label: 'Moquette', price: 60 },
 };
 /** Peintures de mur : [bas, haut] ; la faïence a un motif carrelé en bas. */
 export const PAINTS: Record<string, { label: string; price: number; c: [string, string] }> = {
   creme: { label: 'Crème', price: 0, c: ['#ecdcc4', '#f8eddd'] },
-  blanc: { label: 'Faïence', price: 10, c: ['#ffffff', '#f2faf8'] },
-  lilas: { label: 'Lilas', price: 10, c: ['#e6d3ee', '#f8f0fa'] },
+  blanc: { label: 'Faïence', price: 40, c: ['#ffffff', '#f2faf8'] },
+  lilas: { label: 'Lilas', price: 40, c: ['#e6d3ee', '#f8f0fa'] },
+  rose: { label: 'Rose', price: 40, c: ['#f2c9d2', '#fbe6ea'] },
+  menthe: { label: 'Menthe', price: 40, c: ['#c4e3d2', '#e6f5ec'] },
+  ciel: { label: 'Ciel', price: 40, c: ['#c3dcf0', '#e6f1fa'] },
+  jaune: { label: 'Soleil', price: 40, c: ['#f4e0a0', '#fbf1cc'] },
+};
+/** Revêtements utilisables : ceux qui sont offerts, ceux qu'on a achetés, et ceux déjà posés dans la maison. */
+export const ownedStyles = (m: Meta): Set<string> => {
+  const h = houseOf(m);
+  return new Set(['parquet', 'creme', ...(m.styles ?? []), ...Object.values(h.floors), ...Object.values(h.paint)]);
 };
 
 const square = (): string[] => { const out: string[] = []; for (let x = 0; x < BASE_SIZE; x++) for (let z = 0; z < BASE_SIZE; z++) out.push(key(x, z)); return out; };

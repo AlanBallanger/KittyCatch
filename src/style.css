@@ -742,3 +742,5 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .sidetabs button.on { outline:3px solid var(--peach-d); }
 .sw[data-sw=parquet] { background:#c99a62; } .sw[data-sw=carrelage] { background:linear-gradient(45deg,#a9d3cc 50%,#f6f0e4 50%); } .sw[data-sw=moquette] { background:#e9cdd8; }
 .sw[data-sw=creme] { background:#ecdcc4; } .sw[data-sw=blanc] { background:#ffffff; } .sw[data-sw=lilas] { background:#e6d3ee; }
+.row.tools { margin-bottom:8px; } .row.tools .sp { flex:1; } .opt.ico.tl:disabled { opacity:.35; }
+.sidetabs .sw[data-sw=jaune], .sidetabs .sw[data-sw=rose] { }

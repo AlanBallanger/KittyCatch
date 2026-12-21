@@ -125,7 +125,7 @@ function swallowClick() {
   window.addEventListener('click', stop, true);
   const tm = setTimeout(off, 450);
 }
-export type BuildTool = 'wall' | 'door' | 'erase' | 'floor' | 'paint';
+export type BuildTool = 'wall' | 'door' | 'floor' | 'paint';
 type UseKind = 'bol' | 'eau' | 'radio' | 'maison';
 const isUsable = (k: Kind): k is UseKind => k === 'bol' || k === 'eau' || k === 'radio' || k === 'maison';
 const USE_COLOR: Record<UseKind, string> = { bol: '#e0899d', eau: '#4f9fb4', radio: '#8f74cf', maison: '#f27d55' };
@@ -165,7 +165,7 @@ export interface GardenOpts {
   /** toucher une radio : la pièce où elle se trouve */
   onRadio?: (radioId: string) => void;
   /** Construire : un outil appliqué à une case (sol), un bord (mur, porte, gomme) ou un côté de mur (peinture) ; true si appliqué */
-  onBuild?: (tool: BuildTool, k: string) => boolean;
+  onBuild?: (tool: BuildTool, k: string, del: boolean, gesture: number) => boolean;
   /** toucher la maison à chats */
   onVault?: () => void;
 }
@@ -684,7 +684,7 @@ export class Garden3D {
     return !this.items.some((o) => { if (o.id === p.id) return false; const g = footprint(o); return g.block && f.x0 < g.x1 - 0.001 && f.x1 > g.x0 + 0.001 && f.z0 < g.z1 - 0.001 && f.z1 > g.z0 + 0.001; });
   }
   setLayout(on: boolean) {
-    this.layout = on; if (on) { this.expand = false; this.selected.clear(); this.buildOverlay(); } else this.selId = null;
+    this.layout = on; if (on) { this.expand = false; this.buildOn = false; this.selected.clear(); this.buildOverlay(); } else this.selId = null;
     this.buildFOverlay(); this.o.onSelect();
   }
   selectedFurniture(): Placed | null { return this.items.find((p) => p.id === this.selId) ?? null; }
@@ -742,51 +742,61 @@ export class Garden3D {
   private tool: BuildTool = 'wall';
   private buildLast = '';
   private buildDrag = false;
-  setBuild(on: boolean) {
-    this.buildOn = on; this.buildDrag = false;
-    if (on) { this.layout = false; this.expand = false; this.selId = null; this.selected.clear(); this.removing.clear(); this.buildOverlay(); this.buildFOverlay(); }
-    this.o.onSelect();
+  private buildMode: 'add' | 'del' | null = null;
+  private buildGesture = 0;
+  /** Outil du menu Agrandir : 'land' = agrandir le terrain, sinon un outil de construction (les murs et portes existants sont en rouge). */
+  setMode(m: 'land' | BuildTool) {
+    this.buildOn = m !== 'land'; if (m !== 'land') this.tool = m;
+    this.buildDrag = false; this.expDrag = false; this.controls.enabled = true;
+    this.decor.visible = this.buildOn || !this.expand;
+    this.selected.clear(); this.removing.clear(); this.buildOverlay(); this.o.onSelect();
   }
-  setTool(t: BuildTool) { this.tool = t; }
-  /** Ce que le doigt désigne pour l'outil : une case, un bord entre deux cases, ou un côté de mur. */
+  /** Ce que le doigt désigne pour l'outil : une case, un bord entre deux cases, ou un côté de mur. Les murs et portes demandent de viser près du bord. */
   private buildKey(e: { clientX: number; clientY: number }): string | null {
     const p = this.ground3(e); if (!p) return null;
     const cx = Math.floor(p.x), cz = Math.floor(p.z), cell = key(cx, cz);
     if (!this.cells.has(cell)) return null;
     if (this.tool === 'floor') return cell;
     const fx = p.x - cx, fz = p.z - cz;
-    const [, sd, dx, dz] = ([[fz, 'n', 0, -1], [1 - fx, 'e', 1, 0], [1 - fz, 's', 0, 1], [fx, 'w', -1, 0]] as const).slice().sort((a, b) => a[0] - b[0])[0];
+    const [dist, sd, dx, dz] = ([[fz, 'n', 0, -1], [1 - fx, 'e', 1, 0], [1 - fz, 's', 0, 1], [fx, 'w', -1, 0]] as const).slice().sort((a, b) => a[0] - b[0])[0];
+    if (dist > 0.3) return null;   // loin des bords : le doigt fait défiler la vue
     const nb = key(cx + dx, cz + dz), has = this.cells.has(nb);
     if (this.tool === 'paint') return !has || this.walls.has(edge(cell, nb)) ? `${cell},${sd}` : null;
     return has ? edge(cell, nb) : null;
   }
-  private buildAt(e: { clientX: number; clientY: number }) {
-    const k = this.buildKey(e); if (!k || k === this.buildLast) return;
+  /** Applique l'outil sous le doigt ; renvoie false si rien n'est visé (le doigt peut alors faire défiler la vue). */
+  private buildAt(e: { clientX: number; clientY: number }): boolean {
+    const k = this.buildKey(e); if (!k) return false;
+    if (k === this.buildLast) return true;
     this.buildLast = k;
-    this.o.onBuild?.(this.tool, k);
+    const has = this.tool === 'wall' ? this.walls.has(k) && !this.doorEdges.has(k) : this.tool === 'door' ? this.doorEdges.has(k) : false;
+    if (!this.buildMode) this.buildMode = has ? 'del' : 'add';   // le 1er bord décide : poser ou retirer
+    if ((this.buildMode === 'del') !== has && (this.tool === 'wall' || this.tool === 'door')) return true;
+    this.o.onBuild?.(this.tool, k, this.buildMode === 'del', this.buildGesture);
+    return true;
   }
 
   // ---------- mode agrandir : un toucher ou un glissé de doigt choisit une ou plusieurs cases ----------
   private expDrag = false;
   private expMode: 'sel' | 'unsel' | 'rem' | 'unrem' | null = null;
   private expLast = '';
-  private expAt(e: { clientX: number; clientY: number }) {
-    const p = this.ground3(e); if (!p) return;
+  private expAt(e: { clientX: number; clientY: number }): boolean {
+    const p = this.ground3(e); if (!p) return false;
     const k = key(Math.floor(p.x), Math.floor(p.z));
-    if (k === this.expLast) return;
+    if (k === this.expLast) return true;
     this.expLast = k;
     if (!this.expMode) {   // la 1re case décide de l'action de tout le glissé
       if (this.selected.has(k)) this.expMode = 'unsel';
       else if (this.removing.has(k)) this.expMode = 'unrem';
       else if (this.removable().has(k)) this.expMode = 'rem';
       else if (this.candidates().has(k)) this.expMode = 'sel';
-      else return;
+      else return false;
     }
-    if (this.expMode === 'unsel') { if (!this.selected.delete(k)) return; this.prune(); }
-    else if (this.expMode === 'unrem') { if (!this.removing.delete(k)) return; }
-    else if (this.expMode === 'rem') { if (this.removing.has(k) || !this.removable().has(k)) return; if (this.removing.size >= this.removeLimit) { this.o.onLimit?.(); return; } this.removing.add(k); }
-    else { if (!this.candidates().has(k)) return; this.selected.add(k); }
-    this.buildOverlay(); this.o.onSelect();
+    if (this.expMode === 'unsel') { if (!this.selected.delete(k)) return true; this.prune(); }
+    else if (this.expMode === 'unrem') { if (!this.removing.delete(k)) return true; }
+    else if (this.expMode === 'rem') { if (this.removing.has(k) || !this.removable().has(k)) return true; if (this.removing.size >= this.removeLimit) { this.o.onLimit?.(); return true; } this.removing.add(k); }
+    else { if (!this.candidates().has(k)) return true; this.selected.add(k); }
+    this.buildOverlay(); this.o.onSelect(); return true;
   }
 
   // ---------- mode agrandir ----------
@@ -806,7 +816,7 @@ export class Garden3D {
     this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); this.controls.update();
   }
   /** Mode agrandir : les cases voisines de la maison sont proposées. */
-  setExpand(on: boolean) { this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) { this.selected.clear(); this.removing.clear(); } this.buildOverlay(); this.o.onSelect(); }
+  setExpand(on: boolean) { this.buildOn = false; this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) { this.selected.clear(); this.removing.clear(); } this.buildOverlay(); this.o.onSelect(); }
   /** nombre maximal de cases qu'on peut retirer (les chats doivent garder 4 m² chacun) */
   setRemoveLimit(n: number) { this.removeLimit = Math.max(0, n); }
   removal(): string[] { return [...this.removing]; }
@@ -857,6 +867,15 @@ export class Garden3D {
   private buildOverlay() {
     this.overlay.children.slice().forEach((c) => { this.overlay.remove(c); (c as THREE.Mesh).geometry?.dispose?.(); });
     if (!this.expand) return;
+    if (this.buildOn) {   // murs (outil Mur) ou portes (outil Porte) déjà posés : en rouge, un toucher les retire
+      if (this.tool !== 'wall' && this.tool !== 'door') return;
+      const list = this.tool === 'door' ? [...this.doorEdges] : [...this.walls].filter((e) => !this.doorEdges.has(e));
+      list.forEach((e) => {
+        const d = doorZone(e), m = new THREE.Mesh(new THREE.BoxGeometry(d.nx ? 0.22 : 0.96, 0.1, d.nx ? 0.96 : 0.22), this.remMat);
+        m.position.set(d.cx, 1.2, d.cz); this.overlay.add(m);
+      });
+      return;
+    }
     const pg = new THREE.PlaneGeometry(0.92, 0.92); pg.rotateX(-Math.PI / 2);
     this.candidates().forEach((k) => { const [x, z] = parse(k); const m = new THREE.Mesh(pg, this.candMat); m.position.set(x + 0.5, 0.03, z + 0.5); this.overlay.add(m); });
     this.removable().forEach((k) => { const [x, z] = parse(k); const m = new THREE.Mesh(pg, this.remCandMat); m.position.set(x + 0.5, 0.03, z + 0.5); this.overlay.add(m); });
@@ -1380,15 +1399,22 @@ export class Garden3D {
       }
       return;
     }
-    if (this.buildOn) {
-      this.buildDrag = true; this.buildLast = ''; this.controls.enabled = false;
-      try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      this.buildAt(e); return;
+    if (this.buildOn) {   // on ne prend le doigt que s'il vise quelque chose ; sinon il fait défiler la vue
+      this.buildLast = ''; this.buildMode = null; this.buildGesture++;
+      if (this.buildKey(e)) {
+        this.buildDrag = true; this.controls.enabled = false;
+        try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        this.buildAt(e);
+      }
+      return;
     }
     if (this.expand) {
-      this.expDrag = true; this.expMode = null; this.expLast = ''; this.controls.enabled = false;
-      try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      this.expAt(e); return;
+      this.expMode = null; this.expLast = '';
+      if (this.expAt(e)) {
+        this.expDrag = true; this.controls.enabled = false;
+        try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      return;
     }
     if (this.pickLoot(e)) return;
     // meuble utilisable : sa pastille d'abord, puis le meuble lui-même s'il est plus près que le chat touché
