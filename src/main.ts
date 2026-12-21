@@ -1,6 +1,7 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
-import { catThumb, ACCS, accOf, type AccSlot, type Coat, type Face, type Body, type Traits } from './cat3d';
+import { icon } from './icons';
+import { catThumb, liveCat, ACCS, accOf, type AccSlot, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, totalCost, type Gift, type BuildTool } from './garden3d';
 import { houseOf, FLOORS, PAINTS, ownedStyles, totalArea, capacity, CAT_SPACE, bought, type House } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
@@ -93,8 +94,8 @@ function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; 
     onChange({ [k]: b.dataset[k] } as { coat?: Coat; face?: Face; body?: Body });
   }));
 }
-const trashIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
-const shareIcon = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
+const trashIcon = icon('Trash2', 24, 2.2);
+const shareIcon = icon('Share2', 24, 2.2);
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
 const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false, crop = false, yaw = 0) => {
@@ -109,8 +110,8 @@ const icons = {
   capture: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path class="fl" d="M7.5 9.2 7 4.8l3.6 2.6M20.5 9.2 21 4.8l-3.6 2.6" fill="currentColor"/><rect class="fl" x="3.5" y="8.5" width="21" height="15" rx="5" fill="currentColor"/><circle cx="14" cy="16" r="4.6" fill="#fff"/><circle cx="14" cy="16" r="2" fill="currentColor" stroke="none"/><circle cx="15.3" cy="14.6" r=".8" fill="#fff" stroke="none"/><circle cx="20.6" cy="11.8" r="1" fill="currentColor" stroke="none"/></svg>',
   garden: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path class="fl" d="M4.5 13.2 9 7.6 8.6 3.8l3.4 2.1L14 3.6l2 2.3 3.4-2.1-.4 3.8 4.5 5.6V22a2.5 2.5 0 0 1-2.5 2.5h-14A2.5 2.5 0 0 1 4.5 22z" fill="currentColor"/><path d="M11 24.5v-4.2a3 3 0 0 1 6 0v4.2" fill="#fff"/><path d="M14 15.6c-.9-1.3-3-.7-2.6.9.3 1.1 2.6 2.4 2.6 2.4s2.3-1.3 2.6-2.4c.4-1.6-1.7-2.2-2.6-.9z" fill="currentColor" stroke="none"/></svg>',
   profile: '<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path class="fl" d="M6 12.5 5.2 4.6l6 3.6a12 12 0 0 1 5.6 0l6-3.6-.8 7.9a9 9 0 0 1 1 4.1c0 4.8-4.3 7.9-9 7.9s-9-3.1-9-7.9a9 9 0 0 1 1-4.1z" fill="currentColor"/><circle cx="10.6" cy="15.4" r="1.4" fill="currentColor" stroke="none"/><circle cx="17.4" cy="15.4" r="1.4" fill="currentColor" stroke="none"/><path d="M13 18.6h2l-1 1.2z" fill="currentColor"/><path d="M3 17.5l4 .6M3.4 20.6l3.8-.8M25 17.5l-4 .6M24.6 20.6l-3.8-.8" stroke-width="1.5"/></svg>',
-  gallery: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 17l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-  dice: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><circle cx="15" cy="15" r="1.5" fill="currentColor"/><circle cx="15" cy="9" r="1.5" fill="currentColor"/><circle cx="9" cy="15" r="1.5" fill="currentColor"/></svg>',
+  gallery: icon('Images', 24, 2),
+  dice: icon('Dices', 24, 2),
 };
 
 // ---------- cadre ----------
@@ -417,18 +418,32 @@ function renderGarden() {
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
-  if (garden && location.search.includes('dbg')) Object.assign(window, { __g: garden });
+  if (garden && location.search.includes('dbg')) Object.assign(window, { __g: garden, __detail: openDetail, __cats: () => cats });
   syncRadios(); pushVault(); if (garden) roomMusic(garden.radioOf(garden.currentRoom()) ?? '');
   pushNeeds(); updateGardenPanel();
 }
 
+/** Fenêtre de confirmation d'un achat : nom, prix, Annuler / Acheter. Résout true si on confirme. */
+function confirmBuy(label: string, price: number): Promise<boolean> {
+  return new Promise((res) => {
+    const o = document.createElement('div'); o.className = 'overlay center'; o.style.zIndex = '30';
+    o.innerHTML = `<div class="sheet confirm"><b class="cq">${esc(label)}</b><div class="cp">${price} ${coinIcon}</div>
+      <div class="row"><button class="opt big2" id="cno">Annuler</button><button class="primary go" id="cyes">Acheter</button></div></div>`;
+    const end = (v: boolean) => { o.remove(); res(v); };
+    o.addEventListener('click', (e) => { if (e.target === o) end(false); });
+    o.querySelector('#cno')!.addEventListener('click', () => end(false));
+    o.querySelector('#cyes')!.addEventListener('click', () => end(true));
+    document.body.appendChild(o);
+  });
+}
 /** Place un meuble : d'abord depuis le stock, sinon on l'achète. */
-function buyFurniture(k: Kind) {
+async function buyFurniture(k: Kind) {
   if (k === 'maison' && garden?.hasKind('maison')) { garden.focusKind('maison'); toast('Une seule maison à chats'); return; }
   if (k === 'radio' && garden?.hasRadioHere()) { toast('Une seule radio par pièce'); return; }
   if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { garden.focusKind(k); toast('Une seule gamelle de ce type'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
   if (!st && meta.coins < price) { toast('Pas assez de Kittycoins.'); return; }
+  if (!st && !(await confirmBuy(CATALOG.find((c) => c.k === k)?.label ?? k, price))) return;
   if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
   meta = st ? { ...meta, stock: { ...meta.stock, [k]: st - 1 } } : { ...meta, coins: meta.coins - price };
   void db.setMeta(meta); updateHeader(); updateGardenPanel();
@@ -506,8 +521,7 @@ function updateGardenPanel() {
       }).join('');
       side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => buyFurniture(b.dataset.add as Kind)));
     }
-    const ic = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-    const rotI = ic('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'), binI = ic('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'), okI = ic('<path d="M4 12.5l5 5L20 6.5" stroke-width="3.2"/>');
+    const rotI = icon('RotateCw', 26, 2.4), binI = icon('Trash2', 26, 2.4), okI = icon('Check', 26, 3.2);
     p.innerHTML = `<div class="row arrow">${sel ? `<button class="opt ico sq" id="rot" aria-label="Pivoter">${rotI}</button><button class="opt ico sq bin" id="rm" aria-label="Retirer">${binI}</button>` : ''}<button class="done" id="done" aria-label="Terminé">${okI}</button></div>`;
     document.getElementById('rot')?.addEventListener('click', () => garden?.rotateSelected());
     document.getElementById('rm')?.addEventListener('click', () => {
@@ -536,16 +550,12 @@ function updateGardenPanel() {
     return;
   }
   const ok = rn > 0 || (n > 0 && cost <= meta.coins);
-  const ic = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   const TOOLS: ['land' | BuildTool, string, string][] = [
-    ['land', 'Terrain', ic('<path d="M8.5 15.5 3.5 20.5M3.5 15.5v5h5M15.5 8.5l5-5M15.5 3.5h5v5"/><rect x="8" y="8" width="8" height="8" rx="1.5" opacity=".55"/>')],
-    ['wall', 'Mur', ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v5M15 10v4.5M9 14.5V19"/>')],
-    ['door', 'Porte', ic('<path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M3 21h18"/><circle cx="14.5" cy="12.5" r=".9" fill="currentColor"/>')],
-    ['floor', 'Sol', ic('<path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v4l8 4 8-4V8M12 12v4"/>')],
-    ['paint', 'Peinture', ic('<rect x="4" y="3" width="14" height="6" rx="1.5"/><path d="M18 6h2v5h-8v3"/><rect x="10.5" y="14" width="3" height="7" rx="1"/>')],
+    ['land', 'Terrain', icon('Maximize2', 24, 2.3)], ['wall', 'Mur', icon('BrickWall', 24, 2.2)], ['door', 'Porte', icon('DoorOpen', 24, 2.2)],
+    ['floor', 'Sol', icon('LayoutGrid', 24, 2.2)], ['paint', 'Peinture', icon('PaintRoller', 24, 2.2)],
   ];
   const buildMode = expTool !== 'land';
-  const undoI = ic('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'), redoI = ic('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>');
+  const undoI = icon('Undo2', 24, 2.3), redoI = icon('Redo2', 24, 2.3);
   const toolsRow = `<div class="row arrow tools">${TOOLS.map(([t, l, i]) => `<button class="opt ico tl ${expTool === t ? 'on' : ''}" data-tool="${t}" aria-label="${l}">${i}</button>`).join('')}${buildMode ? `<span class="sp"></span><button class="opt ico tl" id="undo" aria-label="Annuler" ${undoStack.length ? '' : 'disabled'}>${undoI}</button><button class="opt ico tl" id="redo" aria-label="Rétablir" ${redoStack.length ? '' : 'disabled'}>${redoI}</button>` : ''}</div>`;
   const bindTools = () => {
     p.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.addEventListener('click', () => {
@@ -556,17 +566,18 @@ function updateGardenPanel() {
     document.getElementById('redo')?.addEventListener('click', () => stepHistory(redoStack, undoStack));
   };
   if (buildMode) {
-    const okI = ic('<path d="M4 12.5l5 5L20 6.5" stroke-width="3.2"/>');
+    const okI = icon('Check', 26, 3.2);
     p.innerHTML = `${toolsRow}<div class="row growrow"><button class="done" id="done" aria-label="Terminé">${okI}</button></div>`;
     bindTools();
     document.getElementById('done')!.addEventListener('click', () => { expanding = false; expTool = 'land'; garden?.setExpand(false); updateGardenPanel(); });
     if (side && (expTool === 'floor' || expTool === 'paint')) {
       const list: Record<string, { label: string; price: number }> = expTool === 'floor' ? FLOORS : PAINTS, own = ownedStyles(meta), cur = buildStyle[expTool];
       side.innerHTML = Object.entries(list).map(([id, v]) => `<button data-st="${id}" class="${cur === id ? 'on' : ''} ${own.has(id) || meta.coins >= v.price ? '' : 'poor'}" aria-label="${v.label}"><span class="sw" data-sw="${id}" ${expTool === 'paint' ? `style="background:${PAINTS[id].c[1]}"` : ''}></span><small>${own.has(id) ? '' : v.price + coinIcon}</small></button>`).join('');
-      side.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => b.addEventListener('click', () => {
+      side.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => b.addEventListener('click', async () => {
         const id = b.dataset.st!, v = list[id];
         if (!ownedStyles(meta).has(id)) {   // à débloquer : achat, puis sélection
           if (meta.coins < v.price) { toast('Pas assez de Kittycoins.'); return; }
+          if (!(await confirmBuy(v.label, v.price))) return;
           meta = { ...meta, coins: meta.coins - v.price, styles: [...(meta.styles ?? []), id] }; void db.setMeta(meta); updateHeader(); sfx('success'); toast(`${v.label} débloqué !`);
         }
         buildStyle[expTool as 'floor' | 'paint'] = id; updateGardenPanel();
@@ -600,8 +611,7 @@ function updateGardenPanel() {
   });
 }
 
-const ri = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const HOUSE_ICON = ri('<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>');
+const HOUSE_ICON = icon('House', 26, 2.2);
 
 // ---------- collection : une page, 7 cartes (une par couleur) ----------
 function renderCollection(host: HTMLElement) {
@@ -644,7 +654,7 @@ async function awardBadges() {
 function renderProfile() {
   const earned = Object.keys(meta.badges ?? {}).length;
   $('#slot').innerHTML = `<div class="pcard">
-        <button class="gear" id="gear" aria-label="Réglages"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        <button class="gear" id="gear" aria-label="Réglages">${icon('Settings', 22, 2.2)}</button>
         <div class="pinfo">
           <input id="home" maxlength="24" placeholder="Nom de ton salon" aria-label="Nom de ton salon" value="${esc(meta.home ?? '')}" />
           <div class="pchips"><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8l1-7 4 3.5h4L18 5l1 7v8"/><path d="M5 20h14"/><circle cx="9.5" cy="13.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="13.5" r=".9" fill="currentColor"/></svg><b>${outCats().length}</b>/${capacity(meta)}</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg><b>${totalArea(meta)}</b> m²</span><span><svg class="pi" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="M9 14l-2 7 5-2.5 5 2.5-2-7"/></svg><b>${earned}</b></span></div>
@@ -776,12 +786,11 @@ function openDetail(id: string, backTo?: string) {
   if (!c) return;
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
-    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
+    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /><button class="persob" id="perso" aria-label="Personnaliser">${PTAB_ICON.acc}<span>Personnaliser</span></button></div>
     <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">✏️</button></div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k); return `<span class="nd ${k}${v < 0.15 ? ' low' : ''}">${NEED_ICON[k]}<i><b style="width:${Math.round(v * 100)}%"></b></i></span>`; }).join('')}</div>
     <div class="where"><span class="wl">Trouvé</span><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}">${p.icon}<small>${p.label}</small></button>`).join('')}</div></div>
-    <button class="primary full" id="perso">${PTAB_ICON.acc} Personnaliser</button>
     <div class="dbar"><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
   </div></div>`;
   m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
@@ -1124,31 +1133,19 @@ function openVault() {
 // ---------- personnaliser un chat : robe, style, yeux, accessoires ----------
 const SWATCHES = ['#2b2730', '#6d605b', '#9a9aa0', '#cfc7c0', '#f4f1ea', '#efd6a8', '#e8a860', '#d98a3a', '#b8946a', '#8b5a3c', '#5a3a24', '#a0a8b8', '#e6b4a6', '#c9a0e0'];
 const EYE_COLORS = ['#7ccf6a', '#e0b030', '#5db4ff', '#c97a3a', '#8fbf5a', '#b47be0', '#2fb5a8', '#e8564f'];
-const AI = (d: string) => `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ACC_ICON: Record<string, string> = {
-  lunettes: AI('<circle cx="7" cy="13" r="3.6"/><circle cx="17" cy="13" r="3.6"/><path d="M10.6 12.5h2.8M3.4 12L2 10M20.6 12L22 10"/>'),
-  soleil: AI('<circle cx="7" cy="13" r="3.6" fill="currentColor"/><circle cx="17" cy="13" r="3.6" fill="currentColor"/><path d="M10.6 12.5h2.8M3.4 12L2 10M20.6 12L22 10"/>'),
-  bonnet: AI('<path d="M4 16c0-6 3.5-10 8-10s8 4 8 10z" fill="currentColor" fill-opacity=".25"/><rect x="3" y="15" width="18" height="4" rx="2"/><circle cx="12" cy="4.5" r="1.8"/>'),
-  couronne: AI('<path d="M4 18L3 8l5 4 4-7 4 7 5-4-1 10z" fill="currentColor" fill-opacity=".25"/>'),
-  noeud: AI('<path d="M12 12L4 7v10zM12 12l8-5v10z" fill="currentColor" fill-opacity=".25"/><circle cx="12" cy="12" r="2"/>'),
-  collier: AI('<path d="M4 8c2 6 14 6 16 0"/><circle cx="12" cy="16.5" r="2.4" fill="currentColor" fill-opacity=".3"/>'),
-};
+/** Aperçu d'un accessoire : un petit chat 3D qui le porte, recadré (mis en cache par la miniature). */
+const accThumb = (id: string) => { const u = catThumb('#e8c9a0', '#7ccf6a', { traits: { acc: [id] }, crop: true }); return u ? `<img src="${u}" alt="" />` : ''; };
 const SLOT_LABEL: Record<AccSlot, string> = { tete: 'Tête', visage: 'Visage', cou: 'Cou' };
 type PTab = 'robe' | 'style' | 'yeux' | 'acc';
-const PTAB_ICON: Record<PTab, string> = {
-  robe: AI('<path d="M12 3c4 0 8 3 8 8 0 4-3 6-6 6h-1a2 2 0 0 0-1 3.7c0 .8-.5 1.3-1.5 1.3C6.5 22 3 18 3 12 3 6.5 7.5 3 12 3z"/><circle cx="8" cy="11" r="1.1" fill="currentColor"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1.1" fill="currentColor"/>'),
-  style: AI('<path d="M5 20v-8l1-7 4 3.5h4L18 5l1 7v8"/><path d="M5 20h14"/>'),
-  yeux: AI('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  acc: AI('<path d="M4 16c0-6 3.5-10 8-10s8 4 8 10z"/><rect x="3" y="15" width="18" height="4" rx="2"/>'),
-};
+const PTAB_ICON: Record<PTab, string> = { robe: icon('Palette', 30, 2), style: icon('Shapes', 30, 2), yeux: icon('Eye', 30, 2), acc: icon('Crown', 30, 2) };
 let pTab: PTab = 'robe';
 function openPerso(id: string) {
   const c = cats.find((x) => x.id === id); if (!c) return;
-  const m = $('#modal'); let slot = 0, yawI = 0;
-  const YAWS = [0, 0.9, -0.9, 2.4];
+  const m = $('#modal'); let slot = 0;
   const pel = (): Pelage => c.pelage ?? { colors: [c.hex, '#f4f1ea', '#2b2730'], shares: [1], kind: 'unie' };
   const save = async () => { await db.putCat(c); };
-  const stage = () => catImg(c.hex, c.eyes, undefined, false, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined }, false, true, YAWS[yawI]);
+  const live = liveCat(c.hex, c.eyes, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined });
+  const stage = () => live ? '' : catImg(c.hex, c.eyes, undefined, false, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined }, false, true);
   const draw = () => {
     const p = pel(), owned = new Set(meta.accOwned ?? []), worn = new Set(c.acc ?? []);
     let body = '';
@@ -1162,17 +1159,17 @@ function openPerso(id: string) {
     } else if (pTab === 'yeux') {
       body = `<div class="psw eyes">${EYE_COLORS.map((s) => `<button class="${c.eyes === s ? 'on' : ''}" data-eye="${s}" style="background:${s}" aria-label="${s}"></button>`).join('')}</div>`;
     } else {
-      body = `<div class="pacc">${ACCS.map((a) => `<button class="${worn.has(a.id) ? 'on' : ''} ${owned.has(a.id) ? '' : 'lock'}" data-acc="${a.id}"><span class="ai">${ACC_ICON[a.id]}</span><b>${a.label}</b><small>${worn.has(a.id) ? 'Porté' : owned.has(a.id) ? SLOT_LABEL[a.slot] : `${a.price} ${coinIcon}`}</small></button>`).join('')}</div>`;
+      body = `<div class="pacc">${ACCS.map((a) => `<button class="${worn.has(a.id) ? 'on' : ''} ${owned.has(a.id) ? '' : 'lock'}" data-acc="${a.id}"><span class="ai">${accThumb(a.id)}</span><b>${a.label}</b><small>${worn.has(a.id) ? 'Porté' : owned.has(a.id) ? SLOT_LABEL[a.slot] : `${a.price} ${coinIcon}`}</small></button>`).join('')}</div>`;
     }
     m.innerHTML = `<div class="overlay"><div class="sheet perso">
-      <div class="pstage" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="pimg">${stage()}</span><button class="prot" id="prot" aria-label="Tourner">${AI('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>')}</button><b class="pname">${esc(c.name)}</b></div>
+      <div class="pstage" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="pimg">${stage()}</span><b class="pname">${esc(c.name)}</b></div>
       <div class="ptabs">${(['robe', 'style', 'yeux', 'acc'] as PTab[]).map((t) => `<button class="${pTab === t ? 'on' : ''}" data-pt="${t}" aria-label="${t}">${PTAB_ICON[t]}</button>`).join('')}</div>
       <div class="pbody" id="pbody">${body}</div>
-      <div class="dbar"><button class="done" id="pdone" aria-label="Terminé"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></button></div>
+      <div class="dbar"><button class="done" id="pdone" aria-label="Terminé">${icon('Check', 26, 3.2)}</button></div>
     </div></div>`;
-    const refresh = () => { $('#pimg').innerHTML = stage(); };
+    if (live) $('#pimg').appendChild(live.el);
+    const refresh = () => { if (live) live.set(c.hex, c.eyes, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined }); else $('#pimg').innerHTML = stage(); };
     m.querySelectorAll<HTMLButtonElement>('[data-pt]').forEach((b) => b.addEventListener('click', () => { pTab = b.dataset.pt as PTab; draw(); }));
-    $('#prot').addEventListener('click', () => { yawI = (yawI + 1) % YAWS.length; refresh(); });
     $('#pdone').addEventListener('click', () => { m.innerHTML = ''; openDetail(id); });
     m.querySelectorAll<HTMLButtonElement>('[data-pat]').forEach((b) => b.addEventListener('click', async () => {
       const k = b.dataset.pat as Pattern, cur = pel();
@@ -1191,6 +1188,7 @@ function openPerso(id: string) {
       const a = accOf(b.dataset.acc!)!; let own = [...(meta.accOwned ?? [])];
       if (!own.includes(a.id)) {
         if (meta.coins < a.price) { toast('Pas assez de Kittycoins.'); return; }
+        if (!(await confirmBuy(a.label, a.price))) return;
         own.push(a.id); meta = { ...meta, coins: meta.coins - a.price, accOwned: own }; await db.setMeta(meta); updateHeader(); sfx('success');
       }
       const cur = (c.acc ?? []).filter((x) => accOf(x)?.slot !== a.slot || x === a.id);   // un seul accessoire par emplacement
@@ -1213,14 +1211,9 @@ function syncRadios() {
     onChange: (r, s) => { meta = { ...meta, radios: { ...(meta.radios ?? {}), [r]: s } }; void db.setMeta(meta); } });
   if (garden) roomMusic(garden.radioOf(garden.currentRoom()) ?? '');
 }
-const RI = (d: string, s = 26) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const R_ICON = {
-  play: RI('<path d="M7 4.5v15l12-7.5z"/>', 30), pause: RI('<rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/>', 30),
-  next: RI('<path d="M5 5v14l10-7z"/><path d="M19 5v14" fill="none" stroke-width="2.4"/>'), prev: RI('<path d="M19 5v14L9 12z"/><path d="M5 5v14" fill="none" stroke-width="2.4"/>'),
-  shuffle: RI('<path d="M3 7h3c4 0 5 10 9 10h5M3 17h3c1.6 0 2.7-1.3 3.7-3M15 7h5M17 4.5L20 7l-3 2.5M17 14.5l3 2.5-3 2.5" fill="none" stroke-width="2.2"/>', 22),
-  repeat: RI('<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3" fill="none" stroke-width="2.2"/>', 22),
-  vol: RI('<path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M16.5 9a4 4 0 0 1 0 6" fill="none" stroke-width="2.2"/>', 20),
-  lock: RI('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke-width="2.2"/>', 18),
+  play: icon('Play', 30, 2, true), pause: icon('Pause', 30, 2, true), next: icon('SkipForward', 26, 2, true), prev: icon('SkipBack', 26, 2, true),
+  shuffle: icon('Shuffle', 22, 2.2), repeat: icon('Repeat', 22, 2.2), vol: icon('Volume2', 20, 2.2), lock: icon('Lock', 18, 2.2),
 };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** Toucher une radio : le lecteur de sa pièce. Construit une fois, puis mis à jour sur place (pas de rechargement). */
@@ -1264,6 +1257,7 @@ function openRadio(room: MRoom) {
     const x = trackOf(b.dataset.tr!);
     if (!(meta.tracks ?? []).includes(x.id) && x.id !== 'salon') {   // titre à débloquer : achat, puis lecture, sans recharger la fenêtre
       if (meta.coins < x.price) { toast('Pas assez de Kittycoins.'); return; }
+      if (!(await confirmBuy(x.title, x.price))) return;
       meta = { ...meta, coins: meta.coins - x.price, tracks: [...(meta.tracks ?? []), x.id] }; await db.setMeta(meta); updateHeader(); syncRadios(); sfx('success');
       b.classList.add('got'); setTimeout(() => b.classList.remove('got'), 600);
     }

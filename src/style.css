@@ -744,3 +744,7 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .sw[data-sw=creme] { background:#ecdcc4; } .sw[data-sw=blanc] { background:#ffffff; } .sw[data-sw=lilas] { background:#e6d3ee; }
 .row.tools { margin-bottom:8px; } .row.tools .sp { flex:1; } .opt.ico.tl:disabled { opacity:.35; }
 .sidetabs .sw[data-sw=jaune], .sidetabs .sw[data-sw=rose] { }
+.sheet.confirm { max-width:320px; border-radius:24px; align-items:center; text-align:center; gap:10px; } .sheet.confirm .cq { font-size:20px; } .sheet.confirm .cp { font-size:26px; font-weight:900; display:flex; align-items:center; justify-content:center; gap:6px; } .sheet.confirm .row { width:100%; }
+.hero { position:relative; } .persob { position:absolute; left:10px; bottom:10px; z-index:2; display:flex; align-items:center; gap:5px; height:32px; padding:0 11px 0 8px; border:0; border-radius:99px; background:rgba(255,255,255,.92); color:var(--ink); font-size:13px; font-weight:800; box-shadow:0 2px 0 var(--line); } .persob svg { width:18px; height:18px; }
+.pstage .live3d canvas { touch-action:none; }
+.pacc .ai img { width:54px; height:54px; object-fit:contain; display:block; margin:0 auto; } svg.lc { display:block; }

@@ -316,3 +316,57 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   cache.set(key, url);
   return url;
 }
+
+/**
+ * Chat 3D vivant pour l'écran Personnaliser : se tourne librement au doigt (avec un peu d'élan), respire, cligne des yeux,
+ * remue la queue et change de petite occupation (regarde autour, se lave, s'étire, s'assoit). Son propre rendu WebGL, libéré
+ * dès que l'élément n'est plus dans la page. null si WebGL est indisponible.
+ */
+export function liveCat(hex: string, eyes: string, tr: Traits): { el: HTMLElement; set: (hex: string, eyes: string, tr: Traits) => void; dispose: () => void } | null {
+  let ren: THREE.WebGLRenderer;
+  try { ren = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); } catch { return null; }
+  const el = document.createElement('div'); el.className = 'live3d'; el.style.cssText = 'position:absolute;inset:0;touch-action:none;cursor:grab';
+  ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.setClearColor(0x000000, 0); el.appendChild(ren.domElement);
+  ren.domElement.style.cssText = 'width:100%;height:100%;display:block';
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xc8bfae, 1.9));
+  const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(1.5, 3, 2.5); scene.add(sun);
+  scene.add(softShadow());
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20), pivot = new THREE.Group(); scene.add(pivot);
+  let rig = buildCat(hex, eyes, tr); pivot.add(rig.group);
+  let yaw = 0.5, pitch = 0.42, vy = 0, drag: { x: number; y: number } | null = null, alive = true, t = 0, last = performance.now(), act: Act = 'sit', actUntil = 2, W = 0, H = 0;
+  const ACTS: Act[] = ['sit', 'look', 'wash', '', 'stretch', 'look', 'sit'];
+  const place = () => { const d = 2.15; cam.position.set(Math.sin(yaw) * 0 + 0, 0.2 + d * Math.sin(pitch), d * Math.cos(pitch)); cam.lookAt(0, 0.22, 0); };
+  el.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; vy = 0; el.style.cursor = 'grabbing'; try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
+    yaw += dx * 0.012; vy = dx * 0.012 * 60; pitch = Math.max(0.12, Math.min(1.05, pitch + dy * 0.008));
+    if (act !== 'look') { act = 'look'; actUntil = t + 2.5; }
+  });
+  const up = () => { drag = null; el.style.cursor = 'grab'; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  const dispose = () => {
+    if (!alive) return; alive = false;
+    scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); } });
+    ren.dispose(); ren.forceContextLoss(); el.remove();
+  };
+  const loop = () => {
+    if (!alive) return;
+    if (!el.isConnected) { dispose(); return; }
+    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+    const w = el.clientWidth, h = el.clientHeight;
+    if (w && h && (w !== W || h !== H)) { W = w; H = h; ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    if (!drag) { yaw += vy * dt; vy *= Math.exp(-dt * 3); }
+    if (t > actUntil && !drag) { act = ACTS[Math.floor(Math.random() * ACTS.length)]; actUntil = t + 2.5 + Math.random() * 3; }
+    pivot.rotation.y = yaw; place();
+    animateCat(rig, t, 0, 0, 1.3, act, dt);
+    ren.render(scene, cam);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  return {
+    el, dispose,
+    set: (h2, e2, t2) => { pivot.remove(rig.group); rig.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); } }); rig = buildCat(h2, e2, t2); pivot.add(rig.group); },
+  };
+}
