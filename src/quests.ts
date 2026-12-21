@@ -5,7 +5,7 @@ import { houseOf, roomCount } from './rooms';
 /**
  * Quêtes du jour : 3 petites missions par jour (1 capture + 2 dans la maison), tirées au sort à partir de la date.
  */
-export type QType = 'cap' | 'fam' | 'coat' | 'body' | 'pet' | 'sleep' | 'grab' | 'perch' | 'drop' | 'buy' | 'grow' | 'move' | 'rename';
+export type QType = 'cap' | 'fam' | 'coat' | 'body' | 'pet' | 'sleep' | 'grab' | 'perch' | 'drop' | 'buy' | 'grow' | 'move' | 'rename' | 'build';
 export interface Quest { id: string; t: QType; arg?: string; goal: number; have: number }
 export interface QuestState {
   day: string; list: Quest[];
@@ -33,7 +33,7 @@ const CAPTURE: Tpl[] = [
 ];
 const HOME: Tpl[] = [
   { t: 'pet', goal: 3 }, { t: 'pet', goal: 5 }, { t: 'sleep', goal: 1 }, { t: 'grab', goal: 2 }, { t: 'perch', goal: 1 }, { t: 'perch', goal: 2 },
-  { t: 'buy', goal: 1 }, { t: 'grow', goal: 2 }, { t: 'move', goal: 3 }, { t: 'rename', goal: 1 },
+  { t: 'buy', goal: 1 }, { t: 'grow', goal: 2 }, { t: 'move', goal: 3 }, { t: 'build', goal: 6 }, { t: 'rename', goal: 1 },
   { t: 'drop', goal: 1, when: (m) => roomCount(houseOf(m)) > 1 },
 ];
 /** Les quêtes qui demandent des chats ne sortent que si on en a. */
@@ -71,6 +71,7 @@ export function questText(q: Quest): string {
     case 'buy': return 'Achète un meuble';
     case 'grow': return `Agrandis la maison de ${n} m²`;
     case 'move': return `Déplace ${n} meubles`;
+    case 'build': return `Construis ${n} éléments (murs, sols…)`;
     case 'rename': return 'Renomme un de tes chats';
   }
 }

@@ -125,6 +125,7 @@ function swallowClick() {
   window.addEventListener('click', stop, true);
   const tm = setTimeout(off, 450);
 }
+export type BuildTool = 'wall' | 'door' | 'erase' | 'floor' | 'paint';
 type UseKind = 'bol' | 'eau' | 'radio' | 'maison';
 const isUsable = (k: Kind): k is UseKind => k === 'bol' || k === 'eau' || k === 'radio' || k === 'maison';
 const USE_COLOR: Record<UseKind, string> = { bol: '#e0899d', eau: '#4f9fb4', radio: '#8f74cf', maison: '#f27d55' };
@@ -163,6 +164,8 @@ export interface GardenOpts {
   onBowl?: (k: 'f' | 'w') => void;
   /** toucher une radio : la pièce où elle se trouve */
   onRadio?: (radioId: string) => void;
+  /** Construire : un outil appliqué à une case (sol), un bord (mur, porte, gomme) ou un côté de mur (peinture) ; true si appliqué */
+  onBuild?: (tool: BuildTool, k: string) => boolean;
   /** toucher la maison à chats */
   onVault?: () => void;
 }
@@ -387,7 +390,7 @@ export class Garden3D {
   }
 
   /** Met à jour les pièces (et, si fourni, tout le mobilier). Les meubles qui gênent (porte, cloison) sont déplacés. */
-  setHouse(h: House, furniture?: Placed[], first = false) {
+  setHouse(h: House, furniture?: Placed[], first = false, keepView = false) {
     this.cells = new Set<string>(h.land); this.roomOf.clear(); this.doors = []; this.doorEdges.clear(); this.links = [];
     const both = (e: string) => edgeCells(e).every((c) => this.cells.has(c));
     this.walls = new Set(h.walls.filter(both));
@@ -414,7 +417,7 @@ export class Garden3D {
     this.buildGround(first);
     this.buildOverlay();
     if (!first) this.fixFurniture();
-    if (!first && this.controls) this.refit(true);
+    if (!first && !keepView && this.controls) this.refit(true);
   }
   /** Pièce visible au centre de l'écran. */
   currentRoom(): RoomId { const t = this.controls.target; return this.nearestRoom(t.x, t.z); }
@@ -732,6 +735,35 @@ export class Garden3D {
     let n: THREE.Object3D | null = hit?.object ?? null;
     while (n && !n.userData.fid) n = n.parent;
     return n ? n.userData.fid : null;
+  }
+
+  // ---------- mode construire : murs, portes, sols, peintures posés d'un doigt ou en glissant ----------
+  private buildOn = false;
+  private tool: BuildTool = 'wall';
+  private buildLast = '';
+  private buildDrag = false;
+  setBuild(on: boolean) {
+    this.buildOn = on; this.buildDrag = false;
+    if (on) { this.layout = false; this.expand = false; this.selId = null; this.selected.clear(); this.removing.clear(); this.buildOverlay(); this.buildFOverlay(); }
+    this.o.onSelect();
+  }
+  setTool(t: BuildTool) { this.tool = t; }
+  /** Ce que le doigt désigne pour l'outil : une case, un bord entre deux cases, ou un côté de mur. */
+  private buildKey(e: { clientX: number; clientY: number }): string | null {
+    const p = this.ground3(e); if (!p) return null;
+    const cx = Math.floor(p.x), cz = Math.floor(p.z), cell = key(cx, cz);
+    if (!this.cells.has(cell)) return null;
+    if (this.tool === 'floor') return cell;
+    const fx = p.x - cx, fz = p.z - cz;
+    const [, sd, dx, dz] = ([[fz, 'n', 0, -1], [1 - fx, 'e', 1, 0], [1 - fz, 's', 0, 1], [fx, 'w', -1, 0]] as const).slice().sort((a, b) => a[0] - b[0])[0];
+    const nb = key(cx + dx, cz + dz), has = this.cells.has(nb);
+    if (this.tool === 'paint') return !has || this.walls.has(edge(cell, nb)) ? `${cell},${sd}` : null;
+    return has ? edge(cell, nb) : null;
+  }
+  private buildAt(e: { clientX: number; clientY: number }) {
+    const k = this.buildKey(e); if (!k || k === this.buildLast) return;
+    this.buildLast = k;
+    this.o.onBuild?.(this.tool, k);
   }
 
   // ---------- mode agrandir ----------
@@ -1325,6 +1357,11 @@ export class Garden3D {
       }
       return;
     }
+    if (this.buildOn) {
+      this.buildDrag = true; this.buildLast = ''; this.controls.enabled = false;
+      try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      this.buildAt(e); return;
+    }
     if (this.expand) return;
     if (this.pickLoot(e)) return;
     // meuble utilisable : sa pastille d'abord, puis le meuble lui-même s'il est plus près que le chat touché
@@ -1388,6 +1425,7 @@ export class Garden3D {
     a.act = 'sit'; a.wait = Math.max(a.wait, 4);
   }
   private onMove(e: PointerEvent) {
+    if (this.buildDrag) { if (this.ids.size > 1) { this.buildDrag = false; this.controls.enabled = true; } else this.buildAt(e); return; }
     const pf = this.pendF;
     if (pf) { // déplacement d'un meuble, calé sur la grille de 20 cm
       const it = this.items.find((p) => p.id === pf.id), gp = this.ground3(e);
@@ -1424,6 +1462,7 @@ export class Garden3D {
   }
   private onUp(e: PointerEvent, cancelled = false) {
     this.ids.delete(e.pointerId);
+    if (this.buildDrag) { this.buildDrag = false; this.controls.enabled = true; return; }
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
     const pb = this.pendBowl; this.pendBowl = null;
@@ -1503,6 +1542,8 @@ export class Garden3D {
   }
   /** Pour les tests : rooms, portes et positions des chats. */
   debug() { return { rooms: new Set(this.roomOf.values()).size, doors: this.doors.length, home: this.home, cats: [...this.agents.values()].map((a) => ({ x: +a.x.toFixed(2), z: +a.z.toFixed(2), room: this.roomAt(a.x, a.z) })) }; }
+  /** Pour les tests : position à l'écran d'un point du sol. */
+  screenOf(x: number, z: number) { const v = new THREE.Vector3(x, 0, z).project(this.camera), r = this.renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
   dispose() {
     cancelAnimationFrame(this.raf); clearTimeout(this.holdTimer); this.ro.disconnect(); this.controls.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();

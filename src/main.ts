@@ -1,8 +1,8 @@
 import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, ACCS, accOf, type AccSlot, type Coat, type Face, type Body, type Traits } from './cat3d';
-import { Garden3D, totalCost, type Gift } from './garden3d';
-import { houseOf, totalArea, capacity, CAT_SPACE, bought, type House } from './rooms';
+import { Garden3D, totalCost, type Gift, type BuildTool } from './garden3d';
+import { houseOf, FLOORS, PAINTS, totalArea, capacity, CAT_SPACE, bought, type House } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { analyzeCoat, PATTERNS, PATTERN_LABEL, DEFAULT_OPTS, type Pelage, type CoatOpts, type Pattern } from './coat';
 import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum } from './color';
@@ -33,6 +33,10 @@ let garden: Garden3D | null = null;
 let arriving: string | null = null;
 let expanding = false;
 let arranging = false;
+let building = false;
+let buildTool: BuildTool = 'wall';
+const buildStyle: Record<'floor' | 'paint', string> = { floor: 'parquet', paint: 'blanc' };
+const WALL_PRICE = 5, DOOR_PRICE = 15;
 const urls = new Map<string, string>();
 
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -385,7 +389,7 @@ async function celebrate(cat: Cat, gain: number, fresh: boolean) {
 
 // ---------- jardin ----------
 function renderGarden() {
-  garden?.dispose(); garden = null; expanding = false; arranging = false;
+  garden?.dispose(); garden = null; expanding = false; arranging = false; building = false;
   $('#screen').classList.add('full'); $('#app').classList.add('immersive');
   $('#screen').innerHTML = `
     <section class="garden-screen">
@@ -406,7 +410,7 @@ function renderGarden() {
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: (r) => { roomMusic(garden?.radioOf(r) ?? ''); if (arranging) updateGardenPanel(); },
-      onEat: onEat, onBowl: openBowl, onRadio: openRadio, onVault: openVault,
+      onBuild: applyBuild, onEat: onEat, onBowl: openBowl, onRadio: openRadio, onVault: openVault,
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
@@ -455,13 +459,55 @@ const FURN_ICON: Record<string, string> = {
 };
 /** Meubles proposés : tout partout. */
 const CATALOG_KINDS: Kind[] = ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau', 'radio', 'maison', 'frigo', 'evier', 'cuisiniere', 'tablerepas', 'lit', 'armoire', 'chevet', 'commode'];
+/** Construire : applique l'outil, paie, enregistre et redessine sans bouger la vue. */
+function applyBuild(tool: BuildTool, k: string): boolean {
+  if (!garden) return false;
+  const h = houseOf(meta), nh: House = { ...h, walls: [...h.walls], doors: [...h.doors], floors: { ...h.floors }, paint: { ...h.paint } };
+  let cost = 0;
+  if (tool === 'wall') { if (nh.walls.includes(k)) return false; nh.walls.push(k); cost = WALL_PRICE; }
+  else if (tool === 'door') { if (nh.doors.includes(k)) return false; if (!nh.walls.includes(k)) { nh.walls.push(k); cost += WALL_PRICE; } nh.doors.push(k); cost += DOOR_PRICE; }
+  else if (tool === 'erase') {
+    if (nh.doors.includes(k)) nh.doors = nh.doors.filter((e) => e !== k);
+    else if (nh.walls.includes(k)) nh.walls = nh.walls.filter((e) => e !== k);
+    else if (nh.paint[k]) delete nh.paint[k];
+    else return false;
+  } else if (tool === 'floor') { const st = buildStyle.floor; if (nh.floors[k] === st) return false; nh.floors[k] = st; cost = FLOORS[st].price; }
+  else { const st = buildStyle.paint; if ((nh.paint[k] ?? 'creme') === st) return false; nh.paint[k] = st; cost = PAINTS[st].price; }
+  if (cost > meta.coins) { toast('Pas assez de pièces'); return false; }
+  meta = { ...meta, coins: meta.coins - cost, house: nh };
+  void db.setMeta(meta); sfx('place', { gain: 0.5 });
+  garden.setHouse(nh, undefined, false, true);
+  if (cost) updateHeader();
+  void quest([['build', undefined]]);
+  return true;
+}
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
 
   const side = document.getElementById('gside');
-  p.classList.toggle('lite', !arranging && !expanding);
+  p.classList.toggle('lite', !arranging && !expanding && !building);
   if (side) side.innerHTML = '';
+  if (building) { // Construire : outils à gauche du ✓, revêtements à droite
+    const ic = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    const TOOLS: [BuildTool, string, string][] = [
+      ['wall', 'Mur', ic('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v5M15 10v4.5M9 14.5V19"/>')],
+      ['door', 'Porte', ic('<path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M3 21h18"/><circle cx="14.5" cy="12.5" r=".9" fill="currentColor"/>')],
+      ['floor', 'Sol', ic('<path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v4l8 4 8-4V8M12 12v4"/>')],
+      ['paint', 'Peinture', ic('<rect x="4" y="3" width="14" height="6" rx="1.5"/><path d="M18 6h2v5h-8v3"/><rect x="10.5" y="14" width="3" height="7" rx="1"/>')],
+      ['erase', 'Gomme', ic('<path d="M7 20h13M5 15l8-9 6 5-6.5 7.5H8z"/>')],
+    ];
+    const okI = ic('<path d="M4 12.5l5 5L20 6.5" stroke-width="3.2"/>');
+    p.innerHTML = `<div class="row arrow">${TOOLS.map(([t, l, i]) => `<button class="opt ico tl ${buildTool === t ? 'on' : ''}" data-tool="${t}" aria-label="${l}">${i}</button>`).join('')}<button class="done" id="done" aria-label="Terminé">${okI}</button></div>`;
+    p.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.addEventListener('click', () => { buildTool = b.dataset.tool as BuildTool; garden?.setTool(buildTool); updateGardenPanel(); }));
+    document.getElementById('done')!.addEventListener('click', () => { building = false; garden?.setBuild(false); updateGardenPanel(); });
+    if (side && (buildTool === 'floor' || buildTool === 'paint')) {
+      const list = buildTool === 'floor' ? FLOORS : PAINTS, cur = buildStyle[buildTool];
+      side.innerHTML = Object.entries(list).map(([id, v]) => `<button data-st="${id}" class="${cur === id ? 'on' : ''} ${meta.coins >= v.price ? '' : 'poor'}" aria-label="${v.label}"><span class="sw" data-sw="${id}"></span><small>${v.price ? v.price + coinIcon : '0'}</small></button>`).join('');
+      side.querySelectorAll<HTMLButtonElement>('[data-st]').forEach((b) => b.addEventListener('click', () => { buildStyle[buildTool as 'floor' | 'paint'] = b.dataset.st!; updateGardenPanel(); }));
+    }
+    return;
+  }
   if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
     if (side) {
@@ -492,11 +538,12 @@ function updateGardenPanel() {
   const refund = rn ? totalCost(bought(meta) - rn, rn) : 0;
   if (!expanding) {
     p.innerHTML = `<div class="row" style="justify-content:flex-end">
-      <div class="fabs"><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main" id="grow" aria-label="Agrandir"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.5 3.5 20.5M3.5 15.5v5h5M15.5 8.5l5-5M15.5 3.5h5v5"/><path d="M5 11V6a1 1 0 0 1 1-1h5M19 13v5a1 1 0 0 1-1 1h-5" opacity=".55"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
+      <div class="fabs"><button class="fab" id="bld" aria-label="Construire"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v5M15 10v4.5M9 14.5V19"/></svg></button><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main" id="grow" aria-label="Agrandir"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.5 3.5 20.5M3.5 15.5v5h5M15.5 8.5l5-5M15.5 3.5h5v5"/><path d="M5 11V6a1 1 0 0 1 1-1h5M19 13v5a1 1 0 0 1-1 1h-5" opacity=".55"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
     document.getElementById('grow')!.addEventListener('click', () => {
       expanding = true;
       garden?.setExpand(true); updateGardenPanel();
     });
+    document.getElementById('bld')!.addEventListener('click', () => { building = true; garden?.setBuild(true); garden?.setTool(buildTool); updateGardenPanel(); });
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;
   }
@@ -1340,7 +1387,7 @@ function renderQuests(host: HTMLElement) {
 /** De temps en temps, un petit rappel discret d'une quête à faire dans la maison. */
 function questNudge() {
   const q = meta.quests?.list.find((x) => !isCapture(x) && x.have < x.goal);
-  if (tab !== 'garden' || expanding || arranging || !q || Date.now() - lastNudge < 4 * 60e3) return;
+  if (tab !== 'garden' || expanding || arranging || building || !q || Date.now() - lastNudge < 4 * 60e3) return;
   lastNudge = Date.now();
   const host = document.querySelector('.garden-screen'); if (!host) return;
   const el = document.createElement('button');

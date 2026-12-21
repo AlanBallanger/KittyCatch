@@ -735,3 +735,10 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .pacc button small { font-size:11px; font-weight:800; color:var(--soft); display:flex; align-items:center; gap:3px; }
 .pacc button.on { border-color:#5cc487; background:#e8f8ee; }
 .pacc button.lock .ai { opacity:.55; }
+
+.opt.ico.tl { flex:none; width:46px; height:50px; padding:0; display:grid; place-items:center; }
+.opt.ico.tl.on { background:var(--peach); border-color:var(--peach-d); color:#fff; }
+.sidetabs .sw { display:block; width:30px; height:30px; border-radius:9px; border:2px solid rgba(0,0,0,.15); background:#ccc; }
+.sidetabs button.on { outline:3px solid var(--peach-d); }
+.sw[data-sw=parquet] { background:#c99a62; } .sw[data-sw=carrelage] { background:linear-gradient(45deg,#a9d3cc 50%,#f6f0e4 50%); } .sw[data-sw=moquette] { background:#e9cdd8; }
+.sw[data-sw=creme] { background:#ecdcc4; } .sw[data-sw=blanc] { background:#ffffff; } .sw[data-sw=lilas] { background:#e6d3ee; }
