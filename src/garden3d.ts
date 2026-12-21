@@ -766,6 +766,29 @@ export class Garden3D {
     this.o.onBuild?.(this.tool, k);
   }
 
+  // ---------- mode agrandir : un toucher ou un glissé de doigt choisit une ou plusieurs cases ----------
+  private expDrag = false;
+  private expMode: 'sel' | 'unsel' | 'rem' | 'unrem' | null = null;
+  private expLast = '';
+  private expAt(e: { clientX: number; clientY: number }) {
+    const p = this.ground3(e); if (!p) return;
+    const k = key(Math.floor(p.x), Math.floor(p.z));
+    if (k === this.expLast) return;
+    this.expLast = k;
+    if (!this.expMode) {   // la 1re case décide de l'action de tout le glissé
+      if (this.selected.has(k)) this.expMode = 'unsel';
+      else if (this.removing.has(k)) this.expMode = 'unrem';
+      else if (this.removable().has(k)) this.expMode = 'rem';
+      else if (this.candidates().has(k)) this.expMode = 'sel';
+      else return;
+    }
+    if (this.expMode === 'unsel') { if (!this.selected.delete(k)) return; this.prune(); }
+    else if (this.expMode === 'unrem') { if (!this.removing.delete(k)) return; }
+    else if (this.expMode === 'rem') { if (this.removing.has(k) || !this.removable().has(k)) return; if (this.removing.size >= this.removeLimit) { this.o.onLimit?.(); return; } this.removing.add(k); }
+    else { if (!this.candidates().has(k)) return; this.selected.add(k); }
+    this.buildOverlay(); this.o.onSelect();
+  }
+
   // ---------- mode agrandir ----------
   /** Agrandir : on cache les murs et on dézoome pour voir la pièce et les cases voisines. */
   private expandView() {
@@ -1362,7 +1385,11 @@ export class Garden3D {
       try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       this.buildAt(e); return;
     }
-    if (this.expand) return;
+    if (this.expand) {
+      this.expDrag = true; this.expMode = null; this.expLast = ''; this.controls.enabled = false;
+      try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      this.expAt(e); return;
+    }
     if (this.pickLoot(e)) return;
     // meuble utilisable : sa pastille d'abord, puis le meuble lui-même s'il est plus près que le chat touché
     // (avant, un chat caché derrière la maison ou à côté d'une gamelle « volait » le toucher)
@@ -1425,6 +1452,7 @@ export class Garden3D {
     a.act = 'sit'; a.wait = Math.max(a.wait, 4);
   }
   private onMove(e: PointerEvent) {
+    if (this.expDrag) { if (this.ids.size > 1) { this.expDrag = false; this.controls.enabled = true; } else this.expAt(e); return; }
     if (this.buildDrag) { if (this.ids.size > 1) { this.buildDrag = false; this.controls.enabled = true; } else this.buildAt(e); return; }
     const pf = this.pendF;
     if (pf) { // déplacement d'un meuble, calé sur la grille de 20 cm
@@ -1462,6 +1490,7 @@ export class Garden3D {
   }
   private onUp(e: PointerEvent, cancelled = false) {
     this.ids.delete(e.pointerId);
+    if (this.expDrag) { this.expDrag = false; this.controls.enabled = true; return; }
     if (this.buildDrag) { this.buildDrag = false; this.controls.enabled = true; return; }
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
@@ -1484,16 +1513,6 @@ export class Garden3D {
       }
       return;
     }
-    if (cancelled || !this.expand || !d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 450) return;
-    const p = this.ground3(e);
-    if (!p) return;
-    const k = key(Math.floor(p.x), Math.floor(p.z));
-    if (this.selected.has(k)) { this.selected.delete(k); this.prune(); }
-    else if (this.removing.has(k)) this.removing.delete(k);                       // re-toucher une case rouge : on la garde
-    else if (this.removable().has(k)) { if (this.removing.size >= this.removeLimit) { this.o.onLimit?.(); return; } this.removing.add(k); }
-    else if (this.candidates().has(k)) this.selected.add(k);
-    else return;
-    this.buildOverlay(); this.o.onSelect();
   }
 
   private resize() {
