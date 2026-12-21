@@ -18,7 +18,20 @@ const capsule = (r: number, len: number) => new THREE.CapsuleGeometry(r, Math.ma
 export type Coat = 'court' | 'long' | 'nu';
 export type Face = 'ronde' | 'triangle' | 'plate';
 export type Body = 'trapu' | 'moyen' | 'fin' | 'costaud';
-export interface Traits { coat?: Coat; face?: Face; body?: Body; pelage?: import('./coat').Pelage }
+export interface Traits { coat?: Coat; face?: Face; body?: Body; pelage?: import('./coat').Pelage; acc?: string[] }
+
+/** Accessoires : un seul par emplacement (tête, visage, cou). Ils s'adaptent à la forme de la tête du chat. */
+export type AccSlot = 'tete' | 'visage' | 'cou';
+export interface AccDef { id: string; label: string; slot: AccSlot; price: number }
+export const ACCS: AccDef[] = [
+  { id: 'lunettes', label: 'Lunettes rondes', slot: 'visage', price: 60 },
+  { id: 'soleil', label: 'Lunettes de soleil', slot: 'visage', price: 80 },
+  { id: 'bonnet', label: 'Bonnet à pompon', slot: 'tete', price: 70 },
+  { id: 'couronne', label: 'Couronne', slot: 'tete', price: 150 },
+  { id: 'noeud', label: 'Nœud papillon', slot: 'cou', price: 50 },
+  { id: 'collier', label: 'Collier à clochette', slot: 'cou', price: 40 },
+];
+export const accOf = (id: string) => ACCS.find((a) => a.id === id);
 
 /** Texture de robe : base + motif. meridian = bandes du dos vers le ventre (corps, tête) ; ring = anneaux (pattes, queue). Haut de l'image = dos / base. */
 const patCache = new Map<string, THREE.CanvasTexture>();
@@ -131,6 +144,45 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     }
     head.add(inked(ear, 0.007), inner, eg, blush); eyes.push(eg);
   }
+  // accessoires : placés d'après les dimensions du crâne (Rx, Ry, Rz) et la position des yeux, donc adaptés à chaque forme de tête
+  for (const id of tr.acc ?? []) {
+    const add = (m: THREE.Object3D) => { head.add(m); return m; };
+    const mesh = (g: THREE.BufferGeometry, col: string, ink = 0) => { const m = new THREE.Mesh(g, soft(col)); return ink ? inked(m, ink) : m; };
+    if (id === 'lunettes' || id === 'soleil') {
+      const sun = id === 'soleil', rr = sun ? 0.052 : 0.048, zz = sz(ex, ey) + 0.012;
+      for (const s of [-1, 1]) {
+        const g = new THREE.Group(); g.position.set(s * ex, ey, zz); g.lookAt(s * ex + s * 0.15, ey, zz + 1);
+        const rim = mesh(new THREE.TorusGeometry(rr, 0.0075, 8, 24), sun ? '#2a2630' : '#3d3a46'); g.add(rim);
+        if (sun) { const lens = new THREE.Mesh(new THREE.CircleGeometry(rr, 20), new THREE.MeshBasicMaterial({ color: '#2b2a36', transparent: true, opacity: 0.92 })); lens.position.z = 0.003; g.add(lens); }
+        else { const lens = new THREE.Mesh(new THREE.CircleGeometry(rr, 20), new THREE.MeshBasicMaterial({ color: '#bfe3ff', transparent: true, opacity: 0.08, depthWrite: false })); lens.position.z = 0.003; g.add(lens); }
+        add(g);
+        const arm = mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.1, 5), '#3d3a46'); arm.rotation.x = Math.PI / 2; arm.position.set(s * (Rx * 0.96), ey + 0.005, zz - 0.06); add(arm);
+      }
+      const br = mesh(new THREE.CylinderGeometry(0.005, 0.005, ex * 2 - rr * 2 + 0.014, 5), '#3d3a46'); br.rotation.z = Math.PI / 2; br.position.set(0, ey + 0.012, zz + 0.002); add(br);
+    } else if (id === 'bonnet') {
+      const R = Math.max(Rx, Rz) * 1.06, cap = mesh(new THREE.SphereGeometry(R, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), '#e8564f', 0.008);
+      cap.scale.set(Rx / R * 1.05, (Ry / R) * 1.12, Rz / R * 1.05); cap.position.set(0, Ry * 0.27, -0.012); cap.rotation.x = -0.18;
+      const cuff = mesh(new THREE.TorusGeometry(Rx * 0.93, 0.02, 8, 26), '#fff1e0'); cuff.rotation.x = Math.PI / 2 - 0.18; cuff.scale.set(1, Rz / Rx * 1.02, 1); cuff.position.set(0, Ry * 0.27 + 0.004, -0.012);
+      const pom = mesh(new THREE.SphereGeometry(0.036, 14, 10), '#fff1e0', 0.006); pom.position.set(0, Ry * 1.18 + 0.02, -0.03);
+      add(cap); add(cuff); add(pom);
+    } else if (id === 'couronne') {
+      const g = new THREE.Group(); g.position.set(0, Ry * 0.86, -0.012); g.rotation.x = -0.12;
+      const base = mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.045, 18, 1, true), '#ffc83d'); (base.material as THREE.Material).side = THREE.DoubleSide; g.add(base);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, sp = mesh(new THREE.ConeGeometry(0.02, 0.055, 8), '#ffc83d', 0.005); sp.position.set(Math.sin(a) * 0.075, 0.05, Math.cos(a) * 0.075); g.add(sp); const gem = mesh(new THREE.SphereGeometry(0.009, 8, 6), ['#ff5d73', '#5db4ff', '#5de8a6'][i % 3]); gem.position.set(Math.sin(a) * 0.078, 0.082, Math.cos(a) * 0.078); g.add(gem); }
+      add(g);
+    } else if (id === 'noeud' || id === 'collier') {
+      const ny = -Ry * 0.86, nz = Rz * 0.52;
+      const ring = mesh(new THREE.TorusGeometry(Rx * 0.74, id === 'collier' ? 0.014 : 0.012, 8, 26), id === 'collier' ? '#e8564f' : '#3b5bdb'); ring.rotation.x = Math.PI / 2 + 0.22; ring.scale.set(1, Rz / Rx * 0.98, 1); ring.position.set(0, ny, -0.01);
+      add(ring);
+      if (id === 'collier') {
+        const bell = mesh(new THREE.SphereGeometry(0.026, 14, 10), '#ffc83d', 0.005); bell.position.set(0, ny - 0.012, nz + 0.05); add(bell);
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.004, 0.004), new THREE.MeshBasicMaterial({ color: '#7a5a10' })); slot.position.set(0, ny - 0.016, nz + 0.074); add(slot);
+      } else {
+        for (const s of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.036, 0.07, 3), '#3b5bdb', 0.005); w.rotation.z = -s * Math.PI / 2; w.position.set(s * 0.04, ny - 0.006, nz + 0.05); add(w); }
+        const kn = mesh(new THREE.SphereGeometry(0.019, 10, 8), '#2f4ab8'); kn.position.set(0, ny - 0.006, nz + 0.054); add(kn);
+      }
+    }
+  }
   group.add(head);
 
   // queue : un seul tube lisse et effilé, déformé par une chaîne de 4 os qui se courbent vers le haut
@@ -223,8 +275,8 @@ function softShadow(): THREE.Mesh {
 }
 
 /** Image (data URL) d'un chat 3D (sans socle, avec une ombre douce) ; null si WebGL est indisponible. */
-export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean; size?: number; crop?: boolean } = {}): string | null {
-  const key = `${opts.traits?.pelage ? opts.traits.pelage.kind + opts.traits.pelage.colors.join('') + '|' : ''}${opts.crop ? 'c|' : ''}${opts.size ? opts.size + '|' : ''}${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
+export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean; size?: number; crop?: boolean; yaw?: number } = {}): string | null {
+  const key = `${opts.yaw ? 'y' + opts.yaw + '|' : ''}${(opts.traits?.acc ?? []).join('+')}|${opts.traits?.pelage ? opts.traits.pelage.kind + opts.traits.pelage.colors.join('') + '|' : ''}${opts.crop ? 'c|' : ''}${opts.size ? opts.size + '|' : ''}${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
   if (tr === undefined) {
@@ -240,6 +292,7 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(1.5, 3, 2.5); scene.add(sun);
   const rig = buildCat(hex, eyes, opts.traits);
   rig.tail.forEach((s, i) => { s.rotation.z = (i - 1) * 0.1; });
+  if (opts.yaw) rig.group.rotation.y = opts.yaw;
   scene.add(rig.group); if (!opts.silhouette) scene.add(softShadow());
   if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.userData.hull) m.visible = false; else m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); } });
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);

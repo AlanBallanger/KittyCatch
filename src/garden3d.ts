@@ -807,19 +807,19 @@ export class Garden3D {
     const ids = new Set(cats.map((c) => c.id));
     this.agents.forEach((a, id) => { if (!ids.has(id)) { this.scene.remove(a.rig.group, a.shadow, a.zz); const b = this.bubbles.get(id); if (b) { this.scene.remove(b); this.bubbles.delete(id); } (['f', 'w'] as const).forEach((k) => { const n = this.needIcons.get(`${id}:${k}`); if (n) { this.scene.remove(n); this.needIcons.delete(`${id}:${k}`); } }); this.agents.delete(id); } });
     cats.forEach((c) => {
-      const sig = `${c.coat ?? ''}|${c.face ?? ''}|${c.body ?? ''}|${c.pelage?.kind ?? ''}${c.pelage?.colors.join('') ?? ''}`;
+      const sig = `${c.coat ?? ''}|${c.face ?? ''}|${c.body ?? ''}|${c.pelage?.kind ?? ''}${c.pelage?.colors.join('') ?? ''}|${(c.acc ?? []).join('+')}|${c.eyes}`;
       const base = 0.85 + ([...c.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40) / 100;
       const pitch = base * ({ costaud: 0.82, trapu: 0.92, fin: 1.1, moyen: 1 }[c.body ?? 'moyen']);
       const old = this.agents.get(c.id);
       if (old) {
         if (old.sig !== sig) { // poil ou tête modifiés : on reconstruit le chat à la même place
           this.scene.remove(old.rig.group);
-          old.rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body, pelage: c.pelage }); old.rig.group.userData.id = c.id; old.sig = sig;
+          old.rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body, pelage: c.pelage, acc: c.acc }); old.rig.group.userData.id = c.id; old.sig = sig;
           this.scene.add(old.rig.group);
         }
         return;
       }
-      const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body, pelage: c.pelage }); rig.group.userData.id = c.id;
+      const rig = buildCat(c.hex, c.eyes, { coat: c.coat, face: c.face, body: c.body, pelage: c.pelage, acc: c.acc }); rig.group.userData.id = c.id;
       const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(1.5, 1, 1);
       const w = this.freePoint();
       const a: Agent = { id: c.id, rig, x: w[0], z: w[1], yaw: Math.random() * 6.28, tx: 0, tz: 0, wait: Math.random() * 2, walk: 0, phase: Math.random() * 6, seed: Math.random() * 20, born: first ? -9 : this.t, shadow, sig, pitch, act: 'sit', lift: 0, zz: this.makeZ(), y: 0, perched: false, path: [], best: 1e9, stuck: 0, side: 1 };

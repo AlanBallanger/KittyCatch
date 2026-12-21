@@ -42,7 +42,7 @@ const photoUrl = (c: Cat) => { let u = urls.get(c.id); if (!u) { u = URL.createO
 const COATS: [Coat, string][] = [['court', 'Court'], ['long', 'Long'], ['nu', 'Sans poil']];
 const FACES: [Face, string][] = [['ronde', 'Ronde'], ['triangle', 'Triangulaire'], ['plate', 'Plate']];
 const BODIES: [Body, string][] = [['trapu', 'Trapu'], ['moyen', 'Moyen'], ['fin', 'Fin'], ['costaud', 'Costaud']];
-const traitsOf = (c: { coat?: Coat; face?: Face; body?: Body; pelage?: Pelage }): Traits => ({ coat: c.coat, face: c.face, body: c.body, pelage: c.pelage });
+const traitsOf = (c: { coat?: Coat; face?: Face; body?: Body; pelage?: Pelage; acc?: string[] }): Traits => ({ coat: c.coat, face: c.face, body: c.body, pelage: c.pelage, acc: c.acc });
 /** Coupe de peau : rose, avec des poils de la couleur du chat (aucun / courts / longs). */
 /** Poil : une tête de face, où le poil se voit le mieux — court (petites pointes aux joues), long (crinière), sans poil (plis). */
 const coatIcon = (k: Coat, _hex: string) => {
