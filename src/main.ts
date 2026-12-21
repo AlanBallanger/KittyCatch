@@ -2,7 +2,7 @@ import './style.css';
 import { catSVG, randomEyes } from './cat';
 import { catThumb, ACCS, accOf, type AccSlot, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, totalCost, type Gift } from './garden3d';
-import { ROOMS, EXTRA_ROOMS, UNLOCK_PRICE, houseOf, unlocked, totalArea, capacity, CAT_SPACE, bought, requirements, ready, placeRoom, type RoomId, type ExtraRoom } from './rooms';
+import { houseOf, totalArea, capacity, CAT_SPACE, bought, type House } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { analyzeCoat, PATTERNS, PATTERN_LABEL, DEFAULT_OPTS, type Pelage, type CoatOpts, type Pattern } from './coat';
 import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum } from './color';
@@ -33,7 +33,6 @@ let garden: Garden3D | null = null;
 let arriving: string | null = null;
 let expanding = false;
 let arranging = false;
-let growRoom: RoomId = 'salon';
 const urls = new Map<string, string>();
 
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -406,13 +405,14 @@ function renderGarden() {
       onEvent: (t, arg) => { if (t === 'pet') sfx('purr', { gain: 0.8 }); if (t === 'move') sfx('place', { gain: 0.7 }); void quest([[t, arg]]); },
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
-      onRoom: (r) => { roomMusic(r); if (arranging) updateGardenPanel(); else if (expanding && garden?.followRoom(r)) { growRoom = r; updateGardenPanel(); } },
+      onRoom: (r) => { roomMusic(garden?.radioOf(r) ?? ''); if (arranging) updateGardenPanel(); },
       onEat: onEat, onBowl: openBowl, onRadio: openRadio, onVault: openVault,
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
-  syncRadios(); pushVault(); if (garden) roomMusic(garden.currentRoom());
+  if (garden && location.search.includes('dbg')) Object.assign(window, { __g: garden });
+  syncRadios(); pushVault(); if (garden) roomMusic(garden.radioOf(garden.currentRoom()) ?? '');
   pushNeeds(); updateGardenPanel();
 }
 
@@ -453,12 +453,8 @@ const FURN_ICON: Record<string, string> = {
   chevet: fi('<rect x="10" y="20" width="20" height="15" rx="1.5" fill="#c99a62"/><path d="M11 27h18" stroke="#9c7146" stroke-width="1"/><rect x="18" y="23" width="4" height="1.5" rx=".7" fill="#f0e2c8"/><rect x="19.2" y="11" width="1.6" height="9" fill="#7a6a5a"/><path d="M15 5h10l2 7H13z" fill="#ffe9b8"/>'),
   commode: fi('<rect x="5" y="12" width="30" height="21" rx="1.5" fill="#e9d5b5"/><rect x="4" y="10" width="32" height="3" rx="1" fill="#c99a62"/><path d="M6 19h28M6 26h28" stroke="#c9b08c" stroke-width="1"/><circle cx="20" cy="16" r="1.2" fill="#a87b4d"/><circle cx="20" cy="22.5" r="1.2" fill="#a87b4d"/><circle cx="20" cy="29.5" r="1.2" fill="#a87b4d"/><rect x="9" y="4" width="5" height="6" rx="1.5" fill="#7fc7d9"/>'),
 };
-/** Meubles proposés selon la pièce affichée. */
-const ROOM_CATALOG: Record<RoomId, Kind[]> = {
-  salon: ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau', 'radio', 'maison'],
-  cuisine: ['frigo', 'evier', 'cuisiniere', 'tablerepas', 'bol', 'eau', 'plante', 'tapis', 'radio'],
-  chambre: ['lit', 'armoire', 'chevet', 'commode', 'panier', 'tapis', 'plante', 'lampe', 'radio'],
-};
+/** Meubles proposés : tout partout. */
+const CATALOG_KINDS: Kind[] = ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau', 'radio', 'maison', 'frigo', 'evier', 'cuisiniere', 'tablerepas', 'lit', 'armoire', 'chevet', 'commode'];
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
@@ -469,9 +465,7 @@ function updateGardenPanel() {
   if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
     if (side) {
-      const room = garden?.currentRoom() ?? 'salon';
-      side.dataset.room = room;
-      side.innerHTML = ROOM_CATALOG[room].map((k) => CATALOG.find((c) => c.k === k)!).map((c) => {
+      side.innerHTML = CATALOG_KINDS.map((k) => CATALOG.find((c) => c.k === k)!).map((c) => {
         const st = meta.stock?.[c.k] ?? 0, have = (c.k === 'bol' || c.k === 'eau') && garden?.hasKind(c.k), can = !have && (st > 0 || meta.coins >= PRICE[c.k]);
         return `<button data-add="${c.k}" class="${can ? '' : 'poor'}" aria-label="${c.label}"><span class="ic">${FURN_ICON[c.k] ?? ''}</span><small class="${st ? 'stk' : ''}">${st ? '×' + st : PRICE[c.k] + coinIcon}</small></button>`;
       }).join('');
@@ -494,49 +488,36 @@ function updateGardenPanel() {
 
   const n = garden?.selectionCount() ?? 0, rn = garden?.removalCount() ?? 0;
   garden?.setRemoveLimit(totalArea(meta) - CAT_SPACE * outCats().length);      // chaque chat garde ses 4 m²
-  const cost = totalCost(bought(meta, growRoom), n);
-  const refund = rn ? totalCost(bought(meta, growRoom) - rn, rn) : 0;
+  const cost = totalCost(bought(meta), n);
+  const refund = rn ? totalCost(bought(meta) - rn, rn) : 0;
   if (!expanding) {
-    const glow = EXTRA_ROOMS.some((r) => ready(meta, r));
     p.innerHTML = `<div class="row" style="justify-content:flex-end">
-      <div class="fabs"><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main ${glow ? 'ready' : ''}" id="grow" aria-label="Agrandir">${glow ? '<i class="dot"></i>' : ''}<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.5 3.5 20.5M3.5 15.5v5h5M15.5 8.5l5-5M15.5 3.5h5v5"/><path d="M5 11V6a1 1 0 0 1 1-1h5M19 13v5a1 1 0 0 1-1 1h-5" opacity=".55"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
+      <div class="fabs"><button class="fab mint" id="arr" aria-label="Agencer"><svg viewBox="0 0 24 24" width="28" height="28" fill="#fff"><rect x="5" y="4" width="14" height="7" rx="2.5"/><rect x="2" y="9" width="5" height="8" rx="2.2"/><rect x="17" y="9" width="5" height="8" rx="2.2"/><rect x="5.5" y="11" width="13" height="6" rx="1.8"/><rect x="5" y="18" width="2" height="2.5" rx="1"/><rect x="17" y="18" width="2" height="2.5" rx="1"/></svg></button><button class="fab main" id="grow" aria-label="Agrandir"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 15.5 3.5 20.5M3.5 15.5v5h5M15.5 8.5l5-5M15.5 3.5h5v5"/><path d="M5 11V6a1 1 0 0 1 1-1h5M19 13v5a1 1 0 0 1-1 1h-5" opacity=".55"/></svg></button></div></div>${cats.length ? '' : '<div class="pill soft">Capture un chat pour le voir se promener</div>'}`;
     document.getElementById('grow')!.addEventListener('click', () => {
       expanding = true;
-      // une pièce prête à être débloquée s'ouvre directement ; sinon la pièce affichée
-      growRoom = EXTRA_ROOMS.find((r) => ready(meta, r)) ?? garden?.currentRoom() ?? 'salon';
-      garden?.setExpand(true, growRoom); updateGardenPanel();
+      garden?.setExpand(true); updateGardenPanel();
     });
     document.getElementById('arr')!.addEventListener('click', () => { arranging = true; garden?.setLayout(true); updateGardenPanel(); });
     return;
   }
   const ok = rn > 0 || (n > 0 && cost <= meta.coins);
-  if (growRoom !== 'salon' && !unlocked(meta, growRoom)) {
-    const r = growRoom as ExtraRoom, reqs = requirements(meta, r), met = reqs.every((q) => q.have >= q.need), rich = meta.coins >= UNLOCK_PRICE;
-    // tant que les conditions manquent, le bouton les montre (icône de la pièce + m²)
-    const miss = reqs.find((q) => q.have < q.need);
-    const reqIcon = miss?.label === 'Maison' ? HOUSE_ICON : ROOM_ICON[miss?.label === 'Cuisine' ? 'cuisine' : 'salon'];
-    const label = miss ? `${reqIcon} ${Math.min(miss.have, miss.need)} / ${miss.need} m²` : `Débloquer · ${UNLOCK_PRICE} ${coinIcon}`;
-    p.innerHTML = `<div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go" id="unlock" ${met && rich ? '' : 'disabled'}>${label}</button></div>`;
-    document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
-    document.getElementById('unlock')!.addEventListener('click', () => void unlockRoom(r));
-    return;
-  }
   p.innerHTML = `<div class="row growrow"><button class="opt big2" id="cancel">Annuler</button><button class="primary go ${n && !rn && cost > meta.coins ? 'poor' : ''} ${rn ? 'shrink' : ''}" id="ok" ${ok ? '' : 'disabled'}>${rn ? `Réduire · <b>+${refund}</b> ${coinIcon}` : `Agrandir${n ? ` · <b>${cost}</b> ${coinIcon}` : ''}`}</button></div>`;
   document.getElementById('cancel')!.addEventListener('click', () => { expanding = false; garden?.setExpand(false); updateGardenPanel(); });
   document.getElementById('ok')!.addEventListener('click', async () => {
     if (!garden || !ok) return;
     if (rn) {   // réduire : cases retirées, remboursées au prix où elles ont été payées
       const gone = new Set(garden.removal());
-      if (growRoom === 'salon') meta = { ...meta, coins: meta.coins + refund, cells: meta.cells.filter((k) => !gone.has(k)) };
-      else { const st = meta.rooms![growRoom]!; meta = { ...meta, coins: meta.coins + refund, rooms: { ...meta.rooms, [growRoom]: { ...st, cells: st.cells.filter((k) => !gone.has(k)) } } }; }
+      const h = houseOf(meta), out = (e: string) => e.split('|').some((c) => gone.has(c));
+      meta = { ...meta, coins: meta.coins + refund, house: { ...h, land: h.land.filter((k) => !gone.has(k)), walls: h.walls.filter((e) => !out(e)), doors: h.doors.filter((e) => !out(e)) } };
       await db.setMeta(meta);
       expanding = false; garden.setHouse(houseOf(meta)); garden.setExpand(false);   // les meubles sur les cases retirées sont décalés ou rangés au stock
       sfx('place'); updateHeader(); updateGardenPanel();
       return;
     }
     const add = garden.selection();
-    if (growRoom === 'salon') meta = { ...meta, coins: meta.coins - cost, cells: [...meta.cells, ...add] };
-    else { const st = meta.rooms![growRoom]!; meta = { ...meta, coins: meta.coins - cost, rooms: { ...meta.rooms, [growRoom]: { ...st, cells: [...st.cells, ...add] } } }; }
+    const h = houseOf(meta), nh: House = { ...h, land: [...h.land, ...add], floors: { ...h.floors } };
+    add.forEach((k) => { nh.floors[k] = 'parquet'; });
+    meta = { ...meta, coins: meta.coins - cost, house: nh };
     await db.setMeta(meta);
     expanding = false; garden.setHouse(houseOf(meta)); garden.setExpand(false);
     sfx('success');
@@ -546,31 +527,7 @@ function updateGardenPanel() {
 }
 
 const ri = (d: string) => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-/** Icônes des pièces (salon : canapé ; cuisine : casserole ; chambre : lit). */
-const ROOM_ICON: Record<RoomId, string> = {
-  salon: ri('<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/>'),
-  cuisine: ri('<path d="M4 11h13v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M17 13h3.5M8 7.5c0-1 1-1.5 1-2.5M12 7.5c0-1 1-1.5 1-2.5"/>'),
-  chambre: ri('<path d="M3 18V7M3 14h18v4M21 18v-3a3 3 0 0 0-3-3h-7v2"/><rect x="5" y="10" width="4" height="3" rx="1.2"/>'),
-};
 const HOUSE_ICON = ri('<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>');
-
-// ---------- nouvelles pièces : cuisine (à droite) et chambre (à gauche), débloquées depuis « Agrandir » ----------
-async function unlockRoom(r: ExtraRoom) {
-  if (!ready(meta, r) || meta.coins < UNLOCK_PRICE) return;
-  const furn = meta.furniture ?? defaultLayout();
-  const placed = placeRoom(meta, r, furn);
-  if (!placed) { toast(`Pas de place pour la ${ROOMS[r].label.toLowerCase()}.`); return; }
-  meta = { ...meta, coins: meta.coins - UNLOCK_PRICE, rooms: { ...(meta.rooms ?? {}), [r]: placed.state }, furniture: [...furn, ...placed.furniture] };
-  await db.setMeta(meta);
-  updateHeader();
-  if (garden) {
-    if (expanding) { expanding = false; garden.setExpand(false); }
-    growRoom = 'salon';
-    garden.setHouse(houseOf(meta), meta.furniture); garden.focusRoom(r); updateGardenPanel();
-  }
-  toast(`${ROOMS[r].icon} ${ROOMS[r].label} débloquée !`); sfx('success');
-  setTimeout(() => void awardBadges(), 1200);
-}
 
 // ---------- collection : une page, 7 cartes (une par couleur) ----------
 function renderCollection(host: HTMLElement) {
@@ -1172,7 +1129,7 @@ function openPerso(id: string) {
 
 /** Radios : l'état de chaque pièce qui en a une (créé à la pose), les titres possédés, l'interrupteur « Musique » des réglages. */
 function syncRadios() {
-  const rooms = garden?.radioRooms() ?? [], all = { ...(meta.radios ?? {}) };
+  const rooms = garden?.radioIds() ?? [], all = { ...(meta.radios ?? {}) };
   let changed = false;
   rooms.forEach((r) => { if (!all[r]) { all[r] = newRadio(); changed = true; } });
   if (changed) { meta = { ...meta, radios: all }; void db.setMeta(meta); }
@@ -1180,6 +1137,7 @@ function syncRadios() {
   rooms.forEach((r) => { live[r as MRoom] = all[r]; });
   configure({ radios: live, owned: ['salon', ...(meta.tracks ?? [])], master: !meta.noMusic,
     onChange: (r, s) => { meta = { ...meta, radios: { ...(meta.radios ?? {}), [r]: s } }; void db.setMeta(meta); } });
+  if (garden) roomMusic(garden.radioOf(garden.currentRoom()) ?? '');
 }
 const RI = (d: string, s = 26) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const R_ICON = {
@@ -1196,7 +1154,7 @@ function openRadio(room: MRoom) {
   const m = $('#modal');
   const st = () => meta.radios?.[room] ?? newRadio();
   m.innerHTML = `<div class="overlay"><div class="sheet radio">
-    <div class="rtitle"><b id="rti"></b><small>${ROOMS[room].label}</small></div>
+    <div class="rtitle"><b id="rti"></b></div>
     <div class="rbar"><span id="rt">0:00</span><input type="range" id="rseek" min="0" max="1000" value="0" aria-label="Position" /><span id="rd">0:00</span></div>
     <div class="rctl"><button class="rmode" id="rsh" aria-label="Aléatoire">${R_ICON.shuffle}</button>
       <button id="rprev" aria-label="Précédent">${R_ICON.prev}</button><button class="rplay" id="rplay"></button><button id="rnext" aria-label="Suivant">${R_ICON.next}</button>

@@ -1,6 +1,6 @@
 import type { Meta } from './store';
 import { familyById } from './color';
-import { unlocked } from './rooms';
+import { houseOf, roomCount } from './rooms';
 
 /**
  * Quêtes du jour : 3 petites missions par jour (1 capture + 2 dans la maison), tirées au sort à partir de la date.
@@ -34,8 +34,7 @@ const CAPTURE: Tpl[] = [
 const HOME: Tpl[] = [
   { t: 'pet', goal: 3 }, { t: 'pet', goal: 5 }, { t: 'sleep', goal: 1 }, { t: 'grab', goal: 2 }, { t: 'perch', goal: 1 }, { t: 'perch', goal: 2 },
   { t: 'buy', goal: 1 }, { t: 'grow', goal: 2 }, { t: 'move', goal: 3 }, { t: 'rename', goal: 1 },
-  { t: 'drop', arg: 'cuisine', goal: 1, when: (m) => unlocked(m, 'cuisine') },
-  { t: 'drop', arg: 'chambre', goal: 1, when: (m) => unlocked(m, 'chambre') },
+  { t: 'drop', goal: 1, when: (m) => roomCount(houseOf(m)) > 1 },
 ];
 /** Les quêtes qui demandent des chats ne sortent que si on en a. */
 const needsCats: QType[] = ['pet', 'sleep', 'grab', 'perch', 'drop', 'rename'];
@@ -68,7 +67,7 @@ export function questText(q: Quest): string {
     case 'sleep': return 'Caresse un chat qui dort';
     case 'grab': return `Soulève ${n} chat${s} par la peau du cou`;
     case 'perch': return n > 1 ? `Pose ${n} chats sur des meubles` : 'Pose un chat sur un meuble';
-    case 'drop': return `Emmène un chat dans la ${q.arg}`;
+    case 'drop': return 'Emmène un chat dans une autre pièce';
     case 'buy': return 'Achète un meuble';
     case 'grow': return `Agrandis la maison de ${n} m²`;
     case 'move': return `Déplace ${n} meubles`;

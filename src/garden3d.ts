@@ -7,7 +7,7 @@ import { ambience, clockText, isNight } from './daycycle';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 import { LOW, SEEK } from './needs';
-import { ROOM_SIZE, BASE_SIZE, LIM_SALON, LIM_X, LIM_Z, key, parse, salonCells, doorZone, EXTRA_ROOMS, type House, type RoomId } from './rooms';
+import { BASE_SIZE, LIM, key, parse, edge, edgeCells, doorZone, SIDES, PAINTS, type House, type RoomId } from './rooms';
 
 export { BASE_SIZE, key };
 /** Petit cadeau laissé par terre par un chat. */
@@ -60,7 +60,6 @@ function coinTexture(): THREE.CanvasTexture {
 /** Identifiant d'un bord entre deux cases voisines (sans ordre). */
 /** Hauteur (m) du plan sur lequel le doigt fait glisser un chat tenu (celle du chat soulevé). */
 const HOLD_Y = 0.55;
-const edge = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Prix de la (extra+1)-ième case ajoutée : 20 pièces pour les 10 premières, puis +10 pièces tous les 10 m² (30, 40, 50…). */
@@ -117,9 +116,7 @@ const kitchenTiles = () => canvasTex('ktiles', 128, 140, (g) => {
   for (let x = 0; x <= 128; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 140); g.stroke(); }
   for (let y = 140; y >= 0; y -= 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
 });
-const floorTexture = (r: RoomId) => (r === 'cuisine' ? kitchenFloor() : r === 'chambre' ? bedroomFloor() : parquetTexture());
-/** Couleurs des murs : bas (soubassement) et haut. */
-const WALLS: Record<RoomId, [string, string]> = { salon: ['#ecdcc4', '#f8eddd'], cuisine: ['#ffffff', '#f2faf8'], chambre: ['#e6d3ee', '#f8f0fa'] };
+const floorTexture = (f: string) => (f === 'carrelage' ? kitchenFloor() : f === 'moquette' ? bedroomFloor() : parquetTexture());
 /** Le « clic » que le navigateur envoie juste après un toucher tomberait sur le fond de la fenêtre qui vient de s'ouvrir
  *  et la refermerait aussitôt (sauf si le doigt était sous la fenêtre) : on l'avale. */
 function swallowClick() {
@@ -165,7 +162,7 @@ export interface GardenOpts {
   /** toucher une gamelle (hors mode Agencer) */
   onBowl?: (k: 'f' | 'w') => void;
   /** toucher une radio : la pièce où elle se trouve */
-  onRadio?: (room: RoomId) => void;
+  onRadio?: (radioId: string) => void;
   /** toucher la maison à chats */
   onVault?: () => void;
 }
@@ -217,13 +214,19 @@ export class Garden3D {
   private agents = new Map<string, Agent>();
   private cells = new Set<string>();
   private roomOf = new Map<string, RoomId>();
-  private doors: (ReturnType<typeof doorZone> & { room: RoomId })[] = [];
+  private doors: ReturnType<typeof doorZone>[] = [];
   private doorEdges = new Set<string>();
-  private growRoom: RoomId = 'salon';
+  private walls = new Set<string>();
+  private floorOf = new Map<string, string>();
+  private paint: Record<string, string> = {};
+  /** passages entre pièces : [pièce, pièce, porte] */
+  private links: [RoomId, RoomId, ReturnType<typeof doorZone>][] = [];
+  /** pièce principale : la plus grande */
+  private home: RoomId = '';
   private walkable: [number, number][] = [];
   private blocks: { x0: number; x1: number; z0: number; z1: number }[] = [];
   private selected = new Set<string>();
-  /** cases achetées (retirables) par pièce, et cases choisies pour être retirées */
+  /** cases achetées (retirables), et cases choisies pour être retirées */
   private bought = new Set<string>();
   private removing = new Set<string>();
   private removeLimit = 0;
@@ -378,24 +381,34 @@ export class Garden3D {
     // plus la maison est grande, plus un glissement fait parcourir de distance (×1 jusqu'à ~8 m de large, puis proportionnel, ×3 max)
     this.controls.panSpeed = Math.min(3, Math.max(1, Math.max(b.x1 - b.x0, b.z1 - b.z0) / 8));
     // on démarre centré sur le salon ; les autres pièces sont à côté, on y va en glissant
-    const s = this.bounds('salon');
+    const s = this.bounds(this.home);
     if (reset) { this.place(this.camera, s.cx, b.cz, d); this.controls.target.set(s.cx, 0, b.cz); }
     this.controls.update();
   }
 
   /** Met à jour les pièces (et, si fourni, tout le mobilier). Les meubles qui gênent (porte, cloison) sont déplacés. */
   setHouse(h: House, furniture?: Placed[], first = false) {
-    this.cells = new Set<string>(); this.roomOf.clear(); this.doors = []; this.doorEdges.clear();
-    const put = (r: RoomId, l: string[]) => l.forEach((k) => { this.cells.add(k); this.roomOf.set(k, r); });
-    put('salon', salonCells(h.salon));
-    EXTRA_ROOMS.forEach((r) => { const st = h[r]; if (st) put(r, st.cells); });
-    EXTRA_ROOMS.forEach((r) => {
-      const st = h[r]; if (!st || !this.cells.has(st.door[0]) || !this.cells.has(st.door[1])) return;
-      this.doors.push({ ...doorZone(st.door), room: r }); this.doorEdges.add(edge(st.door[0], st.door[1]));
-    });
-    this.bought = new Set<string>(h.salon);
-    EXTRA_ROOMS.forEach((r) => h[r]?.cells.slice(ROOM_SIZE * ROOM_SIZE).forEach((k) => this.bought.add(k)));
-    EXTRA_ROOMS.forEach((r) => { const st = h[r]; if (st) { this.bought.delete(st.door[0]); this.bought.delete(st.door[1]); } });   // les cases de porte restent
+    this.cells = new Set<string>(h.land); this.roomOf.clear(); this.doors = []; this.doorEdges.clear(); this.links = [];
+    const both = (e: string) => edgeCells(e).every((c) => this.cells.has(c));
+    this.walls = new Set(h.walls.filter(both));
+    const doors = h.doors.filter((e) => this.walls.has(e));
+    this.floorOf = new Map(h.land.map((k) => [k, h.floors[k] ?? 'parquet']));
+    this.paint = h.paint;
+    // pièces : cases reliées sans cloison (les portes comptent comme cloison pour désigner la pièce)
+    const rooms: string[][] = [];
+    const sorted = [...this.cells].sort((a, b) => { const [ax, az] = parse(a), [bx, bz] = parse(b); return ax - bx || az - bz; });
+    for (const k of sorted) {
+      if (this.roomOf.has(k)) continue;
+      const id = k, list = [k]; this.roomOf.set(k, id);
+      for (let i = 0; i < list.length; i++) {
+        const [x, z] = parse(list[i]);
+        for (const [, dx, dz] of SIDES) { const n = key(x + dx, z + dz); if (this.cells.has(n) && !this.roomOf.has(n) && !this.walls.has(edge(list[i], n))) { this.roomOf.set(n, id); list.push(n); } }
+      }
+      rooms.push(list);
+    }
+    this.home = rooms.length ? rooms.reduce((a, b) => (b.length > a.length ? b : a))[0] : '';
+    doors.forEach((e) => { const d = doorZone(e); this.doors.push(d); this.doorEdges.add(e); const ra = this.roomOf.get(d.a), rb = this.roomOf.get(d.b); if (ra && rb && ra !== rb) this.links.push([ra, rb, d]); });
+    this.bought = new Set<string>([...this.cells].filter((k) => { const [x, z] = parse(k); return x < 0 || z < 0 || x >= BASE_SIZE || z >= BASE_SIZE; }));
     if (furniture) this.items = furniture.map((p) => ({ ...p }));
     this.selected.clear(); this.removing.clear();
     this.buildGround(first);
@@ -408,11 +421,12 @@ export class Garden3D {
   /** Pièce sous un point, ou la plus proche si le point tombe dans le vide (pièces moins profondes que le salon). */
   private nearestRoom(x: number, z: number): RoomId {
     const r = this.roomAt(x, z); if (r) return r;
-    let best: RoomId = this.lastRoom, d = 1e9;
+    let best: RoomId = this.lastRoom || this.home, d = 1e9;
     this.roomOf.forEach((room, k) => { const [cx, cz] = parse(k), dd = (cx + 0.5 - x) ** 2 + (cz + 0.5 - z) ** 2; if (dd < d) { d = dd; best = room; } });
     return best;
   }
-  private lastRoom: RoomId = 'salon';
+  private lastRoom: RoomId = '';
+  private heldFrom: RoomId | undefined;
   /** Fait glisser la vue jusqu'à une pièce. */
   focusRoom(r: RoomId) {
     const b = this.bounds(r), t = this.controls.target, dx = b.cx - t.x, dz = b.cz - t.z;
@@ -442,12 +456,12 @@ export class Garden3D {
     clear(this.ground); clear(this.decor);
     const cells = [...this.cells].map(parse);
     const m4 = new THREE.Matrix4();
-    // un sol par pièce : parquet au salon, damier en cuisine, moquette dans la chambre
-    const byRoom = new Map<RoomId, [number, number][]>();
-    cells.forEach((c) => { const r = this.roomOf.get(key(c[0], c[1]))!; if (!byRoom.has(r)) byRoom.set(r, []); byRoom.get(r)!.push(c); });
+    // un sol par revêtement : parquet, carrelage ou moquette, choisi case par case
+    const byFloor = new Map<string, [number, number][]>();
+    cells.forEach((c) => { const f = this.floorOf.get(key(c[0], c[1])) ?? 'parquet'; if (!byFloor.has(f)) byFloor.set(f, []); byFloor.get(f)!.push(c); });
     this.hit = [];
-    byRoom.forEach((list, r) => {
-      const floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), new THREE.MeshStandardMaterial({ map: floorTexture(r), flatShading: !look.ac, roughness: 0.75 }), list.length);
+    byFloor.forEach((list, f) => {
+      const floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), new THREE.MeshStandardMaterial({ map: floorTexture(f), flatShading: !look.ac, roughness: 0.75 }), list.length);
       list.forEach(([x, z], i) => { m4.makeTranslation(x + 0.5, -0.06, z + 0.5); floor.setMatrixAt(i, m4); });
       this.ground.add(floor); this.hit.push(floor);
     });
@@ -458,10 +472,10 @@ export class Garden3D {
     // murs extérieurs visibles uniquement de l'intérieur (face avant seule) : vus de dehors ils disparaissent.
     // Entre deux pièces : une petite cloison (hauteur du soubassement) avec une porte.
     const H = 2.6, LO = 1.1;
-    const lo = {} as Record<RoomId, THREE.Material>, hi = {} as Record<RoomId, THREE.Material>;
-    (Object.keys(WALLS) as RoomId[]).forEach((r) => {
-      lo[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][0], roughness: 1, flatShading: !look.ac, ...(r === 'cuisine' ? { map: kitchenTiles() } : {}) });
-      hi[r] = new THREE.MeshStandardMaterial({ color: WALLS[r][1], roughness: 1, flatShading: !look.ac });
+    const lo: Record<string, THREE.Material> = {}, hi: Record<string, THREE.Material> = {};
+    Object.keys(PAINTS).forEach((r) => {
+      lo[r] = new THREE.MeshStandardMaterial({ color: PAINTS[r].c[0], roughness: 1, flatShading: !look.ac, ...(r === 'blanc' ? { map: kitchenTiles() } : {}) });
+      hi[r] = new THREE.MeshStandardMaterial({ color: PAINTS[r].c[1], roughness: 1, flatShading: !look.ac });
     });
     const trim = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
     const plane = (h: number, m: THREE.Material, px: number, py: number, pz: number, ry: number, inX: number, inZ: number, off: number, hits: boolean) => {
@@ -470,21 +484,21 @@ export class Garden3D {
     };
     const solid = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = trim) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); this.decor.add(o); };
     cells.forEach(([x, z]) => {
-      const k = key(x, z), r = this.roomOf.get(k)!;
-      ([[-1, 0], [1, 0], [0, -1], [0, 1]] as const).forEach(([dx, dz]) => {
-        const nk = key(x + dx, z + dz), nr = this.roomOf.get(nk);
-        if (nr === r) return;
+      const k = key(x, z);
+      SIDES.forEach(([sd, dx, dz]) => {
+        const nk = key(x + dx, z + dz), has = this.cells.has(nk), r = this.paint[`${k},${sd}`] ?? 'creme';
+        if (has && !this.walls.has(edge(k, nk))) return;
         const px = dx === 0 ? x + 0.5 : dx < 0 ? x : x + 1, pz = dz === 0 ? z + 0.5 : dz < 0 ? z : z + 1;
         const ry = dx < 0 ? Math.PI / 2 : dx > 0 ? -Math.PI / 2 : dz < 0 ? 0 : Math.PI, inX = -dx, inZ = -dz;
-        if (nr) { // cloison basse entre deux pièces (la porte est dessinée à part)
+        if (has) { // cloison basse entre deux pièces (la porte est dessinée à part)
           if (this.doorEdges.has(edge(k, nk))) return;
-          plane(LO, lo[r], px, LO / 2, pz, ry, inX, inZ, 0.05, false);
+          plane(LO, lo[r] ?? lo.creme, px, LO / 2, pz, ry, inX, inZ, 0.05, false);
           plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.062, false);
           if (dx > 0 || dz > 0) solid(dx ? 0.13 : 1.02, 0.06, dx ? 1.02 : 0.13, px, LO + 0.03, pz); // dessus de cloison
           return;
         }
-        plane(LO, lo[r], px, LO / 2, pz, ry, inX, inZ, 0, true);
-        plane(H - LO, hi[r], px, LO + (H - LO) / 2, pz, ry, inX, inZ, 0, true);
+        plane(LO, lo[r] ?? lo.creme, px, LO / 2, pz, ry, inX, inZ, 0, true);
+        plane(H - LO, hi[r] ?? hi.creme, px, LO + (H - LO) / 2, pz, ry, inX, inZ, 0, true);
         plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.012, false);
         plane(0.05, trim, px, LO, pz, ry, inX, inZ, 0.01, false);
       });
@@ -492,12 +506,13 @@ export class Garden3D {
     // portes : encadrement blanc, linteau et panneau en bois ouvert contre la cloison, côté nouvelle pièce
     const wood = new THREE.MeshStandardMaterial({ color: '#c99a62', roughness: 0.9, flatShading: true });
     this.doors.forEach((d) => {
-      solid(0.14, 2.1, 0.08, d.X, 1.05, d.z - 0.46); solid(0.14, 2.1, 0.08, d.X, 1.05, d.z + 0.46);
-      solid(0.14, 0.1, 1.0, d.X, 2.15, d.z);
-      const leaf = new THREE.Group(); leaf.position.set(d.X + d.s * 0.07, 0, d.z - 0.42);
+      const g = new THREE.Group(); g.position.set(d.cx, 0, d.cz); g.rotation.y = d.nx ? (d.nx > 0 ? 0 : Math.PI) : (d.nz > 0 ? -Math.PI / 2 : Math.PI / 2);
+      const box = (w: number, h: number, dd: number, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), trim); o.position.set(x, y, z); g.add(o); };
+      box(0.14, 2.1, 0.08, 0, 1.05, -0.46); box(0.14, 2.1, 0.08, 0, 1.05, 0.46); box(0.14, 0.1, 1.0, 0, 2.15, 0);
+      const leaf = new THREE.Group(); leaf.position.set(0.07, 0, -0.42);
       const panel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.0, 0.84), wood); panel.position.set(0, 1.01, 0.42);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), trim); knob.position.set(d.s * 0.04, 1.0, 0.76);
-      leaf.add(panel, knob); leaf.rotation.y = d.s * Math.PI * 0.42; this.decor.add(leaf);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), trim); knob.position.set(0.04, 1.0, 0.76);
+      leaf.add(panel, knob); leaf.rotation.y = Math.PI * 0.42; g.add(leaf); this.decor.add(g);
     });
 
     this.buildSign();
@@ -516,7 +531,7 @@ export class Garden3D {
     this.signX = null;
     const name = (this.o.home ?? '').trim();
     if (!name) return;
-    const cells = [...this.cells].filter((k) => this.roomOf.get(k) === 'salon').map(parse);
+    const cells = [...this.cells].filter((k) => this.roomOf.get(k) === this.home).map(parse);
     const zMin = Math.min(...cells.map(([, z]) => z));
     const back = cells.filter(([x, z]) => z === zMin && !this.cells.has(key(x, z - 1)));
     if (!back.length) return;
@@ -545,7 +560,7 @@ export class Garden3D {
   private clock: { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: string; mesh: THREE.Mesh; xs: number[]; z: number; mid: number } | null = null;
   private buildClock() {
     this.clock = null;
-    const cells = [...this.cells].filter((k) => this.roomOf.get(k) === 'salon').map(parse);
+    const cells = [...this.cells].filter((k) => this.roomOf.get(k) === this.home).map(parse);
     if (!cells.length) return;
     const zMin = Math.min(...cells.map(([, z]) => z));
     const back = cells.filter(([x, z]) => z === zMin && !this.cells.has(key(x, z - 1)));
@@ -660,7 +675,6 @@ export class Garden3D {
     const ok = (x: number, z: number) => this.roomAt(x, z) === r0;
     for (let x = f.x0 + e; x <= f.x1 - e + 1e-6; x += 0.1) for (let z = f.z0 + e; z <= f.z1 - e + 1e-6; z += 0.1) if (!ok(x, z)) return false;
     for (const [x, z] of [[f.x1 - e, f.z0 + e], [f.x0 + e, f.z1 - e], [f.x1 - e, f.z1 - e]]) if (!ok(x, z)) return false;
-    if (p.k === 'maison' && r0 !== 'salon') return false;   // la maison à chats reste dans le salon
     if (p.k === 'radio' && this.items.some((o) => o.k === 'radio' && o.id !== p.id && this.roomAt(o.gx * GRID, o.gz * GRID) === r0)) return false;   // une seule radio par pièce
     if (!f.block) return true;
     if (this.doors.some((d) => f.x0 < d.x1 && f.x1 > d.x0 && f.z0 < d.z1 && f.z1 > d.z0)) return false;
@@ -682,10 +696,11 @@ export class Garden3D {
     const t = this.controls.target, dx = (it.gx + 0.5) * GRID - t.x, dz = (it.gz + 0.5) * GRID - t.z;
     t.x += dx; t.z += dz; this.camera.position.x += dx; this.camera.position.z += dz; this.controls.update();
   }
-  /** Pièces qui ont une radio. */
-  radioRooms(): RoomId[] { return [...new Set(this.items.filter((p) => p.k === 'radio').map((p) => this.roomAt(p.gx * GRID, p.gz * GRID)).filter((r): r is RoomId => !!r))]; }
+  /** Radios : une par pièce au plus. Identifiant du meuble de la radio d'une pièce. */
+  radioIds(): string[] { return this.items.filter((p) => p.k === 'radio').map((p) => p.id); }
+  radioOf(room: RoomId | undefined): string | undefined { return room ? this.items.find((p) => p.k === 'radio' && this.roomAt(p.gx * GRID, p.gz * GRID) === room)?.id : undefined; }
   /** Une radio dans la pièce affichée ? */
-  hasRadioHere() { return this.radioRooms().includes(this.currentRoom()); }
+  hasRadioHere() { return !!this.radioOf(this.currentRoom()); }
   hasKind(k: Kind) { return this.items.some((p) => p.k === k); }
   private emitFurn() { this.o.onFurniture(this.items.map((p) => ({ ...p }))); }
   /** Ajoute un meuble à la place libre la plus proche du centre de la pièce affichée. */
@@ -722,7 +737,7 @@ export class Garden3D {
   // ---------- mode agrandir ----------
   /** Agrandir : on cache les murs et on dézoome pour voir la pièce et les cases voisines. */
   private expandView() {
-    const b = this.bounds(this.growRoom), pad = 1.3, t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
+    const b = this.bounds(), pad = 1.3, t = new THREE.PerspectiveCamera(this.camera.fov, this.camera.aspect, 0.05, 160);
     // zone libre de l'écran (hors en-tête et panneau du bas, plus court sans les onglets de pièces) : on y recentre la pièce
     const W = this.o.container.clientWidth, H = this.o.container.clientHeight, off = 0.12 * H / 2;
     t.setViewOffset(W, H, 0, off, W, H); this.camera.setViewOffset(W, H, 0, off, W, H);
@@ -735,22 +750,17 @@ export class Garden3D {
     this.controls.maxDistance = Math.max(d, this.controls.maxDistance);
     this.place(this.camera, b.cx, b.cz, d); this.controls.target.set(b.cx, 0, b.cz); this.controls.update();
   }
-  /** Mode agrandir pour une pièce : seules les cases voisines de cette pièce sont proposées. */
-  setExpand(on: boolean, room: RoomId = this.growRoom) { if (room !== this.growRoom) { this.growRoom = room; this.selected.clear(); this.removing.clear(); } this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) { this.selected.clear(); this.removing.clear(); } this.buildOverlay(); this.o.onSelect(); }
-  /** Pièce agrandie qui suit la vue (sans recentrer la caméra) ; refusé tant que des cases sont choisies dans la pièce en cours. */
-  followRoom(r: RoomId): boolean {
-    if (!this.expand || r === this.growRoom || this.selected.size || this.removing.size) return false;
-    this.growRoom = r; this.buildOverlay(); this.o.onSelect(); return true;
-  }
+  /** Mode agrandir : les cases voisines de la maison sont proposées. */
+  setExpand(on: boolean) { this.decor.visible = !on; if (on) this.expandView(); else { this.camera.clearViewOffset(); this.refit(true); } this.expand = on; if (on) { this.layout = false; this.selId = null; this.buildFOverlay(); } if (!on) { this.selected.clear(); this.removing.clear(); } this.buildOverlay(); this.o.onSelect(); }
   /** nombre maximal de cases qu'on peut retirer (les chats doivent garder 4 m² chacun) */
   setRemoveLimit(n: number) { this.removeLimit = Math.max(0, n); }
   removal(): string[] { return [...this.removing]; }
   removalCount() { return this.removing.size; }
-  /** Cases achetées de la pièce qu'on peut retirer : au bord, sans couper la pièce en deux, sans porte. */
+  /** Cases achetées qu'on peut retirer : au bord, sans couper la maison en deux. */
   private removable(): Set<string> {
     const out = new Set<string>();
     if (this.selected.size) return out;
-    const room = [...this.cells].filter((k) => this.roomOf.get(k) === this.growRoom && !this.removing.has(k));
+    const room = [...this.cells].filter((k) => !this.removing.has(k));
     const set = new Set(room);
     for (const k of room) {
       if (!this.bought.has(k)) continue;
@@ -775,18 +785,17 @@ export class Garden3D {
       const [x, z] = parse(k);
       DIRS.forEach(([dx, dz]) => {
         const nx = x + dx, nz = z + dz, nk = key(nx, nz);
-        const lx = this.growRoom === 'salon' ? LIM_SALON : LIM_X, lz = this.growRoom === 'salon' ? LIM_SALON : LIM_Z;
-        if (nx < lx[0] || nx > lx[1] || nz < lz[0] || nz > lz[1]) return;
+        if (nx < LIM[0] || nx > LIM[1] || nz < LIM[0] || nz > LIM[1]) return;
         if (!this.cells.has(nk) && !this.selected.has(nk)) out.add(nk);
       });
     };
-    this.cells.forEach((k) => { if (this.roomOf.get(k) === this.growRoom) add(k); }); this.selected.forEach(add);
+    this.cells.forEach(add); this.selected.forEach(add);
     return out;
   }
   private prune() {
-    // une case choisie doit rester reliée à la pièce agrandie (directement ou par d'autres cases choisies)
+    // une case choisie doit rester reliée à la maison (directement ou par d'autres cases choisies)
     const ok = new Set<string>(), q: string[] = [];
-    this.selected.forEach((k) => { const [x, z] = parse(k); if (DIRS.some(([dx, dz]) => this.roomOf.get(key(x + dx, z + dz)) === this.growRoom)) { ok.add(k); q.push(k); } });
+    this.selected.forEach((k) => { const [x, z] = parse(k); if (DIRS.some(([dx, dz]) => this.cells.has(key(x + dx, z + dz)))) { ok.add(k); q.push(k); } });
     while (q.length) { const [x, z] = parse(q.pop()!); DIRS.forEach(([dx, dz]) => { const nk = key(x + dx, z + dz); if (this.selected.has(nk) && !ok.has(nk)) { ok.add(nk); q.push(nk); } }); }
     this.selected = ok;
   }
@@ -1065,19 +1074,30 @@ export class Garden3D {
     }
     return true;
   }
+  /** Chemin d'une pièce à l'autre : plus court enchaînement de portes, avec deux points de passage par porte. */
   private route(from?: RoomId, to?: RoomId): [number, number][] {
     if (!from || !to || from === to) return [];
-    const via = (r: RoomId, leaving: boolean): [number, number][] => {
-      const d = this.doors.find((x) => x.room === r); if (!d) return [];
-      const salon: [number, number] = [d.X - d.s * 0.45, d.z], room: [number, number] = [d.X + d.s * 0.45, d.z];
-      return leaving ? [room, salon] : [salon, room];
-    };
-    return [...(from === 'salon' ? [] : via(from, true)), ...(to === 'salon' ? [] : via(to, false))];
+    const prev = new Map<RoomId, { r: RoomId; d: ReturnType<typeof doorZone>; fwd: boolean }>(), seen = new Set<RoomId>([from]), q: RoomId[] = [from];
+    while (q.length && !seen.has(to)) {
+      const r = q.shift()!;
+      for (const [a, b, d] of this.links) {
+        const o = a === r ? b : b === r ? a : null;
+        if (o && !seen.has(o)) { seen.add(o); prev.set(o, { r, d, fwd: a === r }); q.push(o); }
+      }
+    }
+    if (!prev.has(to)) return [];
+    const out: [number, number][] = [];
+    for (let r = to; r !== from;) {
+      const { r: pr, d, fwd } = prev.get(r)!, s = fwd ? 1 : -1;
+      out.unshift([d.cx - d.nx * 0.45 * s, d.cz - d.nz * 0.45 * s], [d.cx + d.nx * 0.45 * s, d.cz + d.nz * 0.45 * s]);
+      r = pr;
+    }
+    return out;
   }
   private roomAt(x: number, z: number) { return this.roomOf.get(key(Math.floor(x), Math.floor(z))); }
   private cellAt(x: number, z: number) { const k = key(Math.floor(x), Math.floor(z)); return this.cells.has(k) ? k : null; }
   /** On passe d'une case à sa voisine si elles sont dans la même pièce, ou par une porte. */
-  private passEdge(a: string, b: string) { return this.roomOf.get(a) === this.roomOf.get(b) || this.doorEdges.has(edge(a, b)); }
+  private passEdge(a: string, b: string) { const e = edge(a, b); return !this.walls.has(e) || this.doorEdges.has(e); }
   private passable(ax: number, az: number, bx: number, bz: number) {
     const a = this.cellAt(ax, az), b = this.cellAt(bx, bz);
     if (!a || !b) return false;
@@ -1353,7 +1373,7 @@ export class Garden3D {
   private grab(pointerId: number) {
     const pd = this.pending;
     if (!pd || this.held) return;
-    this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined; pd.a.need = undefined;
+    this.heldFrom = this.roomAt(pd.a.x, pd.a.z); this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined; pd.a.need = undefined;
     const h0 = this.ground3({ clientX: pd.x, clientY: pd.y }, HOLD_Y);
     this.grabOff = h0 ? { x: pd.a.x - h0.x, z: pd.a.z - h0.z } : { x: 0, z: 0 };
     this.controls.enabled = false;
@@ -1400,14 +1420,14 @@ export class Garden3D {
     else if (!this.free(a.x, a.z)) { const [x, z] = this.freePoint(); a.x = x; a.z = z; a.wait = 1.2; } // sur un meuble sans surface : il se retrouve à côté
     else a.wait = 1.2;
     a.tx = a.x; a.tz = a.z; this.retarget(a, true);
-    if (room) this.o.onEvent?.('drop', room);
+    if (room && this.heldFrom && room !== this.heldFrom) this.o.onEvent?.('drop', room);
   }
   private onUp(e: PointerEvent, cancelled = false) {
     this.ids.delete(e.pointerId);
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
     const pb = this.pendBowl; this.pendBowl = null;
-    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { swallowClick(); if (pb.k === 'r') { if (pb.room) this.o.onRadio?.(pb.room); } else if (pb.k === 'v') this.o.onVault?.(); else this.o.onBowl?.(pb.k); return; }
+    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { swallowClick(); if (pb.k === 'r') { { const rid = this.radioOf(pb.room); if (rid) this.o.onRadio?.(rid); } } else if (pb.k === 'v') this.o.onVault?.(); else this.o.onBowl?.(pb.k); return; }
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
       clearTimeout(this.holdTimer);
@@ -1481,6 +1501,8 @@ export class Garden3D {
     this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.loop);
   }
+  /** Pour les tests : rooms, portes et positions des chats. */
+  debug() { return { rooms: new Set(this.roomOf.values()).size, doors: this.doors.length, home: this.home, cats: [...this.agents.values()].map((a) => ({ x: +a.x.toFixed(2), z: +a.z.toFixed(2), room: this.roomAt(a.x, a.z) })) }; }
   dispose() {
     cancelAnimationFrame(this.raf); clearTimeout(this.holdTimer); this.ro.disconnect(); this.controls.dispose();
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();

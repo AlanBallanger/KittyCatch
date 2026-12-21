@@ -1,5 +1,5 @@
 import type { Cat, Meta } from './store';
-import { totalArea } from './rooms';
+import { totalArea, bought, houseOf, roomCount } from './rooms';
 
 export interface Ctx { cats: Cat[]; meta: Meta; furniture: number }
 export interface Badge {
@@ -47,12 +47,12 @@ export const BADGES: Badge[] = [
   { id: 'coats', icon: '🧥', name: 'Garde-robe complète', desc: 'Poil court, long et sans poil', group: 'Morphologie', tier: 2, p: (x) => count(new Set(x.cats.map((c) => c.coat ?? 'court')).size, 3) },
   { id: 'twins', icon: '👯', name: 'Presque jumeaux', desc: '2 chats de même couleur et de même morphologie', group: 'Morphologie', tier: 2,
     p: (x) => { const m = new Map<string, number>(); x.cats.forEach((c) => { const k = [c.family, c.coat, c.face, c.body].join(); m.set(k, (m.get(k) ?? 0) + 1); }); return count(Math.max(0, ...m.values()), 2); } },
-  { id: 'cells10', icon: '📐', name: 'Salon agrandi', desc: 'Ajouter 10 m² au salon', group: 'Maison', tier: 1, p: (x) => count(x.meta.cells.length, 10) },
-  { id: 'cells30', icon: '🏰', name: 'Loft de chats', desc: 'Ajouter 30 m² au salon', group: 'Maison', tier: 3, p: (x) => count(x.meta.cells.length, 30) },
-  { id: 'deco', icon: '🛋️', name: 'Décorateur', desc: 'Avoir 12 meubles dans le salon', group: 'Maison', tier: 1, p: (x) => count(x.furniture, 12) },
+  { id: 'cells10', icon: '📐', name: 'Maison agrandie', desc: 'Ajouter 10 m² à la maison', group: 'Maison', tier: 1, p: (x) => count(bought(x.meta), 10) },
+  { id: 'cells30', icon: '🏰', name: 'Loft de chats', desc: 'Ajouter 30 m² à la maison', group: 'Maison', tier: 3, p: (x) => count(bought(x.meta), 30) },
+  { id: 'deco', icon: '🛋️', name: 'Décorateur', desc: 'Avoir 12 meubles dans la maison', group: 'Maison', tier: 1, p: (x) => count(x.furniture, 12) },
   { id: 'rich', icon: '💰', name: 'Cagnotte de matou', desc: 'Avoir 300 pièces', group: 'Maison', tier: 2, p: (x) => count(x.meta.coins, 300) },
-  { id: 'cuisine', icon: '🍳', name: 'Cordon bleu', desc: 'Débloquer la cuisine', group: 'Maison', tier: 1, p: (x) => count(x.meta.rooms?.cuisine ? 1 : 0, 1) },
-  { id: 'chambre', icon: '🛏️', name: 'Grasse matinée', desc: 'Débloquer la chambre', group: 'Maison', tier: 2, p: (x) => count(x.meta.rooms?.chambre ? 1 : 0, 1) },
+  { id: 'room2', icon: '🚪', name: 'Cloison', desc: 'Séparer la maison en 2 pièces', group: 'Maison', tier: 1, p: (x) => count(roomCount(houseOf(x.meta)), 2) },
+  { id: 'room4', icon: '🏘️', name: 'Appartement', desc: 'Avoir 4 pièces', group: 'Maison', tier: 2, p: (x) => count(roomCount(houseOf(x.meta)), 4) },
   { id: 'house120', icon: '🏠', name: 'Villa des moustaches', desc: 'Avoir 120 m² en tout', group: 'Maison', tier: 3, p: (x) => count(totalArea(x.meta), 120) },
   { id: 'home', icon: '🏷️', name: 'Chez soi', desc: 'Donner un nom à ton salon', group: 'Maison', tier: 0, p: (x) => count(x.meta.home?.trim() ? 1 : 0, 1) },
   { id: 'q1', icon: '📋', name: 'Première mission', desc: 'Réussir une quête du jour', group: 'Quêtes', tier: 0, p: (x) => count(x.meta.quests?.total ?? 0, 1) },

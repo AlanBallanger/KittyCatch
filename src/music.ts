@@ -1,7 +1,8 @@
 // Radios : une pièce sans radio ne fait pas de musique. Chaque radio a son lecteur (titre, pause, volume, aléatoire, répéter)
 // et ne s'entend que dans sa pièce (celle qui est à l'écran), avec un fondu quand on passe d'une pièce à l'autre.
 // Ne démarre qu'après un geste de l'utilisateur (règle des navigateurs). Crédits : public/sounds/CREDITS.txt
-export type Room = 'salon' | 'cuisine' | 'chambre';
+/** Identifiant d'une radio (le meuble) : chaque radio ne s'entend que dans sa pièce. */
+export type Room = string;
 export interface Track { id: string; title: string; file: string; price: number }
 /** Le premier titre est offert avec la radio, les autres s'achètent dans le lecteur. */
 export const TRACKS: Track[] = [
@@ -19,7 +20,7 @@ export const trackOf = (id: string) => TRACKS.find((t) => t.id === id) ?? TRACKS
 
 const MAX = 0.4;                                   // volume maximal réel (les morceaux sont déjà forts)
 const els = new Map<Room, HTMLAudioElement>(), fades = new Map<Room, number>();
-let radios: Partial<Record<Room, RadioState>> = {}, owned: string[] = ['salon'], master = true, wanted = false, room: Room = 'salon';
+let radios: Partial<Record<Room, RadioState>> = {}, owned: string[] = ['salon'], master = true, wanted = false, room: Room = '';
 let onChange: ((r: Room, s: RadioState) => void) | null = null;
 
 function audio(r: Room, st: RadioState) {
@@ -42,7 +43,7 @@ function ramp(r: Room, a: HTMLAudioElement, to: number, then?: () => void) {
 }
 function apply() {
   const live = wanted && master && document.visibilityState === 'visible';
-  (['salon', 'cuisine', 'chambre'] as Room[]).forEach((r) => {
+  new Set<Room>([...els.keys(), ...Object.keys(radios)]).forEach((r) => {
     const st = radios[r];
     if (live && st && st.on && r === room) {
       const a = audio(r, st), v = st.vol * MAX;
