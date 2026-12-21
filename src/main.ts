@@ -6,7 +6,7 @@ import { Garden3D, totalCost, type Gift, type BuildTool } from './garden3d';
 import { houseOf, FLOORS, PAINTS, ownedStyles, totalArea, capacity, CAT_SPACE, bought, type House } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
 import { analyzeCoat, PATTERNS, PATTERN_LABEL, DEFAULT_OPTS, type Pelage, type CoatOpts, type Pattern } from './coat';
-import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum, familyOf, hexToRgb } from './color';
+import { FAMILIES, familyById, sampleImage, sampleAt, mix, lum, familyOf, hexToRgb, rgbToHsl } from './color';
 import { suggestName } from './names';
 import { unlockAudio, setMuted, sfx } from './meow';
 import { BADGES, GROUPS, BADGE_REWARD, newlyEarned, done, type Ctx } from './badges';
@@ -359,7 +359,9 @@ async function newCat(blob: Blob, skipCheck = false) {
     cregion = pts.map((q) => ({ fx: Math.min(1, Math.max(0, (q.x + sh.left - ix) / iw)), fy: Math.min(1, Math.max(0, (q.y + sh.top - iy) / ih)) }));
     cseed = { fx: cregion.reduce((a, q) => a + q.fx, 0) / cregion.length, fy: cregion.reduce((a, q) => a + q.fy, 0) / cregion.length };
     const r = await analyzeCoat(s.thumb, cseed, copts, cregion); pelage = r.pelage;
-    const hx = r.pelage.colors[0];
+    // famille : la couleur la plus vive parmi celles qui comptent (le blanc et les ombres grises ne décident pas)
+    const cand = r.pelage.colors.map((c, i) => ({ c, sat: rgbToHsl(hexToRgb(c))[1], sh: r.pelage.shares[i] })).filter((q) => q.sh >= 0.15);
+    const hx = (cand.length ? cand.reduce((a, q) => (q.sat > a.sat ? q : a)) : { c: r.pelage.colors[0] }).c;
     applyCoat(hx, familyOf(hexToRgb(hx))); void readCoat();
   };
   shotEl.addEventListener('pointerup', () => void endLasso());
