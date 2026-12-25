@@ -1,4 +1,5 @@
 import './style.css';
+import './theme.css';
 import { catSVG, randomEyes } from './cat';
 import { icon } from './icons';
 import { catThumb, liveCat, ACCS, accOf, type AccSlot, type Coat, type Face, type Body, type Traits } from './cat3d';
@@ -120,9 +121,14 @@ function renderShell() {
     <header class="top"><h1 class="logo" aria-label="Kittycatch"><svg class="mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path d="M4 12V7a3 3 0 0 1 3-3h5M28 4h5a3 3 0 0 1 3 3v5M36 28v5a3 3 0 0 1-3 3h-5M12 36H7a3 3 0 0 1-3-3v-5" stroke="#4a3a3d" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M10 20 L9.5 7.5 L18 13 Z M30 20 L30.5 7.5 L22 13 Z" fill="#f27d55"/><path d="M11.6 17 L11.4 11 L15.6 13.8 Z M28.4 17 L28.6 11 L24.4 13.8 Z" fill="#ffc2b0"/><circle cx="20" cy="22.5" r="10.5" fill="#ff9a76"/><circle cx="16.3" cy="21.5" r="1.8" fill="#4a3a3d"/><circle cx="23.7" cy="21.5" r="1.8" fill="#4a3a3d"/><path d="M18.8 25.2 h2.4 l-1.2 1.5 z" fill="#d9536f"/><circle cx="13.4" cy="25.6" r="1.7" fill="#ffc2b0" opacity=".9"/><circle cx="26.6" cy="25.6" r="1.7" fill="#ffc2b0" opacity=".9"/></svg></h1><div class="slot" id="slot"></div><div class="coins" id="coins"></div></header>
     <main id="screen"></main>
     <nav class="tabs">
-      ${(['capture', 'garden', 'profile'] as Tab[]).map((t) => `<button data-tab="${t}">${icons[t]}<span>${{ capture: 'Capturer', garden: 'Salon', profile: 'Profil' }[t]}</span></button>`).join('')}
+      ${(['profile', 'capture', 'garden'] as Tab[]).map((t) => `<button data-tab="${t}" aria-label="${{ capture: 'Capturer', garden: 'Salon', profile: 'Profil' }[t]}">${icons[t]}</button>`).join('')}
     </nav>`;
-  document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab as Tab)));
+  document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.addEventListener('click', () => {
+    const t = b.dataset.tab as Tab;
+    // déjà sur Capturer : le gros bouton du milieu EST le déclencheur
+    if (t === 'capture' && tab === 'capture') { (document.querySelector<HTMLElement>('.shutter input') ?? document.querySelector<HTMLElement>('.shutter'))?.click(); return; }
+    go(t);
+  }));
   updateHeader();
 }
 function updateHeader() {
@@ -661,6 +667,7 @@ function renderCollection(host: HTMLElement) {
   const lock = '<svg class="lk" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
   host.innerHTML = `
     <section class="collection">
+      <h2 class="bigtitle">Mes chats</h2>
       <div class="album-bar"><div class="fill" style="width:${pct}%"></div><b>${pct} %</b></div>
       <div class="dex">${FAMILIES.map((f, i) => {
         const l = by.get(f.id) ?? [];

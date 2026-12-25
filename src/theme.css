@@ -1,0 +1,113 @@
+/* Direction artistique « coffre à jouets » : fond jaune à damier, couleurs franches, gros contours bruns
+   comme ceux des chats, boutons épais qui s'enfoncent. Chargé après style.css, qu'il rhabille. */
+@font-face { font-family:'Fredoka'; font-weight:100 600; font-display:swap; src:url('@fontsource/fredoka/files/fredoka-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family:'Fredoka'; font-weight:601 900; font-display:swap; src:url('@fontsource/fredoka/files/fredoka-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family:'Lilita'; font-display:swap; src:url('@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2') format('woff2'); }
+
+:root { --ink:#3a2018; --soft:#85634f; --bg:#fff6dc; --card:#fff; --line:#3a2018; --peach:#ff8a65; --peach-d:#e8503f;
+  --sun:#ffcf4d; --sun2:#ffc63a; --red:#ff5d5d; --teal:#7fd4c1; --bd:3px solid var(--ink); --drop:0 5px 0 var(--ink); --drop-s:0 3px 0 var(--ink);
+  --title:'Lilita','Fredoka',system-ui,sans-serif; }
+html, body { font-family:'Fredoka',ui-rounded,system-ui,sans-serif;
+  background:var(--sun) conic-gradient(var(--sun2) 25%, transparent 0 50%, var(--sun2) 0 75%, transparent 0) 0 0 / 52px 52px; }
+h1, h2, .fh, .cq, .bigring b { font-family:var(--title); font-weight:400; letter-spacing:.3px; }
+input, button { font-family:inherit; }
+
+/* en-tête et gros titre cerné */
+.top .logo .mark { filter:drop-shadow(0 3px 0 var(--ink)); }
+.bigtitle { margin:4px 4px 12px; font-size:36px; text-transform:uppercase; color:#fff; -webkit-text-stroke:7px var(--ink); paint-order:stroke fill; text-shadow:0 4px 0 var(--ink); }
+.coins { background:#fff; border:var(--bd); box-shadow:var(--drop-s); font-size:18px; font-weight:700; }
+
+/* barre du bas : pastille flottante, appareil photo rouge au milieu */
+.tabs, #app.immersive .tabs { margin:0 12px calc(10px + env(safe-area-inset-bottom)); padding:0 10px; height:64px; align-items:center; background:#fff; border:var(--bd); border-radius:30px; box-shadow:var(--drop); }
+#app.immersive .tabs { margin:0; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); }
+.tabs button, .tabs button.on { height:48px; justify-content:center; padding:0; color:var(--ink); background:none; border-radius:18px; }
+.tabs button.on { background:var(--sun); box-shadow:inset 0 0 0 3px var(--ink); }
+.tabs button[data-tab="capture"], .tabs button.on[data-tab="capture"] { flex:none; width:78px; height:78px; margin:-30px 6px 0; border-radius:50%; background:var(--red); color:#fff; border:4px solid var(--ink); box-shadow:0 6px 0 var(--ink); }
+.tabs button[data-tab="capture"] svg { width:42px; height:42px; }
+.tabs button[data-tab="capture"]:active { transform:translateY(4px); box-shadow:0 2px 0 var(--ink); }
+#app[data-tab="capture"] .tabs button[data-tab="capture"] { box-shadow:0 0 0 4px #fff, 0 0 0 7px var(--ink), 0 10px 0 4px var(--ink); }
+#app.immersive .full .panel { bottom:calc(100px + env(safe-area-inset-bottom)); }
+.sidetabs { bottom:calc(188px + env(safe-area-inset-bottom)); }
+
+/* capture : le déclencheur est le bouton du milieu de la barre ; la galerie se pose sur la photo */
+.capture .shutter, .capture .controls .ghosted { display:none; }
+.capture .controls { position:absolute; left:12px; bottom:14px; padding:0; z-index:3; }
+.capture .hint { bottom:30px; font-size:16px; }
+.capture { padding-bottom:6px; }
+.viewfinder { border:4px solid var(--ink); border-radius:28px; box-shadow:var(--drop); }
+.round { border:var(--bd); box-shadow:var(--drop-s); }
+.tpill { border:3px solid var(--ink); box-shadow:var(--drop-s); }
+
+/* boutons */
+.primary { border:var(--bd); box-shadow:var(--drop); font-weight:700; }
+.primary:active { transform:translateY(3px); box-shadow:0 2px 0 var(--ink); }
+.primary:disabled { border-color:#a8907c; box-shadow:0 5px 0 #a8907c; }
+.primary.sm, .growrow .primary.go, .growrow .primary.go.shrink, .growrow .opt.big2 { border:var(--bd); box-shadow:var(--drop-s); }
+.done, .done:active { border:var(--bd); background:#5fd38d; box-shadow:var(--drop-s); }
+.done:active { transform:translateY(2px); box-shadow:0 1px 0 var(--ink); }
+.opt, .chip, .fab, .pill, .icon, .retry { border-width:3px; }
+.opt.on, .chip.on, .wopts button.on, .vtabs button.on, .vsort button.on, .vfam button.on, .rlist button.on, .rctl .rmode.on, .ptabs button.on, .pslots button.on, .opt.ptile.on { background:var(--sun); border-color:var(--ink); color:var(--ink); }
+.opt.ico.tl.on { background:var(--red); border-color:var(--ink); }
+.fab.main, .fab.mint { border-color:var(--ink); box-shadow:var(--drop-s); }
+.fab.main { background:var(--red); } .fab.mint { background:var(--teal); color:var(--ink); }
+input { border:var(--bd); }
+input:focus { border-color:var(--red); }
+.seg button.on { background:var(--red); }
+
+/* feuilles */
+.sheet { background:var(--bg); border:solid var(--ink); border-width:4px 4px 0; border-radius:30px 30px 0 0; }
+.sheet.confirm { border-width:4px; border-radius:28px; box-shadow:0 8px 0 var(--ink); }
+.overlay { background:rgba(58,32,24,.55); }
+.sheet h2 { margin-top:0; }
+.toast { border:var(--bd); background:#fff; box-shadow:var(--drop-s); }
+.panel, .full .panel { background:#fff; border:var(--bd); box-shadow:var(--drop); }
+.full .panel.lite { background:none; border:0; box-shadow:none; }
+.sidetabs button { border-width:3px; }
+
+/* collection : cartes colorées, nom dans une pastille */
+.album-bar { height:28px; background:#fff; border:var(--bd); box-shadow:var(--drop-s); }
+.album-bar .fill { background:var(--teal); border-radius:0; }
+.album-bar b { color:var(--ink); text-shadow:none; font-size:14px; }
+.dex { gap:14px 10px; padding-bottom:8px; }
+.dcard, .dcard:not(.locked):active { transform:none; border:var(--bd); border-radius:22px; box-shadow:var(--drop); padding:6px 6px 8px; }
+.dcard:not(.locked):active { transform:translateY(3px); box-shadow:0 2px 0 var(--ink); }
+.dcard[data-f="noir"] { background:#b79cf0; } .dcard[data-f="gris"] { background:#ff9fbd; } .dcard[data-f="blanc"] { background:#8cc9ff; }
+.dcard[data-f="roux"] { background:var(--teal); } .dcard[data-f="creme"] { background:#ff8a65; } .dcard[data-f="brun"] { background:#a5dc78; } .dcard[data-f="fantaisie"] { background:#ffe07a; }
+.dcard b { align-self:stretch; margin-top:0; background:#fff; border:2.5px solid var(--ink); border-radius:99px; font-size:14px; font-weight:700; padding:1px 2px; }
+.dcard .no { color:var(--ink); }
+.dcard .n { background:#fff; color:var(--ink); border:2.5px solid var(--ink); top:5px; right:6px; }
+.dcard.locked, .dcard.locked[data-f] { background:rgba(255,255,255,.4); border:3px dashed var(--ink); box-shadow:none; }
+.dcard.locked b { color:var(--ink); }
+.dcard .lk { color:var(--ink); opacity:.6; }
+.card { border:var(--bd); box-shadow:var(--drop); }
+.card b { align-self:stretch; background:#fff; border:2.5px solid var(--ink); border-radius:99px; font-weight:700; }
+.card .no { color:var(--ink); }
+
+/* profil, succès, quêtes */
+.pcard, .top .pcard { background:#fff; border:var(--bd); box-shadow:var(--drop); }
+.pchips span { border:2px solid var(--ink); color:var(--ink); }
+.seg { border:var(--bd); box-shadow:var(--drop-s); }
+.achhero { background:var(--red); border:var(--bd); box-shadow:var(--drop); }
+.nearc, .achchips button, .bcard, .settings .row { border:var(--bd); }
+.nbar > i { background:var(--red); }
+.qstrip, .top .qstrip .qtoggle, .capture .qstrip .qtoggle { border:var(--bd); box-shadow:var(--drop-s); }
+.top .qstrip, .capture .qstrip { border:0; box-shadow:none; }
+.qboardhead { background:var(--red); }
+.top .qdrop, .capture .qdrop { border:var(--bd); border-top:0; box-shadow:var(--drop-s); }
+
+/* personnaliser */
+.pstage, .hero { border:var(--bd); }
+.pstage .pname { font-family:var(--title); font-weight:400; font-size:22px; }
+.ptabs button, .pacc button, .pslots button { border:var(--bd); color:var(--ink); }
+.pacc button.on { border-color:var(--ink); background:#b9efd0; }
+
+/* fiche d'un chat */
+.bigname input { font-family:var(--title); font-weight:400; font-size:32px; }
+.sheet.detail .hero .polaroid { border:3px solid var(--ink); }
+.sheet.detail .where .wopts { border:var(--bd); box-shadow:var(--drop-s); }
+.sheet.detail .where .wopts button.on { background:var(--sun); color:var(--ink); box-shadow:inset 0 0 0 2.5px var(--ink); }
+.sheet.detail .where .wopts button { color:var(--ink); }
+.sheet.detail .acts button { border:var(--bd); box-shadow:var(--drop); }
+.sheet.detail .acts .main { background:var(--red); border-color:var(--ink); box-shadow:var(--drop); }
+.sheet.detail .acts .trash.armed { border-color:var(--ink); box-shadow:var(--drop); }
+.nd i { height:13px; border:2px solid var(--ink); background:#fff; }
