@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { look } from './style3d';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { buildCat, animateCat, type CatRig, type Act } from './cat3d';
+import { buildCat, animateCat, dangleCat, newDangle, type CatRig, type Act, type Dangle } from './cat3d';
 import { meow, unlockAudio } from './meow';
 import { ambience, clockText, isNight } from './daycycle';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
@@ -59,7 +59,8 @@ function coinTexture(): THREE.CanvasTexture {
 }
 /** Identifiant d'un bord entre deux cases voisines (sans ordre). */
 /** Hauteur (m) du plan sur lequel le doigt fait glisser un chat tenu (celle du chat soulevé). */
-const HOLD_Y = 0.55;
+const HOLD_Y = 1.05;      // hauteur de la nuque d'un chat tenu
+const HOLD_GROW = 0.3;    // il grossit un peu quand on le tient
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Prix de la (extra+1)-ième case ajoutée : 20 pièces pour les 10 premières, puis +10 pièces tous les 10 m² (30, 40, 50…). */
@@ -256,8 +257,9 @@ export class Garden3D {
   private holdTimer = 0;
   private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
+  /** chat tenu (ou qu'on vient de lâcher) : point sous le doigt, vitesse et balancier */
+  private hang: { a: Agent; p: THREE.Vector3; prev: THREE.Vector3; vel: THREE.Vector3; th: number; om: number; ph: number; op: number; d: Dangle } | null = null;
   /** écart entre le doigt et le chat au moment de la prise : conservé pendant tout le déplacement */
-  private grabOff = { x: 0, z: 0 };
 
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
@@ -1337,12 +1339,13 @@ export class Garden3D {
     for (const a of list) {
       if (this.arrive?.a === a) continue;
       const age = Math.min(1, (this.t - a.born) / 0.6), k = age >= 1 ? 1 : 1 + 2.2 * Math.pow(age - 1, 3) + 1.6 * Math.pow(age - 1, 2);
-      a.lift += ((a === this.held ? 1 : 0) - a.lift) * Math.min(1, dt * 9);       // tenu par la peau du cou : soulevé et agrandi
+      a.lift += ((a === this.held ? 1 : 0) - a.lift) * Math.min(1, dt * (a === this.held ? 16 : 11));       // tenu par la peau du cou : soulevé et agrandi
       const sh = this.surfAt(a.x, a.z);
       if (a.perched && sh === 0 && this.free(a.x, a.z)) a.perched = false;   // redescendu sur le sol
       a.y += ((a.perched ? sh : 0) - a.y) * Math.min(1, dt * 10);
-      const y = a.y + a.lift * (0.55 + Math.sin(this.t * 7) * 0.015);
-      a.rig.group.position.set(a.x, y, a.z); a.rig.group.rotation.y = a.yaw; a.rig.group.scale.setScalar(Math.max(0.01, k) * (1 + 0.6 * a.lift));
+      let y = a.y;
+      a.rig.group.position.set(a.x, y, a.z); a.rig.group.rotation.set(0, a.yaw, 0); a.rig.group.scale.setScalar(Math.max(0.01, k) * (1 + HOLD_GROW * a.lift));
+      if (this.hang?.a === a) y = this.placeHang(a, dt);
       a.shadow.position.set(a.x, a.y + 0.012, a.z); a.shadow.rotation.z = -a.yaw; a.shadow.scale.set(1.5 * (1 - 0.35 * a.lift), 1 - 0.35 * a.lift, 1);
       // bulle de pièces au-dessus du chat (elle grossit un peu quand il y en a beaucoup)
       const earned = this.earnings[a.id] ?? 0;
@@ -1361,11 +1364,49 @@ export class Garden3D {
       });
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
+      if (this.hang?.a === a) this.swingLimbs(a, dt);
       // « z » au-dessus d'un chat endormi
       const z = a.rig.pose.sleep > 0.7 && a.lift < 0.1, ph = (this.t * 0.35 + a.seed) % 1;
       a.zz.visible = z; if (z) { a.zz.position.set(a.x + 0.12 * Math.sin(ph * 6), a.y + 0.55 + ph * 0.4, a.z); a.zz.material.opacity = Math.sin(ph * Math.PI); }
     }
   }
+
+  // ---------- tenu par la peau du cou ----------
+  /** Le chat pivote autour de sa nuque, placée sous le doigt, comme un balancier entraîné par les mouvements de la main. */
+  private placeHang(a: Agent, dt: number): number {
+    const h = this.hang!, step = Math.max(dt, 1 / 240);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion).setY(0).normalize();
+    const fwd = new THREE.Vector3(right.z, 0, -right.x);   // horizontale, s'éloignant de la caméra
+    // vitesse lissée du point tenu, puis son accélération
+    const raw = h.p.clone().sub(h.prev).divideScalar(step); h.prev.copy(h.p);
+    const before = h.vel.clone(); h.vel.lerp(raw, 1 - Math.exp(-step * 22));
+    const acc = h.vel.clone().sub(before).divideScalar(step).clampLength(0, 28);
+    const ax = acc.dot(right), af = acc.dot(fwd);
+    for (let i = 0; i < 4; i++) {
+      const s = step / 4;
+      h.om += (-70 * Math.sin(h.th) - 3.2 * h.om - ax * 2.6 * Math.cos(h.th)) * s; h.th = THREE.MathUtils.clamp(h.th + h.om * s, -1.05, 1.05);
+      h.op += (-70 * Math.sin(h.ph) - 4 * h.op - af * 1.6 * Math.cos(h.ph)) * s; h.ph = THREE.MathUtils.clamp(h.ph + h.op * s, -0.7, 0.7);
+    }
+    (h as { ax?: number; af?: number }).ax = ax; (h as { ax?: number; af?: number }).af = af;
+    // il se tourne vers nous
+    if (a === this.held) { const goal = Math.atan2(this.camera.position.x - h.p.x, this.camera.position.z - h.p.z); const d = goal - a.yaw; a.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 10); }
+    const k = THREE.MathUtils.smoothstep(a.lift, 0, 1), scale = 1 + HOLD_GROW * a.lift;
+    const toCam = fwd.clone().negate();
+    const q = new THREE.Quaternion().setFromAxisAngle(toCam, h.th * k).multiply(new THREE.Quaternion().setFromAxisAngle(right, h.ph * k)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a.yaw));
+    const hung = h.p.clone().sub(a.rig.nape.clone().multiplyScalar(scale).applyQuaternion(q));
+    a.rig.group.quaternion.copy(q);
+    a.rig.group.position.lerpVectors(new THREE.Vector3(a.x, a.y, a.z), hung, a === this.held ? Math.min(1, a.lift * 1.6) : k);
+    if (a !== this.held && a.lift < 0.02) this.hang = null;
+    return a.rig.group.position.y;
+  }
+  private swingLimbs(a: Agent, dt: number) {
+    const h = this.hang; if (!h) return;
+    const { ax = 0, af = 0 } = h as { ax?: number; af?: number };
+    // axes du chat : il nous fait face, sa droite locale suit celle de l'écran et son avant vient vers nous
+    dangleCat(a.rig, h.d, Math.min(dt, 0.04), ax / 9, -af / 9, h.ph, h.th, Math.min(1, a.lift));
+  }
+  /** Point sous le doigt, à la hauteur où l'on tient la nuque. */
+  private holdPoint(e: { clientX: number; clientY: number }): THREE.Vector3 | null { return this.ground3(e, HOLD_Y); }
 
   // ---------- interaction ----------
   private ndc(e: PointerEvent) {
@@ -1464,8 +1505,9 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd || this.held) return;
     this.heldFrom = this.roomAt(pd.a.x, pd.a.z); this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined; pd.a.need = undefined;
-    const h0 = this.ground3({ clientX: pd.x, clientY: pd.y }, HOLD_Y);
-    this.grabOff = h0 ? { x: pd.a.x - h0.x, z: pd.a.z - h0.z } : { x: 0, z: 0 };
+    const h0 = this.holdPoint({ clientX: pd.x, clientY: pd.y }) ?? new THREE.Vector3(pd.a.x, HOLD_Y, pd.a.z);
+    this.hang = { a: pd.a, p: h0.clone(), prev: h0.clone(), vel: new THREE.Vector3(), th: 0, om: 0, ph: 0, op: 0, d: newDangle() };
+    this.moveHeld(h0);
     this.controls.enabled = false;
     try { this.renderer.domElement.setPointerCapture(pointerId); } catch { /* ignore */ }
     meow(pd.a.pitch);
@@ -1495,10 +1537,14 @@ export class Garden3D {
     const pd = this.pending;
     if (!pd) return;
     if (!this.held) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) > 10) { clearTimeout(this.holdTimer); this.pending = null; } return; }
-    // le chat garde, par rapport au doigt, la position qu'il avait au moment où on l'a saisi
-    const h = this.ground3(e, HOLD_Y);
-    const p = h && { x: h.x + this.grabOff.x, z: h.z + this.grabOff.z };
-    if (p && this.inGarden(p.x - 0.14, p.z) && this.inGarden(p.x + 0.14, p.z) && this.inGarden(p.x, p.z - 0.14) && this.inGarden(p.x, p.z + 0.14)) { this.held.x = p.x; this.held.z = p.z; }
+    // la nuque reste sous le doigt
+    const h = this.holdPoint(e);
+    if (h) { this.hang?.p.copy(h); this.moveHeld(h); }
+  }
+  /** Là où le chat retombera si on le lâche : sous la main, tant que c'est dans le terrain. */
+  private moveHeld(p: THREE.Vector3) {
+    const a = this.held; if (!a) return;
+    if (this.inGarden(p.x - 0.14, p.z) && this.inGarden(p.x + 0.14, p.z) && this.inGarden(p.x, p.z - 0.14) && this.inGarden(p.x, p.z + 0.14)) { a.x = p.x; a.z = p.z; }
   }
   private cancelGrab() {
     clearTimeout(this.holdTimer);
