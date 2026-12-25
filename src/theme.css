@@ -111,3 +111,7 @@ input:focus { border-color:var(--red); }
 .sheet.detail .acts .main { background:var(--red); border-color:var(--ink); box-shadow:var(--drop); }
 .sheet.detail .acts .trash.armed { border-color:var(--ink); box-shadow:var(--drop); }
 .nd i { height:13px; border:2px solid var(--ink); background:#fff; }
+
+/* le bouton central dépasse de la barre : on lui réserve la place pour qu'il ne recouvre rien (le Salon gère la sienne) */
+#app:not(.immersive) main { margin-bottom:30px; }
+.capture { padding-bottom:0; }
