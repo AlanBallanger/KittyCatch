@@ -115,3 +115,21 @@ input:focus { border-color:var(--red); }
 /* le bouton central dépasse de la barre : on lui réserve la place pour qu'il ne recouvre rien (le Salon gère la sienne) */
 #app:not(.immersive) main { margin-bottom:30px; }
 .capture { padding-bottom:0; }
+
+/* succès : plus d'anneaux, des jetons nets et une petite barre de progression posée en bas */
+.tok .face, .tok.big .face { width:100%; height:100%; border:var(--bd); border-radius:18px; background:#fff; filter:none; opacity:1; box-shadow:var(--drop-s); }
+.tok.big .face { border-radius:30px; }
+.tok:not(.got) .face { background:#fff6dc; color:transparent; text-shadow:0 0 0 #b9a48c; }
+.tok.got .face { text-shadow:none; color:inherit; }
+.tok.got.t0 .face { background:linear-gradient(135deg,#f3c49b,#d99a68); } .tok.got.t1 .face { background:linear-gradient(135deg,#f4f7fb,#b9c6d6); }
+.tok.got.t2 .face { background:linear-gradient(135deg,#ffe48a,#ffbd3d); } .tok.got.t3 .face { background:linear-gradient(135deg,#a8f0ff,#d9b8ff 40%,#ffc1e3 70%,#fff3a8); background-size:200% 200%; }
+.tbar { display:block; height:13px; border:2.5px solid var(--ink); border-radius:99px; background:#fff; overflow:hidden; }
+.tbar > i { display:block; height:100%; background:var(--red); }
+.tok .tbar { position:absolute; left:4px; right:4px; bottom:-7px; }
+.tok .tick { position:absolute; right:-6px; top:-6px; width:23px; height:23px; border-radius:50%; background:#5fd38d; border:2.5px solid var(--ink); display:grid; place-items:center; color:#fff; }
+.tok.big .tbar { left:12px; right:12px; bottom:-8px; height:18px; }
+.achgrid { row-gap:18px; }
+.achscore { flex:none; width:92px; display:flex; flex-direction:column; align-items:stretch; gap:6px; text-align:center; }
+.achscore b { font-family:var(--title); font-weight:400; font-size:36px; line-height:1; }
+.achscore small { font-size:16px; }
+.achscore .tbar > i { background:var(--sun); }

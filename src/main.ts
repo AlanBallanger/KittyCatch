@@ -775,7 +775,7 @@ let bgroup = 'Tous';
 const TIER_NAME = ['Bronze', 'Argent', 'Or', 'Holo'];
 /** Médaille : jeton arrondi aux couleurs du rang ; verrouillée, un anneau montre la progression. */
 const medal = (b: (typeof BADGES)[number], ok: boolean, pct: number, big = false) =>
-  `<span class="tok t${b.tier} ${ok ? 'got' : ''} ${big ? 'big' : ''}" style="--p:${ok ? 100 : pct}"><i class="ring"></i><span class="face">${b.icon}</span></span>`;
+  `<span class="tok t${b.tier} ${ok ? 'got' : ''} ${big ? 'big' : ''}" ><span class="face">${b.icon}</span>${ok ? `<i class="tick">${icon('Check', 13, 4)}</i>` : pct > 0 ? `<i class="tbar"><i style="width:${pct}%"></i></i>` : ''}</span>`;
 /** Succès : en-tête avec anneau de progression, « presque là », filtres par thème, grille de médailles ; un toucher ouvre la fiche. */
 function renderBadges(host: HTMLElement) {
   const x = badgeCtx(), have = meta.badges ?? {};
@@ -786,7 +786,7 @@ function renderBadges(host: HTMLElement) {
   const list = rows.filter((r) => bgroup === 'Tous' || r.b.group === bgroup);
   host.innerHTML = `<div class="ach">
     <div class="achhero">
-      <div class="bigring" style="--p:${pct}"><b>${got}</b><small>/ ${rows.length}</small></div>
+      <div class="achscore"><b>${got}<small> / ${rows.length}</small></b><i class="tbar"><i style="width:${pct}%"></i></i></div>
       <div class="achtiers">${tiers.map((n, t) => `<span class="tier t${t}"><i></i><b>${n}</b>${TIER_NAME[t]}</span>`).join('')}</div>
     </div>
     ${near.length ? `<h3 class="achh">Presque là</h3><div class="achnear">${near.map((r) => `<button class="nearc" data-b="${r.b.id}">${medal(r.b, false, r.pct)}<span><b>${r.b.name}</b><em>${r.a} / ${r.goal}</em><i class="nbar"><i style="width:${r.pct}%"></i></i></span></button>`).join('')}</div>` : ''}
