@@ -467,6 +467,18 @@ function renderGarden() {
   // on laisse d'abord l'écran s'afficher, sinon le toucher semble ignoré
   requestAnimationFrame(() => setTimeout(() => { if (host.isConnected) buildGarden(); }, 0));
 }
+/** Peu après l'ouverture de l'appli, on construit le salon hors écran : la première visite est alors rapide. */
+function warmSalon() {
+  if (garden || tab === 'garden') return;
+  const host = document.createElement('div');
+  host.style.cssText = `position:fixed; left:-9999px; top:0; width:${innerWidth}px; height:${innerHeight}px; visibility:hidden;`;
+  document.body.append(host);
+  const none = () => {};
+  try {
+    void new Garden3D({ container: host, home: meta.home, cats: outCats(), house: houseOf(meta), furniture: meta.furniture ?? defaultLayout(), onCat: none, onSelect: none, onFurniture: none,
+      onEvent: none, onCoins: none, onGift: none, onRoom: none, onBuild: () => false, onEat: none, onBowl: none, onRadio: none, onVault: none, onLimit: none, onRemoved: none }).warm().finally(() => host.remove());
+  } catch { host.remove(); }
+}
 function buildGarden() {
   try {
     const arr = arriving; arriving = null;
@@ -1551,6 +1563,7 @@ function sheetSwipe() {
   renderShell();
   sheetSwipe();
   renderScreen();
+  setTimeout(warmSalon, 1200);
   if ('serviceWorker' in navigator && import.meta.env.MODE !== 'single' && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

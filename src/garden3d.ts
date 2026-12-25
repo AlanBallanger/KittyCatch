@@ -1723,9 +1723,21 @@ export class Garden3D {
   debug() { return { rooms: new Set(this.roomOf.values()).size, doors: this.doors.length, home: this.home, cats: [...this.agents.values()].map((a) => ({ x: +a.x.toFixed(2), z: +a.z.toFixed(2), room: this.roomAt(a.x, a.z) })) }; }
   /** Pour les tests : position à l'écran d'un point du sol. */
   screenOf(x: number, z: number) { const v = new THREE.Vector3(x, 0, z).project(this.camera), r = this.renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
+  /** Préparation en coulisses au démarrage : les programmes graphiques sont compilés avant la première visite du salon. */
+  async warm() {
+    cancelAnimationFrame(this.raf); this.ro.disconnect();
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+      // une image pour les ombres et les textures, sauf si le vrai salon a déjà pris le moteur
+      if (this.renderer.domElement.parentElement === this.o.container) { this.renderer.shadowMap.needsUpdate = true; this.renderer.render(this.scene, this.camera); }
+    } catch { /* tant pis : la préparation se fera à la visite */ }
+    this.dispose();
+  }
+
   dispose() {
     cancelAnimationFrame(this.raf); clearTimeout(this.holdTimer); this.ro.disconnect(); this.controls.dispose();
-    this.off.abort(); this.renderer.domElement.remove();
+    this.off.abort();
+    if (this.renderer.domElement.parentElement === this.o.container) this.renderer.domElement.remove();
     // le moteur reste : on libère seulement les formes et les images de cette visite
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh; m.geometry?.dispose?.();
