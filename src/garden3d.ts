@@ -147,6 +147,14 @@ function swallowClick() {
   const tm = setTimeout(off, 450);
 }
 export type BuildTool = 'wall' | 'door' | 'floor' | 'paint';
+/** Le moteur 3D du salon est créé une seule fois : ses programmes graphiques ne sont préparés qu'à la première visite. */
+let shared: THREE.WebGLRenderer | null = null;
+function salonRenderer() {
+  if (shared && !shared.getContext().isContextLost()) return shared;
+  shared = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  shared.debug.checkShaderErrors = false;   // la vérification bloque l'affichage pendant la préparation
+  return shared;
+}
 type UseKind = 'bol' | 'eau' | 'radio' | 'maison';
 const isUsable = (k: Kind): k is UseKind => k === 'bol' || k === 'eau' || k === 'radio' || k === 'maison';
 const USE_COLOR: Record<UseKind, string> = { bol: '#e0899d', eau: '#4f9fb4', radio: '#8f74cf', maison: '#f27d55' };
@@ -281,6 +289,7 @@ export class Garden3D {
   /** écart entre le doigt et le chat au moment de la prise : conservé pendant tout le déplacement */
 
   private frame = 0;
+  private off = new AbortController();
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
   private remCandMat = new THREE.MeshBasicMaterial({ color: '#ff4d3d', transparent: true, opacity: 0.55, depthWrite: false });
@@ -292,12 +301,12 @@ export class Garden3D {
   constructor(o: GardenOpts) {
     this.o = o;
     const w = o.container.clientWidth || 360, h = o.container.clientHeight || 420;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer = salonRenderer();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h);
     this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
     o.container.prepend(this.renderer.domElement);
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
 
     this.camera = new THREE.PerspectiveCamera(55, w / h, 0.05, 160);
     this.hemi = new THREE.HemisphereLight(0xe4f2ff, 0x9fb27a, 1.9); this.scene.add(this.hemi);
@@ -319,10 +328,11 @@ export class Garden3D {
 
     this.syncCats(o.cats, true);
     const el = this.renderer.domElement;
-    el.addEventListener('pointerdown', (e) => this.onDown(e), { capture: true });
-    el.addEventListener('pointermove', (e) => this.onMove(e));
-    el.addEventListener('pointerup', (e) => this.onUp(e));
-    el.addEventListener('pointercancel', (e) => this.onUp(e, true));
+    const signal = this.off.signal;
+    el.addEventListener('pointerdown', (e) => this.onDown(e), { capture: true, signal });
+    el.addEventListener('pointermove', (e) => this.onMove(e), { signal });
+    el.addEventListener('pointerup', (e) => this.onUp(e), { signal });
+    el.addEventListener('pointercancel', (e) => this.onUp(e, true), { signal });
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(o.container);
     this.loop = this.loop.bind(this);
@@ -1715,6 +1725,12 @@ export class Garden3D {
   screenOf(x: number, z: number) { const v = new THREE.Vector3(x, 0, z).project(this.camera), r = this.renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; }
   dispose() {
     cancelAnimationFrame(this.raf); clearTimeout(this.holdTimer); this.ro.disconnect(); this.controls.dispose();
-    this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
+    this.off.abort(); this.renderer.domElement.remove();
+    // le moteur reste : on libère seulement les formes et les images de cette visite
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh; m.geometry?.dispose?.();
+      for (const x of m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []) (x as THREE.MeshStandardMaterial).map?.dispose();
+    });
+    this.sun.shadow.dispose(); this.renderer.renderLists.dispose();
   }
 }

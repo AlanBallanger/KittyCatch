@@ -99,6 +99,23 @@ const trashIcon = icon('Trash2', 24, 2.2);
 const shareIcon = icon('Share2', 24, 2.2);
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
+/** Portraits pas encore calculés : l'écran s'affiche d'abord, puis ils sont rendus un par un. */
+const thumbQueue: { id: number; args: Parameters<typeof catThumb> }[] = [];
+let thumbSeq = 0, thumbBusy = false;
+function nextThumb() {
+  const job = thumbQueue.shift(); if (!job) { thumbBusy = false; return; }
+  const img = document.querySelector<HTMLImageElement>(`img[data-thumb="${job.id}"]`);
+  if (img) { const u = catThumb(...job.args); if (u) { img.src = u; img.removeAttribute('data-thumb'); img.classList.remove('wait'); } }
+  setTimeout(nextThumb, img ? 16 : 0);
+}
+function laterImg(hex: string, eyes: string, silhouette = false, traits?: Traits) {
+  const args: Parameters<typeof catThumb> = [hex, eyes, { silhouette, traits, noBase: false, crop: false, yaw: 0 }];
+  const ready = catThumb(args[0], args[1], { ...args[2], cachedOnly: true });
+  if (ready) return `<img class="cat3" src="${ready}" alt="" />`;
+  thumbQueue.push({ id: ++thumbSeq, args });
+  if (!thumbBusy) { thumbBusy = true; requestAnimationFrame(() => setTimeout(nextThumb, 0)); }
+  return `<img class="cat3 wait" data-thumb="${thumbSeq}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" />`;
+}
 const catImg = (hex: string, eyes: string, size?: number, silhouette = false, traits?: Traits, noBase = false, crop = false, yaw = 0) => {
   const u = catThumb(hex, eyes, { silhouette, traits, noBase, crop, yaw });
   return u ? `<img class="cat3" src="${u}" alt=""${size && !crop ? ` width="${size}" height="${size}"` : ''} />` : catSVG(hex, eyes, { size });
@@ -445,6 +462,12 @@ function renderGarden() {
       <div class="sidetabs" id="gside"></div>
       <div class="panel" id="gpanel"></div>
     </section>`;
+  const host = $('#g3d');
+  host.innerHTML = '<div class="loading" role="status" aria-label="Chargement"><i></i></div>';
+  // on laisse d'abord l'écran s'afficher, sinon le toucher semble ignoré
+  requestAnimationFrame(() => setTimeout(() => { if (host.isConnected) buildGarden(); }, 0));
+}
+function buildGarden() {
   try {
     const arr = arriving; arriving = null;
     setTimeout(questNudge, 4000);
@@ -463,6 +486,7 @@ function renderGarden() {
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
+  $('#g3d .loading')?.remove();
   if (garden && location.search.includes('dbg')) Object.assign(window, { __g: garden, __detail: openDetail, __cats: () => cats });
   syncRadios(); pushVault(); if (garden) roomMusic(garden.radioOf(garden.currentRoom()) ?? '');
   pushNeeds(); updateGardenPanel();
@@ -672,7 +696,7 @@ function renderCollection(host: HTMLElement) {
       <div class="dex">${FAMILIES.map((f, i) => {
         const l = by.get(f.id) ?? [];
         const rep = l[l.length - 1];
-        const art = rep ? catImg(rep.hex, rep.eyes, undefined, false, traitsOf(rep)) : catImg(f.hex, '#cccccc', undefined, true);
+        const art = rep ? laterImg(rep.hex, rep.eyes, false, traitsOf(rep)) : laterImg(f.hex, '#cccccc', true);
         return `<button class="dcard ${rep ? '' : 'locked'}" data-f="${f.id}" style="--c:${mix(f.hex, '#fff7ec', 0.72)};--r:${rot[i]}deg" ${rep ? '' : 'disabled'}>
           <span class="no">${String(i + 1).padStart(2, '0')}</span>
           ${rep ? `<span class="n">${l.length}</span>` : lock}
@@ -818,7 +842,7 @@ function openFamily(fid: string) {
     <h2 class="fh"><i style="background:${f.hex}"></i>${f.label} <small>${list.length}</small></h2>
     <div class="grid">${list.map((c) => `
       <button class="card" data-id="${c.id}" style="--c:${mix(c.hex, '#fff7ec', 0.7)}">
-        <span class="no">${pad(c.num)}</span><div class="stage">${catImg(c.hex, c.eyes, undefined, false, traitsOf(c))}</div>
+        <span class="no">${pad(c.num)}</span><div class="stage">${laterImg(c.hex, c.eyes, false, traitsOf(c))}</div>
         <b>${esc(c.name)}</b>
       </button>`).join('')}</div>
   </div></div>`;

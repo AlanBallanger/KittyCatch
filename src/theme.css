@@ -133,3 +133,9 @@ input:focus { border-color:var(--red); }
 .achscore b { font-family:var(--title); font-weight:400; font-size:36px; line-height:1; }
 .achscore small { font-size:16px; }
 .achscore .tbar > i { background:var(--sun); }
+
+/* attentes : portraits et salon arrivent juste après l'écran */
+img.cat3.wait { opacity:0; }
+.stage3d .loading { position:absolute; inset:0; display:grid; place-items:center; background:var(--bg); }
+.stage3d .loading i { width:44px; height:44px; border-radius:50%; border:6px solid var(--ink); border-top-color:var(--red); animation:spin .8s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }

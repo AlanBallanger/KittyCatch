@@ -453,6 +453,10 @@ export function dangleCat(r: CatRig, s: Dangle, dt: number, ax: number, az: numb
 const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
+/** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
+const STORE = 'thumb1:';
+const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
+const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
 /** Petite ombre douce sous le chat (plus de socle). */
 function softShadow(): THREE.Mesh {
@@ -464,15 +468,16 @@ function softShadow(): THREE.Mesh {
 }
 
 /** Image (data URL) d'un chat 3D (sans socle, avec une ombre douce) ; null si WebGL est indisponible. */
-export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean; size?: number; crop?: boolean; yaw?: number } = {}): string | null {
+export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean; traits?: Traits; noBase?: boolean; size?: number; crop?: boolean; yaw?: number; cachedOnly?: boolean } = {}): string | null {
   const key = `${opts.yaw ? 'y' + opts.yaw + '|' : ''}${(opts.traits?.acc ?? []).join('+')}|${opts.traits?.pelage ? opts.traits.pelage.kind + opts.traits.pelage.colors.join('') + '|' : ''}${opts.crop ? 'c|' : ''}${opts.size ? opts.size + '|' : ''}${opts.noBase ? 'nb|' : ''}${hex}|${eyes}|${opts.silhouette ? 1 : 0}|${opts.traits?.coat ?? ''}|${opts.traits?.face ?? ''}|${opts.traits?.body ?? ''}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
+  const hit = cache.get(key) ?? stored(key);
+  if (hit) { cache.set(key, hit); return hit; }
+  if (opts.cachedOnly) return null;
   if (tr === undefined) {
     try {
       const canvas = document.createElement('canvas');
       tr = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
-      tr.setSize(SIZE, SIZE, false); tr.setPixelRatio(1); tr.setClearColor(0x000000, 0);
+      tr.setSize(SIZE, SIZE, false); tr.setPixelRatio(1); tr.setClearColor(0x000000, 0); tr.debug.checkShaderErrors = false;
     } catch { tr = null; }
   }
   if (!tr) return null;
@@ -503,7 +508,7 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   }
   if (opts.size) tr.setSize(SIZE, SIZE, false);
   scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); } });
-  cache.set(key, url);
+  cache.set(key, url); keep(key, url);
   return url;
 }
 
