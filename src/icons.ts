@@ -1,8 +1,8 @@
 // Icônes génériques : bibliothèque Lucide (seules celles utilisées sont embarquées).
-import { Palette, Shapes, Eye, Crown, Maximize2, BrickWall, DoorOpen, LayoutGrid, PaintRoller, Undo2, Redo2, Check, Trash2, RotateCw, Share2, House, Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Repeat1, Volume2, Lock, Dices, Images, Settings, X, ArrowDownWideNarrow, ArrowUpWideNarrow } from 'lucide';
+import { Palette, Shapes, Eye, Crown, Maximize2, BrickWall, DoorOpen, LayoutGrid, PaintRoller, Undo2, Redo2, Check, Trash2, RotateCw, Share2, House, Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Repeat1, Volume2, Lock, Dices, Images, Settings, X, ArrowDownWideNarrow, ArrowUpWideNarrow, WandSparkles, Pencil } from 'lucide';
 
 type Node = [string, Record<string, string | number>][];
-const LIB = { Palette, Shapes, Eye, Crown, Maximize2, BrickWall, DoorOpen, LayoutGrid, PaintRoller, Undo2, Redo2, Check, Trash2, RotateCw, Share2, House, Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Repeat1, Volume2, Lock, Dices, Images, Settings, X, ArrowDownWideNarrow, ArrowUpWideNarrow } as unknown as Record<string, Node>;
+const LIB = { Palette, Shapes, Eye, Crown, Maximize2, BrickWall, DoorOpen, LayoutGrid, PaintRoller, Undo2, Redo2, Check, Trash2, RotateCw, Share2, House, Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Repeat1, Volume2, Lock, Dices, Images, Settings, X, ArrowDownWideNarrow, ArrowUpWideNarrow, WandSparkles, Pencil } as unknown as Record<string, Node>;
 export type IconName = keyof typeof LIB;
 
 /** SVG d'une icône Lucide : trait de la couleur du texte, taille et épaisseur au choix. */
