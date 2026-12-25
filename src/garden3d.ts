@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCat, animateCat, dangleCat, newDangle, type CatRig, type Act, type Dangle } from './cat3d';
 import { meow, unlockAudio } from './meow';
 import { ambience, clockText, isNight } from './daycycle';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 import { LOW, SEEK } from './needs';
@@ -68,27 +69,22 @@ export const cellCost = (extra: number) => 20 + 10 * Math.floor(extra / 10);
 export const totalCost = (extra: number, n: number) => { let s = 0; for (let i = 0; i < n; i++) s += cellCost(extra + i); return s; };
 
 let parquet: THREE.CanvasTexture | null = null;
-/** Parquet : lames de 20 cm, décalées d'une rangée à l'autre, tons de bois légèrement variés. */
+/** Parquet : larges lames aux bouts arrondis, tons de bois chauds. */
 function parquetTexture(): THREE.CanvasTexture {
   if (parquet) return parquet;
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d')!, rows = 5, ph = S / rows;
-  const r = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-  g.fillStyle = '#c99a62'; g.fillRect(0, 0, S, S);
+  const g = c.getContext('2d')!, rows = 4, ph = S / rows, cols = ['#e9b47b', '#e2a96f', '#ecbc84', '#e5ae74'];
+  g.fillStyle = '#cf9a66'; g.fillRect(0, 0, S, S);
   for (let row = 0; row < rows; row++) {
-    let x = -((row * 83) % 150), i = 0;
-    while (x < S) {
-      const len = 110 + Math.floor(r(row * 31 + i) * 70);
-      g.fillStyle = `hsl(${30 + r(row * 7 + i + 3) * 5}, ${46 + r(row + i) * 8}%, ${57 + r(row * 13 + i * 5) * 8}%)`;
-      g.fillRect(x, row * ph, len, ph);
-      g.fillStyle = 'rgba(95,58,28,0.34)'; g.fillRect(x, row * ph, 1.5, ph); // joint de bout
-      g.fillStyle = 'rgba(255,235,200,0.10)'; g.fillRect(x + 2, row * ph + ph * (0.3 + r(row * 5 + i) * 0.4), len - 4, 1.2); // veine
-      x += len; i++;
+    const cut = [40, 168, 104, 224][row];   // une longue lame par rangée, raccord parfait d'une case à l'autre
+    for (let x = cut - S; x < S; x += S) {
+      g.fillStyle = cols[row]; g.beginPath(); g.roundRect(x + 1, row * ph + 1, S - 2, ph - 2, 8); g.fill();
+      g.strokeStyle = 'rgba(150,90,45,.18)'; g.lineWidth = 2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x + 40, row * ph + ph * 0.62); g.quadraticCurveTo(x + 110, row * ph + ph * 0.42, x + 190, row * ph + ph * 0.56); g.stroke();
     }
-    g.fillStyle = 'rgba(95,58,28,0.34)'; g.fillRect(0, row * ph, S, 1.5); // joint long
   }
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return (parquet = t);
 }
 const texCache = new Map<string, THREE.CanvasTexture>();
@@ -117,6 +113,30 @@ const kitchenTiles = () => canvasTex('ktiles', 128, 140, (g) => {
   for (let x = 0; x <= 128; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 140); g.stroke(); }
   for (let y = 140; y >= 0; y -= 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
 });
+/** Papier peint à petites fleurs ; il prend la couleur de la peinture choisie. */
+const wallpaper = () => {
+  const t = canvasTex('paper', 256, 256, (g) => {
+    g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, 256, 256);
+    for (const [x, y] of [[64, 64], [192, 192]]) {
+      g.fillStyle = '#ffffff'; for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; g.beginPath(); g.arc(x + Math.cos(a) * 15, y + Math.sin(a) * 15, 12, 0, 7); g.fill(); }
+      g.fillStyle = '#ffe28a'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill();
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 3); return t;
+};
+/** Lambris : lames verticales sous la moulure. */
+const boards = () => canvasTex('boards', 128, 128, (g) => {
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#dcd3c6'; for (let x = 0; x < 128; x += 32) g.fillRect(x, 0, 3, 128);
+});
+/** Pelouse à petits motifs en triangle. */
+const lawnTexture = () => {
+  const t = canvasTex('lawn', 256, 256, (g) => {
+    g.fillStyle = '#93d474'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#89cc6b';
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const px = x * 32 + (y % 2) * 16, py = y * 32; g.beginPath(); g.moveTo(px + 6, py + 24); g.lineTo(px + 16, py + 7); g.lineTo(px + 26, py + 24); g.closePath(); g.fill(); }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 40); return t;
+};
 const floorTexture = (f: string) => (f === 'carrelage' ? kitchenFloor() : f === 'moquette' ? bedroomFloor() : parquetTexture());
 /** Le « clic » que le navigateur envoie juste après un toucher tomberait sur le fond de la fenêtre qui vient de s'ouvrir
  *  et la refermerait aussitôt (sauf si le doigt était sous la fenêtre) : on l'avale. */
@@ -130,7 +150,6 @@ export type BuildTool = 'wall' | 'door' | 'floor' | 'paint';
 type UseKind = 'bol' | 'eau' | 'radio' | 'maison';
 const isUsable = (k: Kind): k is UseKind => k === 'bol' || k === 'eau' || k === 'radio' || k === 'maison';
 const USE_COLOR: Record<UseKind, string> = { bol: '#e0899d', eau: '#4f9fb4', radio: '#8f74cf', maison: '#f27d55' };
-const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 1 });
 
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
@@ -261,6 +280,7 @@ export class Garden3D {
   private hang: { a: Agent; p: THREE.Vector3; prev: THREE.Vector3; vel: THREE.Vector3; th: number; om: number; ph: number; op: number; d: Dangle } | null = null;
   /** écart entre le doigt et le chat au moment de la prise : conservé pendant tout le déplacement */
 
+  private frame = 0;
   private surfs: { x0: number; x1: number; z0: number; z1: number; h: number }[] = [];
   private candMat = new THREE.MeshBasicMaterial({ color: '#4fb6f0', transparent: true, opacity: 0.5, depthWrite: false });
   private remCandMat = new THREE.MeshBasicMaterial({ color: '#ff4d3d', transparent: true, opacity: 0.55, depthWrite: false });
@@ -277,10 +297,12 @@ export class Garden3D {
     this.renderer.setSize(w, h);
     this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
     o.container.prepend(this.renderer.domElement);
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; this.renderer.shadowMap.autoUpdate = false;
 
     this.camera = new THREE.PerspectiveCamera(55, w / h, 0.05, 160);
     this.hemi = new THREE.HemisphereLight(0xe4f2ff, 0x9fb27a, 1.9); this.scene.add(this.hemi);
-    const sun = new THREE.DirectionalLight(0xfff1d8, 2.3); sun.position.set(6, 12, 4); this.scene.add(sun); this.sun = sun;
+    const sun = new THREE.DirectionalLight(0xfff1d8, 2.3); sun.position.set(6, 12, 4); this.scene.add(sun, sun.target); this.sun = sun;
+    sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 4; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
     this.scene.add(this.ground, this.decor, this.overlay, this.furn, this.fOverlay);
     this.items = o.furniture.map((p) => ({ ...p }));
 
@@ -468,26 +490,29 @@ export class Garden3D {
     byFloor.forEach((list, f) => {
       const floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.12, 1), new THREE.MeshStandardMaterial({ map: floorTexture(f), flatShading: !look.ac, roughness: 0.75 }), list.length);
       list.forEach(([x, z], i) => { m4.makeTranslation(x + 0.5, -0.06, z + 0.5); floor.setMatrixAt(i, m4); });
+      floor.receiveShadow = true;
       this.ground.add(floor); this.hit.push(floor);
     });
-    const plinth = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.5, 1), mat('#8f6a42'), cells.length);
-    cells.forEach(([x, z], i) => { m4.makeTranslation(x + 0.5, -0.37, z + 0.5); plinth.setMatrixAt(i, m4); });
+    const plinth = new THREE.InstancedMesh(new RoundedBoxGeometry(1.14, 0.12, 1.14, 3, 0.05), new THREE.MeshStandardMaterial({ color: '#b97b4c', roughness: 0.9 }), cells.length);
+    cells.forEach(([x, z], i) => { m4.makeTranslation(x + 0.5, -0.085, z + 0.5); plinth.setMatrixAt(i, m4); });
     this.ground.add(plinth);
+    this.buildOutside(cells);
 
     // murs extérieurs visibles uniquement de l'intérieur (face avant seule) : vus de dehors ils disparaissent.
     // Entre deux pièces : une petite cloison (hauteur du soubassement) avec une porte.
     const H = 2.6, LO = 1.1;
     const lo: Record<string, THREE.Material> = {}, hi: Record<string, THREE.Material> = {};
     Object.keys(PAINTS).forEach((r) => {
-      lo[r] = new THREE.MeshStandardMaterial({ color: PAINTS[r].c[0], roughness: 1, flatShading: !look.ac, ...(r === 'blanc' ? { map: kitchenTiles() } : {}) });
-      hi[r] = new THREE.MeshStandardMaterial({ color: PAINTS[r].c[1], roughness: 1, flatShading: !look.ac });
+      lo[r] = new THREE.MeshStandardMaterial({ color: PAINTS[r].c[0], roughness: 1, map: r === 'blanc' ? kitchenTiles() : boards(), emissive: PAINTS[r].c[0], emissiveIntensity: 0.27 });
+      hi[r] = new THREE.MeshStandardMaterial({ color: PAINTS[r].c[1], roughness: 1, ...(r === 'blanc' ? {} : { map: wallpaper() }), emissive: PAINTS[r].c[1], emissiveIntensity: 0.27 });
     });
-    const trim = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
+    const trim = new THREE.MeshStandardMaterial({ color: '#fff6e4', roughness: 1 });
+    const timber = new THREE.MeshStandardMaterial({ color: '#c98a58', roughness: 0.9 });
     const plane = (h: number, m: THREE.Material, px: number, py: number, pz: number, ry: number, inX: number, inZ: number, off: number, hits: boolean) => {
       const o = new THREE.Mesh(new THREE.PlaneGeometry(1, h), m);
-      o.position.set(px + inX * off, py, pz + inZ * off); o.rotation.y = ry; this.decor.add(o); if (hits) this.hit.push(o);
+      o.position.set(px + inX * off, py, pz + inZ * off); o.rotation.y = ry; o.receiveShadow = true; this.decor.add(o); if (hits) this.hit.push(o);
     };
-    const solid = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = trim) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); this.decor.add(o); };
+    const solid = (w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material = trim) => { const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.45), m); o.position.set(x, y, z); o.receiveShadow = true; this.decor.add(o); };
     cells.forEach(([x, z]) => {
       const k = key(x, z);
       SIDES.forEach(([sd, dx, dz]) => {
@@ -499,23 +524,27 @@ export class Garden3D {
           if (this.doorEdges.has(edge(k, nk))) return;
           plane(LO, lo[r] ?? lo.creme, px, LO / 2, pz, ry, inX, inZ, 0.05, false);
           plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.062, false);
-          if (dx > 0 || dz > 0) solid(dx ? 0.13 : 1.02, 0.06, dx ? 1.02 : 0.13, px, LO + 0.03, pz); // dessus de cloison
+          if (dx > 0 || dz > 0) solid(dx ? 0.14 : 1.04, 0.08, dx ? 1.04 : 0.14, px, LO + 0.03, pz, timber); // dessus de cloison
           return;
         }
         plane(LO, lo[r] ?? lo.creme, px, LO / 2, pz, ry, inX, inZ, 0, true);
         plane(H - LO, hi[r] ?? hi.creme, px, LO + (H - LO) / 2, pz, ry, inX, inZ, 0, true);
-        plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.012, false);
-        plane(0.05, trim, px, LO, pz, ry, inX, inZ, 0.01, false);
+        // boiseries (plinthe, moulure, poutre du haut) : seulement sur les murs qu'on voit de face, les autres gêneraient la vue
+        if (inX * Math.sin(this.az) + inZ * Math.cos(this.az) < -0.01) return;
+        const along = (h: number, t: number, y: number, o: number, len: number) => solid(dx ? t : len, h, dx ? len : t, px + inX * o, y, pz + inZ * o, timber);
+        along(0.14, 0.05, 0.07, 0.015, 1.02);
+        along(0.08, 0.07, LO, 0.02, 1.02);
+        along(0.12, 0.2, H + 0.02, -0.07, 1.16);
       });
     });
     // portes : encadrement blanc, linteau et panneau en bois ouvert contre la cloison, côté nouvelle pièce
-    const wood = new THREE.MeshStandardMaterial({ color: '#c99a62', roughness: 0.9, flatShading: true });
+    const wood = new THREE.MeshStandardMaterial({ color: '#d99f66', roughness: 0.9 });
     this.doors.forEach((d) => {
       const g = new THREE.Group(); g.position.set(d.cx, 0, d.cz); g.rotation.y = d.nx ? (d.nx > 0 ? 0 : Math.PI) : (d.nz > 0 ? -Math.PI / 2 : Math.PI / 2);
-      const box = (w: number, h: number, dd: number, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), trim); o.position.set(x, y, z); g.add(o); };
+      const box = (w: number, h: number, dd: number, x: number, y: number, z: number) => { const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, dd, 3, Math.min(w, h, dd) * 0.45), timber); o.position.set(x, y, z); g.add(o); };
       box(0.14, 2.1, 0.08, 0, 1.05, -0.46); box(0.14, 2.1, 0.08, 0, 1.05, 0.46); box(0.14, 0.1, 1.0, 0, 2.15, 0);
       const leaf = new THREE.Group(); leaf.position.set(0.07, 0, -0.42);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.0, 0.84), wood); panel.position.set(0, 1.01, 0.42);
+      const panel = new THREE.Mesh(new RoundedBoxGeometry(0.06, 2.0, 0.84, 3, 0.028), wood); panel.position.set(0, 1.01, 0.42);
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), trim); knob.position.set(0.04, 1.0, 0.76);
       leaf.add(panel, knob); leaf.rotation.y = Math.PI * 0.42; g.add(leaf); this.decor.add(g);
     });
@@ -529,6 +558,53 @@ export class Garden3D {
       if (!this.cells.has(key(Math.floor(a.x), Math.floor(a.z)))) { const [x, z] = this.freePoint(); a.x = x; a.z = z; a.y = 0; a.perched = false; }   // sa case a été retirée : il réapparaît dans la maison
       this.retarget(a);
     });
+  }
+
+  /** Le jardin autour de la maison : pelouse, arbres et buissons derrière les murs, fleurs partout. */
+  private buildOutside(cells: [number, number][]) {
+    const Y = -0.145, M = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
+    const x0 = Math.min(...cells.map(([x]) => x)), x1 = Math.max(...cells.map(([x]) => x)) + 1;
+    const z0 = Math.min(...cells.map(([, z]) => z)), z1 = Math.max(...cells.map(([, z]) => z)) + 1;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, half = Math.max(x1 - x0, z1 - z0) / 2 + 2.5;
+    // le soleil et la zone d'ombre suivent la taille de la maison
+    this.sun.position.set(cx + 6, 12, cz + 4); this.sun.target.position.set(cx, 0, cz);
+    const sc = this.sun.shadow.camera; sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.far = 40; sc.updateProjectionMatrix();
+
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshStandardMaterial({ map: lawnTexture(), roughness: 1 }));
+    lawn.rotation.x = -Math.PI / 2; lawn.position.set(cx, Y, cz); lawn.receiveShadow = true; this.ground.add(lawn);
+
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const dist = (x: number, z: number) => Math.min(...cells.map(([a, b]) => Math.hypot(Math.max(a - x, 0, x - a - 1), Math.max(b - z, 0, z - b - 1))));
+    const front = (x: number, z: number) => (x - cx) * Math.sin(this.az) + (z - cz) * Math.cos(this.az) > 0.5;
+    const leaf = [M('#5fbb55'), M('#72c862')], trunk = M('#a86a42'), fruit = M('#ff6b57');
+    const ball = new THREE.SphereGeometry(1, 20, 14), stem = new THREE.CylinderGeometry(0.7, 1, 1, 14);
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, sx: number, sy = sx) => {
+      const o = new THREE.Mesh(geo, m); o.position.set(x, Y + y, z); o.scale.set(sx, sy, sx); o.castShadow = true; this.ground.add(o);
+    };
+    // arbres et buissons : répartis tout autour, mais rien de haut entre la caméra et la maison
+    const spots: [number, number][] = [];
+    for (let i = 0; i < 260 && spots.length < 22; i++) {
+      const x = x0 - 6 + rnd() * (x1 - x0 + 12), z = z0 - 8 + rnd() * (z1 - z0 + 13), d = dist(x, z);
+      if (d < 0.8 || spots.some(([a, b]) => Math.hypot(a - x, b - z) < 1.5)) continue;
+      spots.push([x, z]);
+      const k = 0.85 + rnd() * 0.4;
+      if (!front(x, z) && d > 1.1 && rnd() < 0.65) {
+        add(stem, trunk, x, 0.4 * k, z, 0.16 * k, 0.8 * k);
+        for (const [dx, dy, dz, r] of [[0, 1.2, 0, 0.62], [0.4, 0.95, 0.1, 0.4], [-0.4, 0.98, 0.04, 0.44], [0.03, 1.65, 0, 0.4]]) add(ball, leaf[dy > 1.5 ? 1 : 0], x + dx * k, dy * k, z + dz * k, r * k);
+        for (const [dx, dy, dz] of [[0.3, 1.4, 0.49], [-0.45, 1.05, 0.41], [0.51, 0.9, 0.4]]) add(ball, fruit, x + dx * k, dy * k, z + dz * k, 0.09 * k);
+      } else for (const [dx, dz, r] of [[0, 0, 0.3], [0.26, 0.08, 0.2], [-0.23, 0.12, 0.22]]) add(ball, leaf[1], x + dx * k, 0.12 * k, z + dz * k, r * k);
+    }
+    // fleurs : cinq pétales et un cœur, dessinées d'un seul coup
+    const tints = ['#fff6e4', '#ff8fb0', '#ffd666', '#c9a8ff'].map((c) => new THREE.Color(c)), N = 110, v = new THREE.Object3D();
+    const petals = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 10, 8), M('#ffffff'), N * 5), hearts = new THREE.InstancedMesh(new THREE.SphereGeometry(0.034, 10, 8), M('#ffb22e'), N);
+    let n = 0;
+    for (let i = 0; i < 600 && n < N; i++) {
+      const x = x0 - 6 + rnd() * (x1 - x0 + 12), z = z0 - 8 + rnd() * (z1 - z0 + 14);
+      if (dist(x, z) < 0.3) continue;
+      for (let k = 0; k < 5; k++) { v.position.set(x + Math.cos(k * 1.2566) * 0.052, Y + 0.03, z + Math.sin(k * 1.2566) * 0.052); v.updateMatrix(); petals.setMatrixAt(n * 5 + k, v.matrix); petals.setColorAt(n * 5 + k, tints[n % 4]); }
+      v.position.set(x, Y + 0.055, z); v.updateMatrix(); hearts.setMatrixAt(n, v.matrix); n++;
+    }
+    petals.count = n * 5; hearts.count = n; this.ground.add(petals, hearts);
   }
 
   /** Enseigne en bois avec le nom du salon, sur le mur du fond (à gauche, au-dessus de la bibliothèque). */
@@ -611,6 +687,7 @@ export class Garden3D {
     this.items.forEach((p) => {
       const g = buildFurniture(p.k);
       g.position.set(p.gx * GRID, 0, p.gz * GRID); g.rotation.y = (p.rot * Math.PI) / 2; g.userData.fid = p.id;
+      if (p.k !== 'fenetre') g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = p.k !== 'tapis'; o.receiveShadow = true; } });
       this.furn.add(g); this.fMap.set(p.id, g);
       // les lampadaires éclairent la nuit (3 au plus, pour rester fluide sur petit téléphone)
       const LIGHT: Partial<Record<Kind, { y: number; x: number; dist: number; gain: number }>> = {
@@ -1628,6 +1705,7 @@ export class Garden3D {
     // pièce au centre de l'écran : prévenir quand elle change (le catalogue d'« Agencer » en dépend)
     const cr = this.nearestRoom(t.x, t.z);
     if (cr !== this.lastRoom) { this.lastRoom = cr; this.o.onRoom?.(cr); }
+    if (this.frame++ % 6 === 0) this.renderer.shadowMap.needsUpdate = true;   // seuls les murs et les meubles font de l'ombre : inutile à chaque image
     this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.loop);
   }
