@@ -1182,9 +1182,10 @@ function openPerso(id: string) {
   const c = cats.find((x) => x.id === id); if (!c) return;
   const m = $('#modal'); let slot = 0;
   const pel = (): Pelage => c.pelage ?? { colors: [c.hex, '#f4f1ea', '#2b2730'], shares: [1], kind: 'unie' };
-  const save = async () => { await db.putCat(c); };
-  const live = liveCat(c.hex, c.eyes, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined });
-  const stage = () => live ? '' : catImg(c.hex, c.eyes, undefined, false, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined }, false, true);
+  const look = () => ({ ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined });
+  const live = liveCat(c.hex, c.eyes, look());
+  const stage = () => live ? '' : catImg(c.hex, c.eyes, undefined, false, look(), false, true);
+  const save = async () => { live?.set(c.hex, c.eyes, look()); await db.putCat(c); };   // tout changement se voit aussitôt
   const draw = () => {
     const p = pel(), owned = new Set(meta.accOwned ?? []), worn = new Set(c.acc ?? []);
     let body = '';
@@ -1207,7 +1208,6 @@ function openPerso(id: string) {
       <div class="dbar"><button class="done" id="pdone" aria-label="Terminé">${icon('Check', 26, 3.2)}</button></div>
     </div></div>`;
     if (live) $('#pimg').appendChild(live.el);
-    const refresh = () => { if (live) live.set(c.hex, c.eyes, { ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined }); else $('#pimg').innerHTML = stage(); };
     m.querySelectorAll<HTMLButtonElement>('[data-pt]').forEach((b) => b.addEventListener('click', () => { pTab = b.dataset.pt as PTab; draw(); }));
     $('#pdone').addEventListener('click', () => { m.innerHTML = ''; openDetail(id); });
     m.querySelectorAll<HTMLButtonElement>('[data-pat]').forEach((b) => b.addEventListener('click', async () => {
@@ -1222,7 +1222,7 @@ function openPerso(id: string) {
       await save(); draw();
     }));
     m.querySelectorAll<HTMLButtonElement>('[data-eye]').forEach((b) => b.addEventListener('click', async () => { c.eyes = b.dataset.eye!; await save(); draw(); }));
-    if (pTab === 'style') bindPicker($('#pbody'), async (v) => { c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body; await save(); refresh(); });
+    if (pTab === 'style') bindPicker($('#pbody'), async (v) => { c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body; await save(); if (!live) $('#pimg').innerHTML = stage(); });
     m.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => b.addEventListener('click', async () => {
       const a = accOf(b.dataset.acc!)!; let own = [...(meta.accOwned ?? [])];
       if (!own.includes(a.id)) {
