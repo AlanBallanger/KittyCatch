@@ -2,7 +2,7 @@ import './style.css';
 import './theme.css';
 import { catSVG, randomEyes } from './cat';
 import { icon } from './icons';
-import { catThumb, liveCat, ACCS, accOf, type AccSlot, type Coat, type Face, type Body, type Traits } from './cat3d';
+import { catThumb, liveCat, ACCS, accOf, type Coat, type Face, type Body, type Traits } from './cat3d';
 import { Garden3D, totalCost, type Gift, type BuildTool } from './garden3d';
 import { houseOf, FLOORS, PAINTS, ownedStyles, totalArea, capacity, CAT_SPACE, bought, type House } from './rooms';
 import { CATALOG, PRICE, defaultLayout, type Placed, type Kind } from './furniture';
@@ -97,7 +97,7 @@ function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; 
 }
 const trashIcon = icon('Trash2', 24, 2.2);
 const shareIcon = icon('Share2', 24, 2.2);
-const pad = (n: number) => String(n).padStart(3, '0');
+const pad = (n: number) => String(n);
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
 /** Portraits pas encore calculés : l'écran s'affiche d'abord, puis ils sont rendus un par un. */
 const thumbQueue: { id: number; args: Parameters<typeof catThumb> }[] = [];
@@ -108,8 +108,9 @@ function nextThumb() {
   if (img) { const u = catThumb(...job.args); if (u) { img.src = u; img.removeAttribute('data-thumb'); img.classList.remove('wait'); } }
   setTimeout(nextThumb, img ? 16 : 0);
 }
-function laterImg(hex: string, eyes: string, silhouette = false, traits?: Traits) {
-  const args: Parameters<typeof catThumb> = [hex, eyes, { silhouette, traits, noBase: false, crop: false, yaw: 0 }];
+const TILE = 180;
+function laterImg(hex: string, eyes: string, silhouette = false, traits?: Traits, size?: number) {
+  const args: Parameters<typeof catThumb> = [hex, eyes, { silhouette, traits, noBase: false, crop: false, yaw: 0, size }];
   const ready = catThumb(args[0], args[1], { ...args[2], cachedOnly: true });
   if (ready) return `<img class="cat3" src="${ready}" alt="" />`;
   thumbQueue.push({ id: ++thumbSeq, args });
@@ -624,12 +625,15 @@ function stepHistory(from: { house: House; coins: number }[], to: { house: House
   meta = { ...meta, house: s.house, coins: s.coins }; void db.setMeta(meta);
   garden.setHouse(s.house, undefined, false, true); lastGesture = -1; updateHeader(); sfx('tap', { gain: 0.5 }); updateGardenPanel();
 }
+/** Quitter un menu d'édition : tout est déjà enregistré, on revient simplement en arrière. */
+const BACK = `<button class="back" id="done" aria-label="Retour">${icon('ArrowLeft', 26, 3.2)}</button>`;
 function updateGardenPanel() {
   const p = document.getElementById('gpanel');
   if (!p) return;
 
   const side = document.getElementById('gside');
   p.classList.toggle('lite', !arranging && !expanding);
+  p.classList.toggle('bare', arranging || (expanding && expTool !== 'land'));
   if (side) side.innerHTML = '';
   if (arranging) { // Agencer : onglets d'icônes à droite pour ajouter, boutons-icônes pour pivoter / retirer
     const sel = garden?.selectedFurniture() ?? null;
@@ -640,8 +644,9 @@ function updateGardenPanel() {
       }).join('');
       side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => buyFurniture(b.dataset.add as Kind)));
     }
-    const rotI = icon('RotateCw', 26, 2.4), binI = icon('Trash2', 26, 2.4), okI = icon('Check', 26, 3.2);
-    p.innerHTML = `<div class="row arrow">${sel ? `<button class="opt ico sq" id="rot" aria-label="Pivoter">${rotI}</button><button class="opt ico sq bin" id="rm" aria-label="Retirer">${binI}</button>` : ''}<button class="done" id="done" aria-label="Terminé">${okI}</button></div>`;
+    const rotI = icon('RotateCw', 26, 2.4), binI = icon('Trash2', 26, 2.4);
+    p.innerHTML = `<div class="row arrow backrow">${sel ? `<button class="opt ico sq" id="rot" aria-label="Pivoter">${rotI}</button><button class="opt ico sq bin" id="rm" aria-label="Retirer">${binI}</button><button class="okone" id="keep" aria-label="Valider la place">${icon('Check', 26, 3.4)}</button>` : ''}${BACK}</div>`;
+    document.getElementById('keep')?.addEventListener('click', () => { sfx('place', { gain: 0.6 }); garden?.deselectFurniture(); });
     document.getElementById('rot')?.addEventListener('click', () => garden?.rotateSelected());
     document.getElementById('rm')?.addEventListener('click', () => {
       const it = garden?.selectedFurniture(); if (!it || !garden) return;
@@ -685,8 +690,7 @@ function updateGardenPanel() {
     document.getElementById('redo')?.addEventListener('click', () => stepHistory(redoStack, undoStack));
   };
   if (buildMode) {
-    const okI = icon('Check', 26, 3.2);
-    p.innerHTML = `${toolsRow}<div class="row growrow"><button class="done" id="done" aria-label="Terminé">${okI}</button></div>`;
+    p.innerHTML = `${toolsRow}<div class="row arrow backrow">${BACK}</div>`;
     bindTools();
     document.getElementById('done')!.addEventListener('click', () => { expanding = false; expTool = 'land'; garden?.setExpand(false); updateGardenPanel(); });
     if (side && (expTool === 'floor' || expTool === 'paint')) {
@@ -906,14 +910,17 @@ function openDetail(id: string, backTo?: string) {
   if (!c) return;
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
-    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /><button class="delx" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
+    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg"></span><img class="polaroid" src="${photoUrl(c)}" alt="" /><button class="delx" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
     <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">${icon('Pencil', 20)}</button></div>
-    <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
-    <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k); return `<span class="nd ${k}${v < 0.15 ? ' low' : ''}">${NEED_ICON[k]}<i><b style="width:${Math.round(v * 100)}%"></b></i></span>`; }).join('')}</div>
+    <div class="facts"><span class="fnum">n° ${pad(c.num)}</span><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
+    <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k), pc = Math.round(v * 100); return `<div class="nd ${k}${v < 0.15 ? ' low' : ''}" role="meter" aria-label="${k === 'f' ? 'Faim' : 'Soif'}" aria-valuenow="${pc}"><span class="nic">${NEED_ICON[k]}</span><span class="nv">${pc}<small>%</small></span><i><b style="width:${pc}%"></b></i></div>`; }).join('')}</div>
     <div class="where"><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}" aria-label="Trouvé : ${p.label}">${p.icon}</button>`).join('')}</div></div>
     <div class="acts"><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="main" id="perso" aria-label="Personnaliser">${icon('WandSparkles', 26)}</button></div>
   </div></div>`;
   m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
+  // le chat en vrai 3D : on le fait tourner au doigt ; image fixe si la 3D n'est pas disponible
+  const hero = liveCat(c.hex, c.eyes, traitsOf(c));
+  if (hero) $('#heroimg').appendChild(hero.el); else $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));
   const after = () => {
     m.innerHTML = '';
     if (tab === 'garden') garden?.setCats(outCats()), updateGardenPanel();
@@ -1254,57 +1261,97 @@ const SWATCHES = ['#2b2730', '#6d605b', '#9a9aa0', '#cfc7c0', '#f4f1ea', '#efd6a
 const EYE_COLORS = ['#7ccf6a', '#e0b030', '#5db4ff', '#c97a3a', '#8fbf5a', '#b47be0', '#2fb5a8', '#e8564f'];
 /** Aperçu d'un accessoire : un petit chat 3D qui le porte, recadré (mis en cache par la miniature). */
 const accThumb = (id: string) => { const u = catThumb('#e8c9a0', '#7ccf6a', { traits: { acc: [id] }, crop: true }); return u ? `<img src="${u}" alt="" />` : ''; };
-const SLOT_LABEL: Record<AccSlot, string> = { tete: 'Tête', visage: 'Visage', cou: 'Cou' };
-type PTab = 'robe' | 'style' | 'yeux' | 'acc';
-const PTAB_ICON: Record<PTab, string> = { robe: icon('Palette', 30, 2), style: icon('Shapes', 30, 2), yeux: icon('Eye', 30, 2), acc: icon('Crown', 30, 2) };
-let pTab: PTab = 'robe';
+type PTab = 'acc' | 'robe' | 'poil' | 'tete' | 'corps';
+let pTab: PTab = 'acc';
 function openPerso(id: string) {
   const c = cats.find((x) => x.id === id); if (!c) return;
-  const m = $('#modal'); let slot = 0;
+  const m = $('#modal');
+  let pick: number | 'yeux' | null = null;   // couleur en cours de choix (null : la grille montre la rubrique)
   const pel = (): Pelage => c.pelage ?? { colors: [c.hex, '#f4f1ea', '#2b2730'], shares: [1], kind: 'unie' };
-  const look = () => ({ ...traitsOf(c), pelage: c.pelage && c.pelage.kind !== 'unie' ? c.pelage : undefined });
+  const shown = (p?: Pelage) => (p && p.kind !== 'unie' ? p : undefined);
+  const look = () => ({ ...traitsOf(c), pelage: shown(c.pelage) });
   const live = liveCat(c.hex, c.eyes, look());
   const stage = () => live ? '' : catImg(c.hex, c.eyes, undefined, false, look(), false, true);
   const save = async () => { live?.set(c.hex, c.eyes, look()); await db.putCat(c); };   // tout changement se voit aussitôt
-  const draw = () => {
-    const p = pel(), owned = new Set(meta.accOwned ?? []), worn = new Set(c.acc ?? []);
-    let body = '';
-    if (pTab === 'robe') {
-      const nCol = p.kind === 'ecaille' ? 3 : p.kind === 'unie' ? 1 : 2;
-      body = `<div class="pk">${PATTERNS.map((k) => `<button class="opt ${p.kind === k ? 'on' : ''}" data-pat="${k}">${PATTERN_LABEL[k]}</button>`).join('')}</div>
-        <div class="pslots">${Array.from({ length: nCol }, (_, i) => `<button class="${slot === i ? 'on' : ''}" data-slot="${i}" aria-label="Couleur ${i + 1}"><i style="background:${p.colors[i] ?? '#cccccc'}"></i></button>`).join('')}</div>
-        <div class="psw">${SWATCHES.map((s) => `<button data-sw="${s}" style="background:${s}" aria-label="${s}"></button>`).join('')}</div>`;
-    } else if (pTab === 'style') {
-      body = picker(c.coat ?? 'court', c.face ?? 'ronde', c.body ?? 'moyen', c.hex);
-    } else if (pTab === 'yeux') {
-      body = `<div class="psw eyes">${EYE_COLORS.map((s) => `<button class="${c.eyes === s ? 'on' : ''}" data-eye="${s}" style="background:${s}" aria-label="${s}"></button>`).join('')}</div>`;
-    } else {
-      body = `<div class="pacc">${ACCS.map((a) => `<button class="${worn.has(a.id) ? 'on' : ''} ${owned.has(a.id) ? '' : 'lock'}" data-acc="${a.id}"><span class="ai">${accThumb(a.id)}</span><b>${a.label}</b><small>${worn.has(a.id) ? 'Porté' : owned.has(a.id) ? SLOT_LABEL[a.slot] : `${a.price} ${coinIcon}`}</small></button>`).join('')}</div>`;
+  const withPattern = (k: Pattern): Pelage => { const cur = pel(); return { colors: [...cur.colors, '#f4f1ea', '#2b2730'].slice(0, 3), shares: cur.shares, kind: k }; };
+  /** Une case : ton chat avec l'option essayée. */
+  const tile = (attr: string, label: string, traits: Traits, badge = '') =>
+    `<button class="pt" ${attr} aria-label="${label}">${laterImg(c.hex, c.eyes, false, traits, TILE)}${badge}</button>`;
+  const TABS: [PTab, string, string][] = [['acc', 'Accessoires', icon('Crown', 28, 2)], ['robe', 'Motif', icon('Palette', 28, 2)], ['poil', 'Poil', coatIcon('long', c.hex)], ['tete', 'Tête', faceIcon('ronde')], ['corps', 'Corps', bodyIcon('moyen')]];
+  // La fenêtre est construite une seule fois ; ensuite on ne retouche que ce qui change (sinon elle « saute » à chaque choix).
+  m.innerHTML = `<div class="overlay"><div class="sheet perso">
+    <div class="pstage"><span id="pimg">${stage()}</span><button class="pok" id="pdone" aria-label="Terminé">${icon('Check', 24, 3.4)}</button></div>
+    <input class="pnm" id="pnm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" />
+    <div class="pcols"></div>
+    <div class="pcats">${TABS.map(([t, l, ic]) => `<button data-pt="${t}">${ic}<span>${l}</span></button>`).join('')}</div>
+    <div class="pgrid"></div>
+  </div></div>`;
+  if (live) $('#pimg').appendChild(live.el);
+  const sheet = m.querySelector<HTMLElement>('.sheet')!, cols = sheet.querySelector<HTMLElement>('.pcols')!, grid = sheet.querySelector<HTMLElement>('.pgrid')!;
+  const nCol = () => (pel().kind === 'ecaille' ? 3 : pel().kind === 'unie' ? 1 : 2);
+  /** Les boutons de couleur : leur nombre dépend du motif. */
+  const drawCols = () => {
+    const n = nCol(), want = n + 1;
+    if (cols.children.length !== want) {
+      cols.innerHTML = [...Array.from({ length: n }, (_, i) => [String(i), n === 1 ? 'Robe' : `Robe ${i + 1}`]), ['yeux', 'Yeux']].map(([k, l]) => `<button data-pick="${k}"><i></i>${l}</button>`).join('');
     }
-    m.innerHTML = `<div class="overlay"><div class="sheet perso">
-      <div class="pstage" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="pimg">${stage()}</span><b class="pname">${esc(c.name)}</b></div>
-      <div class="ptabs">${(['robe', 'style', 'yeux', 'acc'] as PTab[]).map((t) => `<button class="${pTab === t ? 'on' : ''}" data-pt="${t}" aria-label="${t}">${PTAB_ICON[t]}</button>`).join('')}</div>
-      <div class="pbody" id="pbody">${body}</div>
-      <div class="dbar"><button class="done" id="pdone" aria-label="Terminé">${icon('Check', 26, 3.2)}</button></div>
-    </div></div>`;
-    if (live) $('#pimg').appendChild(live.el);
-    m.querySelectorAll<HTMLButtonElement>('[data-pt]').forEach((b) => b.addEventListener('click', () => { pTab = b.dataset.pt as PTab; draw(); }));
-    $('#pdone').addEventListener('click', () => { m.innerHTML = ''; openDetail(id); });
-    m.querySelectorAll<HTMLButtonElement>('[data-pat]').forEach((b) => b.addEventListener('click', async () => {
-      const k = b.dataset.pat as Pattern, cur = pel();
-      c.pelage = { colors: [...cur.colors, '#f4f1ea', '#2b2730'].slice(0, 3), shares: cur.shares, kind: k }; slot = 0; await save(); draw();
-    }));
-    m.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach((b) => b.addEventListener('click', () => { slot = +b.dataset.slot!; draw(); }));
-    m.querySelectorAll<HTMLButtonElement>('[data-sw]').forEach((b) => b.addEventListener('click', async () => {
-      const col = b.dataset.sw!, cur = pel(), colors = [...cur.colors]; colors[slot] = col;
+    cols.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      const k = b.dataset.pick!;
+      b.querySelector('i')!.style.background = k === 'yeux' ? c.eyes : pel().colors[+k] ?? '#cccccc';
+      b.classList.toggle('on', String(pick) === k);
+    });
+  };
+  /** La grille n'est refaite que lorsqu'on change de rubrique ou de couleur à choisir. */
+  const drawGrid = () => {
+    const owned = new Set(meta.accOwned ?? []);
+    let body = '';
+    if (pick === 'yeux') body = EYE_COLORS.map((v) => `<button class="sw" data-eye="${v}" style="background:${v}" aria-label="${v}"></button>`).join('');
+    else if (pick !== null) body = SWATCHES.map((v) => `<button class="sw" data-sw="${v}" style="background:${v}" aria-label="${v}"></button>`).join('');
+    else if (pTab === 'robe') body = PATTERNS.map((k) => tile(`data-pat="${k}"`, PATTERN_LABEL[k], { ...look(), pelage: shown(withPattern(k)) })).join('');
+    else if (pTab === 'poil') body = COATS.map(([v, l]) => tile(`data-coat="${v}"`, l, { ...look(), coat: v })).join('');
+    else if (pTab === 'tete') body = FACES.map(([v, l]) => tile(`data-face="${v}"`, l, { ...look(), face: v })).join('');
+    else if (pTab === 'corps') body = BODIES.map(([v, l]) => tile(`data-body="${v}"`, l, { ...look(), body: v })).join('');
+    else body = ACCS.map((a) => tile(`data-acc="${a.id}"`, a.label, { ...look(), acc: [a.id] }, owned.has(a.id) ? '' : `<small>${a.price}${coinIcon}</small>`)).join('');
+    grid.innerHTML = body; grid.scrollTop = 0;
+  };
+  /** Ce qui est sélectionné, sans toucher aux images. */
+  const mark = () => {
+    const p = pel(), worn = new Set(c.acc ?? []), owned = new Set(meta.accOwned ?? []);
+    sheet.querySelectorAll<HTMLButtonElement>('[data-pt]').forEach((b) => b.classList.toggle('on', pick === null && b.dataset.pt === pTab));
+    grid.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      const d = b.dataset;
+      const on = d.sw ? p.colors[pick as number] === d.sw : d.eye ? c.eyes === d.eye : d.pat ? p.kind === d.pat : d.coat ? (c.coat ?? 'court') === d.coat
+        : d.face ? (c.face ?? 'ronde') === d.face : d.body ? (c.body ?? 'moyen') === d.body : worn.has(d.acc!);
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+      if (d.acc && owned.has(d.acc)) b.querySelector('small')?.remove();
+    });
+    drawCols();
+  };
+  const show = () => { if (typeof pick === 'number' && pick >= nCol()) pick = 0; drawGrid(); mark(); };
+  const apply = async () => { mark(); sfx('tap', { gain: 0.5 }); await save(); if (!live) $('#pimg').innerHTML = stage(); };
+  $('#pdone').addEventListener('click', () => { m.innerHTML = ''; openDetail(id); });
+  $<HTMLInputElement>('#pnm').addEventListener('change', async (ev) => {
+    const v = (ev.target as HTMLInputElement).value.trim();
+    if (v && v !== c.name) { c.name = v; await db.putCat(c); void quest([['rename']]); }
+  });
+  sheet.addEventListener('click', async (ev) => {
+    const b = (ev.target as HTMLElement).closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.pt) { pTab = d.pt as PTab; pick = null; show(); }
+    else if (d.pick) { pick = d.pick === 'yeux' ? 'yeux' : Number(d.pick); show(); }
+    else if (d.pat) { c.pelage = withPattern(d.pat as Pattern); await apply(); }
+    else if (d.sw) {
+      const cur = pel(), colors = [...cur.colors], slot = pick as number; colors[slot] = d.sw;
       c.pelage = { ...cur, colors };
-      if (slot === 0) c.hex = col;   // la couleur principale suit (le chat uni n'utilise que celle-là) ; la famille de collection ne change pas
-      await save(); draw();
-    }));
-    m.querySelectorAll<HTMLButtonElement>('[data-eye]').forEach((b) => b.addEventListener('click', async () => { c.eyes = b.dataset.eye!; await save(); draw(); }));
-    if (pTab === 'style') bindPicker($('#pbody'), async (v) => { c.coat = v.coat ?? c.coat; c.face = v.face ?? c.face; c.body = v.body ?? c.body; await save(); if (!live) $('#pimg').innerHTML = stage(); });
-    m.querySelectorAll<HTMLButtonElement>('[data-acc]').forEach((b) => b.addEventListener('click', async () => {
-      const a = accOf(b.dataset.acc!)!; let own = [...(meta.accOwned ?? [])];
+      if (slot === 0) c.hex = d.sw;   // la couleur principale suit (le chat uni n'utilise que celle-là) ; la famille de collection ne change pas
+      await apply();
+    }
+    else if (d.eye) { c.eyes = d.eye; await apply(); }
+    else if (d.coat) { c.coat = d.coat as Coat; await apply(); }
+    else if (d.face) { c.face = d.face as Face; await apply(); }
+    else if (d.body) { c.body = d.body as Body; await apply(); }
+    else if (d.acc) {
+      const a = accOf(d.acc)!; let own = [...(meta.accOwned ?? [])];
       if (!own.includes(a.id)) {
         if (meta.coins < a.price) { toast('Pas assez de Kittycoins.'); return; }
         if (!(await confirmBuy(a.label, a.price, accThumb(a.id)))) return;
@@ -1312,10 +1359,10 @@ function openPerso(id: string) {
       }
       const cur = (c.acc ?? []).filter((x) => accOf(x)?.slot !== a.slot || x === a.id);   // un seul accessoire par emplacement
       c.acc = cur.includes(a.id) ? cur.filter((x) => x !== a.id) : [...cur, a.id];
-      await save(); sfx('tap', { gain: 0.5 }); draw();
-    }));
-  };
-  draw();
+      await apply();
+    }
+  });
+  show();
 }
 
 /** Radios : l'état de chaque pièce qui en a une (créé à la pose), les titres possédés, l'interrupteur « Musique » des réglages. */
@@ -1551,7 +1598,7 @@ function sheetSwipe() {
   document.addEventListener('touchstart', (e) => {
     const t = e.target as HTMLElement, sh = t.closest<HTMLElement>('#modal .sheet');
     s = null;
-    if (!sh || e.touches.length > 1 || t.closest('input[type=range], input[type=search], input:not([type])') || scrolledAbove(t, sh)) return;
+    if (!sh || e.touches.length > 1 || t.closest('input[type=range], input[type=search], input:not([type]), .live3d') || scrolledAbove(t, sh)) return;
     s = { sh, y0: e.touches[0].clientY, y: e.touches[0].clientY, t: performance.now(), v: 0, on: false };
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {

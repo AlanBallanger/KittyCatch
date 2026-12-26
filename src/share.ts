@@ -50,7 +50,7 @@ export async function shareCard(c: ShareInfo): Promise<Blob> {
   g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
   g.fillStyle = INK; g.font = `800 46px ${FONT}`; g.fillText(`Pelage ${c.family}`, x + 74, 882);
   g.fillStyle = SOFT; g.font = `700 40px ${FONT}`;
-  g.fillText(`n° ${String(c.num).padStart(3, '0')}`, x, 960);
+  g.fillText(`n° ${c.num}`, x, 960);
   g.fillText(new Date(c.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }), x, 1014);
   if (c.place) g.fillText(c.place, x, 1068);
 
@@ -69,7 +69,7 @@ export async function shareCat(c: ShareInfo): Promise<'shared' | 'saved' | 'canc
   const blob = await shareCard(c);
   const file = new File([blob], `${c.name.replace(/[^\p{L}\p{N} _-]/gu, '') || 'chat'} KittyCatch.png`, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: c.name, text: `${c.name}, n° ${String(c.num).padStart(3, '0')} de ma collection KittyCatch` }); return 'shared'; }
+    try { await navigator.share({ files: [file], title: c.name, text: `${c.name}, n° ${c.num} de ma collection KittyCatch` }); return 'shared'; }
     catch (e) { if ((e as Error).name === 'AbortError') return 'cancel'; }
   }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });

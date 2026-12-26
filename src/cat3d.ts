@@ -191,9 +191,9 @@ function toes(mat: THREE.Material, rx: number, ry: number, rz: number) {
 export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const coat = tr.coat ?? 'court', face = tr.face ?? 'ronde', long = coat === 'long', nu = coat === 'nu';
   const bd = tr.body ?? 'moyen';
-  const bw = { trapu: 1.13, moyen: 1, fin: 0.87, costaud: 1.2 }[bd];          // largeur du corps
-  const ll = { trapu: 0.8, moyen: 1, fin: 1.3, costaud: 1 }[bd];              // longueur des pattes
-  const pw = { trapu: 1.05, moyen: 1, fin: 0.9, costaud: 1.15 }[bd];          // grosseur des pattes
+  const bw = { trapu: 1.35, moyen: 1, fin: 0.7, costaud: 1.45 }[bd];          // largeur du corps
+  const ll = { trapu: 0.45, moyen: 1, fin: 2.1, costaud: 1.15 }[bd];              // longueur des pattes
+  const pw = { trapu: 1.25, moyen: 1, fin: 0.7, costaud: 1.5 }[bd];          // grosseur des pattes
   const lift = 0.12 * (ll - 1);
   const r = robeOf(hex, tr);
   const baseM = flat(r.base), lightM = flat(r.light);
@@ -206,19 +206,19 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
 
   // corps : une poire bien ronde sous la tête
   const body = new THREE.Group();
-  const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, 0.17, (long ? 0.19 : nu ? 0.15 : 0.17) * (bd === 'costaud' ? 1.12 : 1), 0, 0.2);
+  const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, { trapu: 0.155, moyen: 0.17, fin: 0.19, costaud: 0.19 }[bd], (long ? 0.19 : nu ? 0.15 : 0.17) * { trapu: 1.18, moyen: 1, fin: 0.85, costaud: 1.3 }[bd], 0, 0.2);
   const torso = new THREE.Mesh(blobGeo(bs, 30, 20), flat('#ffffff', bodyTex(r)));
   torso.position.set(0, 0.175 + lift, -0.04); torso.userData.sy = 1; torso;
   body.add(torso); root.add(body);
 
   // tête : très large, avec de grosses joues
-  const hs = face === 'plate' ? shape(0.31, 0.22, 0.215, 0.18) : face === 'triangle' ? shape(0.275, 0.235, 0.245, 0.02, -0.08) : shape(0.3, 0.235, 0.24, 0.13);
+  const hs = face === 'plate' ? shape(0.355, 0.195, 0.2, 0.26) : face === 'triangle' ? shape(0.255, 0.255, 0.235, 0, -0.36) : shape(0.3, 0.235, 0.24, 0.13);
   const head = new THREE.Group(); head.position.set(0, 0.46 + lift, 0.03); head.userData.hy = 0.46 + lift; head.userData.hz = 0.03;
-  if (bd === 'costaud') head.scale.setScalar(1.06);
+  head.scale.setScalar({ trapu: 1.04, moyen: 1, fin: 0.88, costaud: 1.1 }[bd]);
   head.add(new THREE.Mesh(blobGeo(hs, 40, 28), flat('#ffffff', headTex(r, face, nu))));
 
   // oreilles
-  const ek = nu ? 1.45 : face === 'triangle' ? 1.3 : face === 'plate' ? 0.85 : 1;
+  const ek = nu ? 1.45 : face === 'triangle' ? 1.65 : face === 'plate' ? 0.62 : 1;
   for (const s of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(s * hs.rx * 0.58, hs.ry * 0.6, -0.01); g.rotation.z = -s * 0.42;
     const col = r.kind === 'ecaille' ? (s < 0 ? r.m1 : r.m2) : r.base;
@@ -493,7 +493,7 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   }
   if (opts.size) tr.setSize(SIZE, SIZE, false);
   scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); } });
-  cache.set(key, url); keep(key, url);
+  cache.set(key, url); if (!opts.size) keep(key, url);   // les petits essais ne sont pas enregistrés
   return url;
 }
 
@@ -505,6 +505,7 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
 export function liveCat(hex: string, eyes: string, tr: Traits): { el: HTMLElement; set: (hex: string, eyes: string, tr: Traits) => void; dispose: () => void } | null {
   let ren: THREE.WebGLRenderer;
   try { ren = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); } catch { return null; }
+  ren.debug.checkShaderErrors = false;
   const el = document.createElement('div'); el.className = 'live3d'; el.style.cssText = 'position:absolute;inset:0;touch-action:none;cursor:grab';
   ren.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); ren.setClearColor(0x000000, 0); el.appendChild(ren.domElement);
   ren.domElement.style.cssText = 'width:100%;height:100%;display:block';

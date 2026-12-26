@@ -5,7 +5,7 @@ import { buildCat, animateCat, dangleCat, newDangle, type CatRig, type Act, type
 import { meow, unlockAudio } from './meow';
 import { ambience, clockText, isNight } from './daycycle';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { GRID, buildFurniture, footprint, SURF, type Placed, type Kind } from './furniture';
+import { GRID, buildFurniture, setBowlFill, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 import { LOW, SEEK } from './needs';
 import { BASE_SIZE, LIM, key, parse, edge, edgeCells, doorZone, SIDES, PAINTS, type House, type RoomId } from './rooms';
@@ -776,6 +776,8 @@ export class Garden3D {
     this.layout = on; if (on) { this.expand = false; this.buildOn = false; this.selected.clear(); this.buildOverlay(); } else this.selId = null;
     this.buildFOverlay(); this.o.onSelect();
   }
+  /** Valide la place du meuble choisi : il n'est plus sélectionné, on reste dans « Agencer ». */
+  deselectFurniture() { this.selId = null; this.buildFOverlay(); this.o.onSelect(); }
   selectedFurniture(): Placed | null { return this.items.find((p) => p.id === this.selId) ?? null; }
   furnitureCount() { return this.items.length; }
   /** Sélectionne le premier meuble de ce type et centre la caméra dessus. */
@@ -1109,10 +1111,9 @@ export class Garden3D {
   private updateBowlFill() {
     for (const p of this.items) {
       if (p.k !== 'bol' && p.k !== 'eau') continue;
-      const fill = this.fMap.get(p.id)?.getObjectByName('fill') as THREE.Mesh | undefined; if (!fill) continue;
+      const g = this.fMap.get(p.id); if (!g) continue;
       const f = p.k === 'bol', stock = f ? this.bowlStock.f : this.bowlStock.w, cap = f ? this.bowlStock.cf : this.bowlStock.cw;
-      const ratio = Math.max(0, Math.min(1, stock / Math.max(1, cap))), h = (fill.geometry as THREE.CylinderGeometry).parameters.height, k = 0.3 + 0.7 * ratio;
-      fill.visible = stock > 0; fill.scale.y = k; fill.position.y = 0.095 + (h * k) / 2;
+      setBowlFill(g, stock > 0 ? Math.max(0.08, Math.min(1, stock / Math.max(1, cap))) : 0);
     }
   }
   private needTexture(k: 'f' | 'w') {

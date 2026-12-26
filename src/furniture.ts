@@ -90,6 +90,42 @@ function viewTexture() {
   view = new THREE.CanvasTexture(c); view.colorSpace = THREE.SRGBColorSpace; return view;
 }
 
+/** Gamelle vraiment creuse : paroi extérieure, rebord arrondi puis intérieur jusqu'au fond. */
+const bowl = (c: string) => {
+  const pts = [[0.0001, 0], [0.146, 0], [0.162, 0.014], [0.148, 0.088], [0.141, 0.102], [0.13, 0.106], [0.12, 0.099], [0.093, 0.034], [0.078, 0.028], [0.0001, 0.028]].map(([x, y]) => new THREE.Vector2(x, y));
+  const m = mat(c); m.side = THREE.DoubleSide;
+  return new THREE.Mesh(new THREE.LatheGeometry(pts, 40), m);
+};
+/** Petit tas de croquettes, posées du fond vers le haut. */
+function kibbles() {
+  const spots: [number, number, number][] = [];
+  for (const [y, r, n] of [[0.045, 0.078, 14], [0.045, 0.04, 7], [0.045, 0, 1], [0.068, 0.082, 15], [0.068, 0.048, 8], [0.068, 0.013, 3], [0.089, 0.062, 11], [0.089, 0.028, 5], [0.108, 0.036, 6], [0.108, 0, 1], [0.124, 0.01, 2]] as const)
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + y * 90; spots.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+  const m = new THREE.InstancedMesh(new THREE.SphereGeometry(0.019, 8, 6), mat('#ffffff'), spots.length), o = new THREE.Object3D();
+  const tones = ['#a9653a', '#8f522e', '#bd7a46', '#7d4527'].map((c) => new THREE.Color(c));
+  spots.forEach(([x, y, z], i) => {
+    o.position.set(x, y, z); o.rotation.set(i * 2.1, i * 1.3, i * 0.7); o.scale.set(1.12, 0.68, 0.92); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, tones[(i * 7) % 4]);
+  });
+  m.name = 'fill'; m.userData.total = spots.length; return m;
+}
+/** Le rayon de l'eau suit la paroi : elle ne dépasse jamais de la gamelle. */
+function setLevel(m: THREE.Object3D, ratio: number) {
+  const y = 0.044 + 0.044 * ratio, r = 0.093 + ((y - 0.034) / 0.065) * 0.027;
+  m.position.y = y; m.scale.set(r, r, 1);
+}
+function water() {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40), mat('#4fc3f7')); m.rotation.x = -Math.PI / 2; m.name = 'fill';
+  const shine = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.68, 20, 1, 1.9, 1.1), new THREE.MeshBasicMaterial({ color: '#ffffff' })); shine.position.z = 0.01; m.add(shine);
+  setLevel(m, 1); return m;
+}
+/** Montre le contenu d'une gamelle : ratio entre 0 (vide) et 1 (pleine). */
+export function setBowlFill(g: THREE.Object3D, ratio: number) {
+  const f = g.getObjectByName('fill'); if (!f) return;
+  f.visible = ratio > 0;
+  if (f instanceof THREE.InstancedMesh) f.count = Math.ceil(f.userData.total * ratio);
+  else setLevel(f, ratio);
+}
+
 /** Modèle centré sur son emprise, posé sur Y = 0, face vers +Z. */
 export function buildFurniture(k: Kind): THREE.Group {
   const g = new THREE.Group();
@@ -147,13 +183,11 @@ export function buildFurniture(k: Kind): THREE.Group {
       { const shade = puck(0.13, 0.24, 0.28, '#ffe3a1', 0, 1.36, 0); shade.name = 'shade'; const m = shade.material as THREE.MeshStandardMaterial; m.emissive.set('#ffb84d'); m.emissiveIntensity = 0.7;
         g.add(puck(0.14, 0.17, 0.05, '#a86a42', 0, 0, 0), cyl(0.024, 0.024, 1.36, '#a86a42', 12, 0, 0.71, 0), shade, ico(0.035, '#a86a42', 0, 1.67, 0)); }
       break;
-    case 'bol': // gamelle de croquettes : le tas (« fill ») baisse quand elle se vide
-      { g.add(puck(0.13, 0.16, 0.09, '#ff8f7a', 0, 0, 0), puck(0.115, 0.115, 0.012, '#d9695a', 0, 0.084, 0), ring(0.128, 0.018, '#ff8f7a', 0, 0.092, 0));
-        const f = cyl(0.115, 0.125, 0.07, '#8b5a3c', 10, 0, 0.1, 0); f.name = 'fill'; g.add(f); }
+    case 'bol': // gamelle creuse : les croquettes (« fill ») disparaissent une à une
+      g.add(bowl('#ff8f7a'), kibbles());
       break;
-    case 'eau': // gamelle d'eau : la surface (« fill ») descend quand elle se vide
-      { g.add(puck(0.13, 0.16, 0.09, '#6fb7e8', 0, 0, 0), puck(0.115, 0.115, 0.012, '#4a98d6', 0, 0.084, 0), ring(0.128, 0.018, '#6fb7e8', 0, 0.092, 0));
-        const f = cyl(0.122, 0.122, 0.05, '#bfe8f5', 14, 0, 0.1, 0); f.name = 'fill'; g.add(f); }
+    case 'eau': // gamelle creuse : la surface de l'eau (« fill ») descend, toujours sous le rebord
+      g.add(bowl('#6fb7e8'), water());
       break;
     // ---------- cuisine ----------
     case 'frigo':
