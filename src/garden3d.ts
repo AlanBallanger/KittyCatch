@@ -282,6 +282,7 @@ export class Garden3D {
   private ids = new Set<number>();
   private pending: { a: Agent; x: number; y: number } | null = null;
   private holdTimer = 0;
+  private editTap: { x: number; y: number; start: () => void } | null = null;
   private lastTap: { id: string; t: number } | null = null;
   private held: Agent | null = null;
   /** chat tenu (ou qu'on vient de lâcher) : point sous le doigt, vitesse et balancier */
@@ -509,8 +510,10 @@ export class Garden3D {
     this.buildOutside(cells);
 
     // murs extérieurs visibles uniquement de l'intérieur (face avant seule) : vus de dehors ils disparaissent.
-    // Entre deux pièces : une petite cloison (hauteur du soubassement) avec une porte.
-    const H = 2.6, LO = 1.1;
+    // Entre deux pièces : un mur de même hauteur, avec une porte.
+    const H = 2.6, LO = 1.1, DOOR_H = 2.2;
+    const glasses = new Map<THREE.Material, THREE.Material>();
+    const glass = (m: THREE.Material) => { let g = glasses.get(m); if (!g) { g = m.clone(); g.transparent = true; g.opacity = 0.45; g.depthWrite = false; glasses.set(m, g); } return g; };
     const lo: Record<string, THREE.Material> = {}, hi: Record<string, THREE.Material> = {};
     Object.keys(PAINTS).forEach((r) => {
       lo[r] = new THREE.MeshStandardMaterial({ color: PAINTS[r].c[0], roughness: 1, map: r === 'blanc' ? kitchenTiles() : boards(), emissive: PAINTS[r].c[0], emissiveIntensity: 0.27 });
@@ -530,11 +533,15 @@ export class Garden3D {
         if (has && !this.walls.has(edge(k, nk))) return;
         const px = dx === 0 ? x + 0.5 : dx < 0 ? x : x + 1, pz = dz === 0 ? z + 0.5 : dz < 0 ? z : z + 1;
         const ry = dx < 0 ? Math.PI / 2 : dx > 0 ? -Math.PI / 2 : dz < 0 ? 0 : Math.PI, inX = -dx, inZ = -dz;
-        if (has) { // cloison basse entre deux pièces (la porte est dessinée à part)
-          if (this.doorEdges.has(edge(k, nk))) return;
-          plane(LO, lo[r] ?? lo.creme, px, LO / 2, pz, ry, inX, inZ, 0.05, false);
-          plane(0.14, trim, px, 0.07, pz, ry, inX, inZ, 0.062, false);
-          if (dx > 0 || dz > 0) solid(dx ? 0.14 : 1.04, 0.08, dx ? 1.04 : 0.14, px, LO + 0.03, pz, timber); // dessus de cloison
+        if (has) { // mur entre deux cases, à pleine hauteur ; face à la caméra, il est translucide pour ne rien cacher
+          const facing = Math.abs(dx * Math.sin(this.az) + dz * Math.cos(this.az)) > 0.7, see = (m: THREE.Material) => (facing ? glass(m) : m);
+          const top = (dx > 0 || dz > 0) ? () => solid(dx ? 0.14 : 1.04, 0.1, dx ? 1.04 : 0.14, px, H, pz, see(timber)) : null; // dessus du mur
+          top?.();
+          if (this.doorEdges.has(edge(k, nk))) { plane(H - DOOR_H, see(hi[r] ?? hi.creme), px, (H + DOOR_H) / 2, pz, ry, inX, inZ, 0.05, false); return; }
+          plane(LO, see(lo[r] ?? lo.creme), px, LO / 2, pz, ry, inX, inZ, 0.05, false);
+          plane(H - LO, see(hi[r] ?? hi.creme), px, LO + (H - LO) / 2, pz, ry, inX, inZ, 0.05, false);
+          plane(0.14, see(trim), px, 0.07, pz, ry, inX, inZ, 0.062, false);
+          plane(0.08, see(timber), px, LO, pz, ry, inX, inZ, 0.062, false);
           return;
         }
         plane(LO, lo[r] ?? lo.creme, px, LO / 2, pz, ry, inX, inZ, 0, true);
@@ -1516,7 +1523,7 @@ export class Garden3D {
   private onDown(e: PointerEvent) {
     this.ids.add(e.pointerId);
     this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
-    if (this.ids.size > 1) { this.cancelGrab(); return; } // deux doigts : zoom / déplacement de la vue
+    if (this.ids.size > 1) { this.cancelEdit(); this.cancelGrab(); return; } // deux doigts : zoom / déplacement de la vue
     if (this.layout) {
       const id = this.pickFurniture(e);
       if (id) {
@@ -1528,21 +1535,16 @@ export class Garden3D {
       }
       return;
     }
-    if (this.buildOn) {   // on ne prend le doigt que s'il vise quelque chose ; sinon il fait défiler la vue
+    // construction et terrain : un toucher pose un élément, glisser fait défiler la vue,
+    // et il faut garder le doigt appuyé avant de glisser pour en poser plusieurs d'affilée
+    if (this.buildOn) {
       this.buildLast = ''; this.buildMode = null; this.buildGesture++;
-      if (this.buildKey(e)) {
-        this.buildDrag = true; this.controls.enabled = false;
-        try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-        this.buildAt(e);
-      }
+      if (this.buildKey(e)) this.armEdit(e, () => { this.buildDrag = true; this.buildAt(e); });
       return;
     }
     if (this.expand) {
       this.expMode = null; this.expLast = '';
-      if (this.expAt(e)) {
-        this.expDrag = true; this.controls.enabled = false;
-        try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      }
+      this.armEdit(e, () => { if (this.expAt(e)) this.expDrag = true; });
       return;
     }
     if (this.pickLoot(e)) return;
@@ -1562,6 +1564,18 @@ export class Garden3D {
       if (it) this.pendBowl = this.useTarget(it, e);
     }
   }
+  private armEdit(e: PointerEvent, start: () => void) {
+    clearTimeout(this.holdTimer);
+    this.editTap = { x: e.clientX, y: e.clientY, start };
+    this.holdTimer = window.setTimeout(() => {
+      if (!this.editTap) return;
+      this.editTap = null; this.controls.enabled = false;
+      try { this.renderer.domElement.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (navigator.vibrate) navigator.vibrate(15);
+      start();
+    }, 350);
+  }
+  private cancelEdit() { if (this.editTap) { clearTimeout(this.holdTimer); this.editTap = null; } }
   private useTarget(it: Placed, e: PointerEvent) {
     return { k: it.k === 'bol' ? 'f' as const : it.k === 'eau' ? 'w' as const : it.k === 'maison' ? 'v' as const : 'r' as const, room: this.roomAt(it.gx * GRID, it.gz * GRID), x: e.clientX, y: e.clientY, t: performance.now() };
   }
@@ -1608,6 +1622,8 @@ export class Garden3D {
     a.act = 'sit'; a.wait = Math.max(a.wait, 4);
   }
   private onMove(e: PointerEvent) {
+    const et = this.editTap;
+    if (et) { if (Math.hypot(e.clientX - et.x, e.clientY - et.y) > 10) this.cancelEdit(); return; }   // il fait défiler : rien n'est posé
     if (this.expDrag) { if (this.ids.size > 1) { this.expDrag = false; this.controls.enabled = true; } else this.expAt(e); return; }
     if (this.buildDrag) { if (this.ids.size > 1) { this.buildDrag = false; this.controls.enabled = true; } else this.buildAt(e); return; }
     const pf = this.pendF;
@@ -1650,6 +1666,8 @@ export class Garden3D {
   }
   private onUp(e: PointerEvent, cancelled = false) {
     this.ids.delete(e.pointerId);
+    const et = this.editTap;
+    if (et) { this.cancelEdit(); if (!cancelled && Math.hypot(e.clientX - et.x, e.clientY - et.y) <= 10) et.start(); this.expDrag = false; this.buildDrag = false; this.controls.enabled = true; return; }
     if (this.expDrag) { this.expDrag = false; this.controls.enabled = true; return; }
     if (this.buildDrag) { this.buildDrag = false; this.controls.enabled = true; return; }
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
