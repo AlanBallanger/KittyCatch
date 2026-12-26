@@ -130,17 +130,30 @@ function headTex(r: Robe, face: Face, nu: boolean) {
       g.fillStyle = r.light; g.beginPath(); g.moveTo(X(-1.25), Y(0.75));
       g.bezierCurveTo(X(-0.95), Y(0.12), X(-0.22), Y(0.34), X(0), Y(-0.34)); g.bezierCurveTo(X(0.22), Y(0.34), X(0.95), Y(0.12), X(1.25), Y(0.75));
       g.bezierCurveTo(X(0.7), Y(1.6), X(-0.7), Y(1.6), X(-1.25), Y(0.75)); g.fill();
-    } else el(g, 0, 0.42, 0.46, 0.27, r.light);
+    } else if (face === 'triangle') el(g, 0, 0.55, 0.27, 0.26, r.light); else if (face === 'plate') el(g, 0, 0.3, 0.5, 0.3, r.light); else el(g, 0, 0.42, 0.46, 0.27, r.light);
     if (nu) for (const [b, w] of [[-0.72, 0.22], [-0.58, 0.14]]) curve(g, [[-w, b], [0, b + 0.07], [w, b]], 0.018, mix(r.base, INK, 0.3));
-    const ex = face === 'plate' ? 0.5 : face === 'triangle' ? 0.42 : 0.45, dark = lum(r.kind === 'bicolore' ? r.light : r.light) < 0.2;
-    const line = dark ? '#f3e9dc' : INK, my = face === 'plate' ? 0.27 : face === 'triangle' ? 0.34 : 0.3;
+    const ex = HEADS[face].lon, dark = lum(r.kind === 'bicolore' ? r.light : r.light) < 0.2;
+    const line = dark ? '#f3e9dc' : INK, my = HEADS[face].nose;
     for (const s of [-1, 1]) {
       el(g, s * (ex + 0.29), 0.37, 0.16, 0.085, 'rgba(255,105,135,.55)');
       for (const [b, t] of [[0.3, -0.04], [0.44, 0.05]]) curve(g, [[s * 0.9, b], [s * 1.08, b + t * 0.3], [s * 1.32, b + t]], 0.017, lum(r.base) < 0.22 ? '#f3e9dc' : INK);
     }
-    g.fillStyle = '#e8788c'; g.beginPath(); g.moveTo(X(-0.06), Y(my - 0.04)); g.quadraticCurveTo(X(0), Y(my - 0.075), X(0.06), Y(my - 0.04)); g.quadraticCurveTo(X(0), Y(my + 0.075), X(-0.06), Y(my - 0.04)); g.fill();
-    curve(g, [[0, my + 0.02], [0, my + 0.07], [0, my + 0.085]], 0.022, line);
-    curve(g, [[-0.15, my + 0.085], [-0.09, my + 0.185], [0, my + 0.085], [0.09, my + 0.185], [0.15, my + 0.085]], 0.03, line);
+    const nose = (w: number, h: number) => { g.fillStyle = '#e8788c'; g.beginPath(); g.moveTo(X(-w), Y(my - h)); g.quadraticCurveTo(X(0), Y(my - h * 1.8), X(w), Y(my - h)); g.quadraticCurveTo(X(0), Y(my + h * 1.9), X(-w), Y(my - h)); g.fill(); };
+    if (face === 'plate') {   // petit nez large et retroussé, cassure au-dessus, bouche courte aux coins tombants, joues bombées
+      curve(g, [[-0.085, my - 0.085], [0, my - 0.055], [0.085, my - 0.085]], 0.022, line);
+      nose(0.075, 0.03);
+      curve(g, [[0, my + 0.03], [0, my + 0.07], [0, my + 0.1]], 0.024, line);
+      curve(g, [[-0.14, my + 0.12], [-0.08, my + 0.165], [0, my + 0.1], [0.08, my + 0.165], [0.14, my + 0.12]], 0.028, line);
+    } else if (face === 'triangle') {   // arête longue et droite jusqu'à un petit museau
+      for (const s of [-1, 1]) curve(g, [[s * 0.12, 0.08], [s * 0.075, my * 0.6], [s * 0.05, my - 0.07]], 0.012, mix(r.base, INK, 0.28));
+      nose(0.05, 0.035);
+      curve(g, [[0, my + 0.02], [0, my + 0.06], [0, my + 0.08]], 0.02, line);
+      curve(g, [[-0.1, my + 0.085], [-0.055, my + 0.14], [0, my + 0.08], [0.055, my + 0.14], [0.1, my + 0.085]], 0.026, line);
+    } else {
+      nose(0.06, 0.04);
+      curve(g, [[0, my + 0.02], [0, my + 0.07], [0, my + 0.085]], 0.022, line);
+      curve(g, [[-0.15, my + 0.085], [-0.09, my + 0.185], [0, my + 0.085], [0.09, my + 0.185], [0.15, my + 0.085]], 0.03, line);
+    }
   });
 }
 function bodyTex(r: Robe) {
@@ -152,12 +165,26 @@ function bodyTex(r: Robe) {
     el(g, 0, 0.2, r.kind === 'unie' ? 0.55 : 0.72, 0.82, r.light);
   });
 }
+/** Proportions de chaque type de tête, d'après les standards de race. */
+const HEADS = {
+  ronde: { shape: [0.3, 0.235, 0.24, 0.13] as const, ear: { w: 0.095, h: 0.155, x: 0.58, y: 0.6, tilt: 0.42 }, lon: 0.45, lat: 0.08, eye: 0.112, almond: 0, nose: 0.3 },
+  // persan / exotic : crâne rond et large, petites oreilles rondes très écartées et basses, grands yeux ronds écartés, nez minuscule presque entre les yeux
+  plate: { shape: [0.318, 0.258, 0.228, 0.17, 0.04] as const, ear: { w: 0.074, h: 0.108, x: 0.76, y: 0.6, tilt: 0.62 }, lon: 0.56, lat: 0.03, eye: 0.128, almond: 0, nose: 0.1 },
+  // siamois : tête en coin, très grandes oreilles larges à la base qui prolongent le triangle, yeux en amande obliques, long nez fin
+  triangle: { shape: [0.278, 0.232, 0.236, 0, -0.4, 0.08] as const, ear: { w: 0.118, h: 0.215, x: 0.66, y: 0.52, tilt: 0.7 }, lon: 0.45, lat: -0.02, eye: 0.142, almond: 1, nose: 0.42 },
+};
 /** œil : grand, sombre, avec la couleur choisie en croissant et deux reflets */
-function eyeTex(col: string) {
-  const key = `eye|${col}`, hit = patCache.get(key); if (hit) return hit;
+function eyeTex(col: string, almond = 0) {
+  const key = `eye|${col}|${almond}`, hit = patCache.get(key); if (hit) return hit;
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
   const disc = (x: number, y: number, r: number, f: string) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  disc(64, 64, 63, INK); disc(64, 67, 53, col); disc(64, 56, 45, '#24121a'); disc(44, 40, 20, '#ffffff'); disc(86, 86, 9, '#ffffff');
+  if (almond) {   // amande penchée vers le nez (almond = côté : -1 gauche, 1 droite)
+    const path = (rx: number, ry: number) => { g.beginPath(); g.moveTo(-rx, 0); g.quadraticCurveTo(0, -ry * 2, rx, 0); g.quadraticCurveTo(0, ry * 1.8, -rx, 0); };
+    g.save(); g.translate(64, 64); g.rotate(-almond * 0.26);
+    path(63, 47); g.fillStyle = INK; g.fill(); path(53, 38); g.fillStyle = col; g.fill();
+    g.save(); g.clip(); disc(0, -2, 27, '#24121a'); g.restore(); g.restore();
+    disc(50, 50, 13, '#ffffff'); disc(79, 73, 6, '#ffffff');
+  } else { disc(64, 64, 63, INK); disc(64, 67, 53, col); disc(64, 56, 45, '#24121a'); disc(44, 40, 20, '#ffffff'); disc(86, 86, 9, '#ffffff'); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; patCache.set(key, t); return t;
 }
 /** petit morceau courbe posé sur la tête, centré sur (cx, cy) : il peut s'écraser pour cligner */
@@ -191,9 +218,9 @@ function toes(mat: THREE.Material, rx: number, ry: number, rz: number) {
 export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const coat = tr.coat ?? 'court', face = tr.face ?? 'ronde', long = coat === 'long', nu = coat === 'nu';
   const bd = tr.body ?? 'moyen';
-  const bw = { trapu: 1.35, moyen: 1, fin: 0.7, costaud: 1.45 }[bd];          // largeur du corps
-  const ll = { trapu: 0.45, moyen: 1, fin: 2.1, costaud: 1.15 }[bd];              // longueur des pattes
-  const pw = { trapu: 1.25, moyen: 1, fin: 0.7, costaud: 1.5 }[bd];          // grosseur des pattes
+  const bw = { trapu: 1.14, moyen: 1, fin: 0.82, costaud: 1.16 }[bd];          // largeur du corps
+  const ll = { trapu: 0.72, moyen: 1, fin: 1.55, costaud: 1.14 }[bd];              // longueur des pattes
+  const pw = { trapu: 1.08, moyen: 1, fin: 0.82, costaud: 1.14 }[bd];          // grosseur des pattes
   const lift = 0.12 * (ll - 1);
   const r = robeOf(hex, tr);
   const baseM = flat(r.base), lightM = flat(r.light);
@@ -206,25 +233,28 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
 
   // corps : une poire bien ronde sous la tête
   const body = new THREE.Group();
-  const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, { trapu: 0.155, moyen: 0.17, fin: 0.19, costaud: 0.19 }[bd], (long ? 0.19 : nu ? 0.15 : 0.17) * { trapu: 1.18, moyen: 1, fin: 0.85, costaud: 1.3 }[bd], 0, 0.2);
+  const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, { trapu: 0.165, moyen: 0.17, fin: 0.18, costaud: 0.19 }[bd], (long ? 0.19 : nu ? 0.15 : 0.17) * { trapu: 1.08, moyen: 1, fin: 0.9, costaud: 1.14 }[bd], 0, 0.2);
   const torso = new THREE.Mesh(blobGeo(bs, 30, 20), flat('#ffffff', bodyTex(r)));
   torso.position.set(0, 0.175 + lift, -0.04); torso.userData.sy = 1; torso;
   body.add(torso); root.add(body);
 
   // tête : très large, avec de grosses joues
-  const hs = face === 'plate' ? shape(0.355, 0.195, 0.2, 0.26) : face === 'triangle' ? shape(0.255, 0.255, 0.235, 0, -0.36) : shape(0.3, 0.235, 0.24, 0.13);
+  // plate (type persan) : grosse tête bien ronde, joues pleines, face courte ; triangle (type siamois) : un coin qui s'affine jusqu'au museau
+  const F = HEADS[face];
+  const [rx, ry, rz, cheek, pear, fl] = F.shape as readonly number[];
+  const hs = shape(rx, ry, rz, cheek, pear ?? 0, fl ?? 0.18);
   const head = new THREE.Group(); head.position.set(0, 0.46 + lift, 0.03); head.userData.hy = 0.46 + lift; head.userData.hz = 0.03;
-  head.scale.setScalar({ trapu: 1.04, moyen: 1, fin: 0.88, costaud: 1.1 }[bd]);
+  head.scale.setScalar({ trapu: 1.02, moyen: 1, fin: 0.93, costaud: 0.98 }[bd]);
   head.add(new THREE.Mesh(blobGeo(hs, 40, 28), flat('#ffffff', headTex(r, face, nu))));
 
   // oreilles
-  const ek = nu ? 1.45 : face === 'triangle' ? 1.65 : face === 'plate' ? 0.62 : 1;
+  const ek = nu && face === 'ronde' ? 1.45 : 1, ear = F.ear;
   for (const s of [-1, 1]) {
-    const g = new THREE.Group(); g.position.set(s * hs.rx * 0.58, hs.ry * 0.6, -0.01); g.rotation.z = -s * 0.42;
+    const g = new THREE.Group(); g.position.set(s * hs.rx * ear.x, hs.ry * ear.y, -0.01); g.rotation.z = -s * ear.tilt;
     const col = r.kind === 'ecaille' ? (s < 0 ? r.m1 : r.m2) : r.base;
-    g.add(new THREE.Mesh(earGeo(0.095 * ek, 0.155 * ek), flat(col)));
-    const inner = new THREE.Mesh(cached(`ei${ek}`, () => {
-      const p = new THREE.Shape(), W = 0.053 * ek, H = 0.102 * ek; p.moveTo(-W, 0); p.quadraticCurveTo(-W * 0.75, H * 0.75, 0, H); p.quadraticCurveTo(W * 0.75, H * 0.75, W, 0); p.quadraticCurveTo(0, -H * 0.2, -W, 0);
+    g.add(new THREE.Mesh(earGeo(ear.w * ek, ear.h * ek), flat(col)));
+    const inner = new THREE.Mesh(cached(`ei${face}${ek}`, () => {
+      const p = new THREE.Shape(), W = ear.w * 0.56 * ek, H = ear.h * 0.66 * ek; p.moveTo(-W, 0); p.quadraticCurveTo(-W * 0.75, H * 0.75, 0, H); p.quadraticCurveTo(W * 0.75, H * 0.75, W, 0); p.quadraticCurveTo(0, -H * 0.2, -W, 0);
       return new THREE.ShapeGeometry(p, 16);
     }), new THREE.MeshBasicMaterial({ color: '#ffa9b4' }));
     inner.position.set(0, 0.027 * ek, 0.038); inner.userData.decal = true; g.add(inner); head.add(g);
@@ -233,14 +263,13 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     }
   }
   // grands yeux (à part du visage pour pouvoir cligner)
-  const lon = face === 'plate' ? 0.5 : face === 'triangle' ? 0.42 : 0.45, lat = 0.08;
+  const { lon, lat } = F;
   const ep = deform(hs, Math.sin(lon) * Math.cos(lat), -Math.sin(lat), Math.cos(lon) * Math.cos(lat));
-  const ex = ep.x, ey = ep.y, ew = face === 'triangle' ? 0.108 : 0.112;
-  const eyeM = new THREE.MeshBasicMaterial({ map: eyeTex(eyeHex), alphaTest: 0.5 });
-  const eyes: THREE.Group[] = [];
+  const ex = ep.x, ey = ep.y, ew = F.eye;
+    const eyes: THREE.Group[] = [];
   for (const s of [-1, 1]) {
     const eg = new THREE.Group(); eg.position.set(s * ex, ey, frontZ(hs, s * ex, ey)); eg.userData.s = 1;
-    eg.add(decal(hs, s * ex, ey, ew, ew * 1.04, eyeM)); head.add(eg); eyes.push(eg);
+    eg.add(decal(hs, s * ex, ey, ew, ew * 1.04, new THREE.MeshBasicMaterial({ map: eyeTex(eyeHex, F.almond * s), alphaTest: 0.5 }))); head.add(eg); eyes.push(eg);
   }
 
   // accessoires : placés d'après les dimensions de la tête et la position des yeux
@@ -438,8 +467,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb2:';
-try { for (const k of Object.keys(localStorage)) if (k.startsWith('thumb1:')) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
+const STORE = 'thumb3:';
+try { for (const k of Object.keys(localStorage)) if (/^thumb[12]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
