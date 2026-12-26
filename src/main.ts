@@ -95,7 +95,7 @@ function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; 
     onChange({ [k]: b.dataset[k] } as { coat?: Coat; face?: Face; body?: Body });
   }));
 }
-const trashIcon = icon('Trash2', 24, 2.2);
+const trashIcon = icon('HeartCrack', 24, 2.2);
 const shareIcon = icon('Share2', 24, 2.2);
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
@@ -530,11 +530,11 @@ function finishSalon() {
 }
 
 /** Fenêtre de confirmation d'un achat : nom, prix, Annuler / Acheter. Résout true si on confirme. */
-function confirmBuy(label: string, price: number): Promise<boolean> {
+function confirmBuy(label: string, price: number, art = ''): Promise<boolean> {
   return new Promise((res) => {
     const o = document.createElement('div'); o.className = 'overlay center'; o.style.zIndex = '30';
-    o.innerHTML = `<div class="sheet confirm"><b class="cq">${esc(label)}</b><div class="cp">${price} ${coinIcon}</div>
-      <div class="row"><button class="opt big2" id="cno">Annuler</button><button class="primary go" id="cyes">Acheter</button></div></div>`;
+    o.innerHTML = `<div class="sheet confirm">${art ? `<span class="cart">${art}</span>` : ''}<b class="cq">${esc(label)}</b>
+      <div class="cbuy"><button id="cno" aria-label="Annuler">${icon('X', 26, 3.2)}</button><button id="cyes" aria-label="Acheter pour ${price} Kittycoins"><b>${price}</b>${coinIcon}${icon('Check', 26, 3.4)}</button></div></div>`;
     const end = (v: boolean) => { o.remove(); res(v); };
     o.addEventListener('click', (e) => { if (e.target === o) end(false); });
     o.querySelector('#cno')!.addEventListener('click', () => end(false));
@@ -549,7 +549,7 @@ async function buyFurniture(k: Kind) {
   if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { garden.focusKind(k); toast('Une seule gamelle de ce type'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
   if (!st && meta.coins < price) { toast('Pas assez de Kittycoins.'); return; }
-  if (!st && !(await confirmBuy(CATALOG.find((c) => c.k === k)?.label ?? k, price))) return;
+  if (!st && !(await confirmBuy(CATALOG.find((c) => c.k === k)?.label ?? k, price, FURN_ICON[k] ?? ''))) return;
   if (!garden?.addFurniture(k)) { toast('Plus de place pour ce meuble.'); return; }
   meta = st ? { ...meta, stock: { ...meta.stock, [k]: st - 1 } } : { ...meta, coins: meta.coins - price };
   void db.setMeta(meta); updateHeader(); updateGardenPanel();
@@ -898,7 +898,7 @@ function openDetail(id: string, backTo?: string) {
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k); return `<span class="nd ${k}${v < 0.15 ? ' low' : ''}">${NEED_ICON[k]}<i><b style="width:${Math.round(v * 100)}%"></b></i></span>`; }).join('')}</div>
     <div class="where"><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}" aria-label="Trouvé : ${p.label}">${p.icon}</button>`).join('')}</div></div>
-    <div class="acts"><button class="main" id="perso" aria-label="Personnaliser">${icon('WandSparkles', 26)}</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
+    <div class="acts"><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="main" id="perso" aria-label="Personnaliser">${icon('WandSparkles', 26)}</button></div>
   </div></div>`;
   m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
   const after = () => {
@@ -1295,7 +1295,7 @@ function openPerso(id: string) {
       const a = accOf(b.dataset.acc!)!; let own = [...(meta.accOwned ?? [])];
       if (!own.includes(a.id)) {
         if (meta.coins < a.price) { toast('Pas assez de Kittycoins.'); return; }
-        if (!(await confirmBuy(a.label, a.price))) return;
+        if (!(await confirmBuy(a.label, a.price, accThumb(a.id)))) return;
         own.push(a.id); meta = { ...meta, coins: meta.coins - a.price, accOwned: own }; await db.setMeta(meta); updateHeader(); sfx('success');
       }
       const cur = (c.acc ?? []).filter((x) => accOf(x)?.slot !== a.slot || x === a.id);   // un seul accessoire par emplacement
