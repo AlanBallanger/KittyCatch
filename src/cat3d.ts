@@ -83,21 +83,6 @@ function blobGeo(s: Shape, w = 20, h = 14) {
     g.computeVertexNormals(); return g;
   });
 }
-/** Contour : coque gonflée le long des normales (moyennées aux coutures), face arrière seule. */
-function hullGeo(src: THREE.BufferGeometry, wx: number) {
-  return cached(`h${src.uuid}:${wx}`, () => {
-    const g = src.clone(), p = g.getAttribute('position') as THREE.BufferAttribute, n = g.getAttribute('normal') as THREE.BufferAttribute;
-    const acc = new Map<string, THREE.Vector3>(), key = (i: number) => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) { const k = key(i); let a = acc.get(k); if (!a) acc.set(k, (a = new THREE.Vector3())); a.add(v.fromBufferAttribute(n, i)); }
-    const keys = Array.from({ length: p.count }, (_, i) => key(i));
-    for (let i = 0; i < p.count; i++) { v.copy(acc.get(keys[i])!).normalize(); p.setXYZ(i, p.getX(i) + v.x * wx, p.getY(i) + v.y * wx, p.getZ(i) + v.z * wx); }
-    return g;
-  });
-}
-const inkHull = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-function inked<T extends THREE.Mesh>(m: T, w = 0.0135): T {
-  const h = new THREE.Mesh(hullGeo(m.geometry, w / Math.max(0.3, Math.abs(m.scale.x))), inkHull.clone()); h.userData.hull = true; m.add(h); return m;
-}
 
 // ---------- textures (tête et corps) ----------
 const TW = 1024, TH = 512, PX = TW / (Math.PI * 2);   // 1 radian = PX pixels ; l'avant de la sphère est à u = 0,25
@@ -191,7 +176,7 @@ function earGeo(w: number, h: number) {
 /** grosse patte : coussin aplati avec deux sillons qui dessinent les doigts */
 function toes(mat: THREE.Material, rx: number, ry: number, rz: number) {
   const g = new THREE.Group(), s = shape(rx, ry, rz, 0, 0, 0.45);
-  g.add(inked(new THREE.Mesh(blobGeo(s), mat)));
+  g.add(new THREE.Mesh(blobGeo(s), mat));
   for (const k of [-0.33, 0.33]) {
     const geo = cached(`toe${k},${rx},${ry},${rz}`, () => {
       const pts: THREE.Vector3[] = [];
@@ -223,28 +208,28 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const body = new THREE.Group();
   const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, 0.17, (long ? 0.19 : nu ? 0.15 : 0.17) * (bd === 'costaud' ? 1.12 : 1), 0, 0.2);
   const torso = new THREE.Mesh(blobGeo(bs, 30, 20), flat('#ffffff', bodyTex(r)));
-  torso.position.set(0, 0.175 + lift, -0.04); torso.userData.sy = 1; inked(torso);
+  torso.position.set(0, 0.175 + lift, -0.04); torso.userData.sy = 1; torso;
   body.add(torso); root.add(body);
 
   // tête : très large, avec de grosses joues
   const hs = face === 'plate' ? shape(0.31, 0.22, 0.215, 0.18) : face === 'triangle' ? shape(0.275, 0.235, 0.245, 0.02, -0.08) : shape(0.3, 0.235, 0.24, 0.13);
   const head = new THREE.Group(); head.position.set(0, 0.46 + lift, 0.03); head.userData.hy = 0.46 + lift; head.userData.hz = 0.03;
   if (bd === 'costaud') head.scale.setScalar(1.06);
-  head.add(inked(new THREE.Mesh(blobGeo(hs, 40, 28), flat('#ffffff', headTex(r, face, nu))), 0.014));
+  head.add(new THREE.Mesh(blobGeo(hs, 40, 28), flat('#ffffff', headTex(r, face, nu))));
 
   // oreilles
   const ek = nu ? 1.45 : face === 'triangle' ? 1.3 : face === 'plate' ? 0.85 : 1;
   for (const s of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(s * hs.rx * 0.58, hs.ry * 0.6, -0.01); g.rotation.z = -s * 0.42;
     const col = r.kind === 'ecaille' ? (s < 0 ? r.m1 : r.m2) : r.base;
-    g.add(inked(new THREE.Mesh(earGeo(0.095 * ek, 0.155 * ek), flat(col))));
+    g.add(new THREE.Mesh(earGeo(0.095 * ek, 0.155 * ek), flat(col)));
     const inner = new THREE.Mesh(cached(`ei${ek}`, () => {
       const p = new THREE.Shape(), W = 0.053 * ek, H = 0.102 * ek; p.moveTo(-W, 0); p.quadraticCurveTo(-W * 0.75, H * 0.75, 0, H); p.quadraticCurveTo(W * 0.75, H * 0.75, W, 0); p.quadraticCurveTo(0, -H * 0.2, -W, 0);
       return new THREE.ShapeGeometry(p, 16);
     }), new THREE.MeshBasicMaterial({ color: '#ffa9b4' }));
     inner.position.set(0, 0.027 * ek, 0.038); inner.userData.decal = true; g.add(inner); head.add(g);
     if (long) for (const [y, rz] of [[-0.06, 1.75], [-0.11, 2.15]]) {       // touffes de joues
-      const t = inked(new THREE.Mesh(earGeo(0.04, 0.095), lightM), 0.011); t.position.set(s * hs.rx * 0.93, y, -0.01); t.rotation.z = -s * rz; head.add(t);
+      const t = new THREE.Mesh(earGeo(0.04, 0.095), lightM); t.position.set(s * hs.rx * 0.93, y, -0.01); t.rotation.z = -s * rz; head.add(t);
     }
   }
   // grands yeux (à part du visage pour pouvoir cligner)
@@ -262,7 +247,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const Rx = hs.rx, Ry = hs.ry, K = Rx / 0.2;
   for (const id of tr.acc ?? []) {
     const add = (m: THREE.Object3D) => { head.add(m); return m; };
-    const mesh = (g: THREE.BufferGeometry, col: string, ink = 0) => { const m = new THREE.Mesh(g, flat(col)); return ink ? inked(m, ink) : m; };
+    const mesh = (g: THREE.BufferGeometry, col: string) => new THREE.Mesh(g, flat(col));
     if (id === 'lunettes' || id === 'soleil') {
       const sun = id === 'soleil', rr = ew * 0.66, zz = frontZ(hs, ex, ey) + 0.028;
       for (const s of [-1, 1]) {
@@ -274,26 +259,26 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
       }
       const br = mesh(new THREE.CylinderGeometry(0.008, 0.008, Math.max(0.02, ex * 2 - rr * 2 + 0.02), 8), '#4a3a46'); br.rotation.z = Math.PI / 2; br.position.set(0, ey + 0.012, frontZ(hs, 0, ey) + 0.02); add(br);
     } else if (id === 'bonnet') {
-      const R = 0.19, cap = mesh(cached('cap', () => new THREE.SphereGeometry(R, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5)), '#e8564f', 0.012);
+      const R = 0.19, cap = mesh(cached('cap', () => new THREE.SphereGeometry(R, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5)), '#e8564f');
       cap.scale.set(1.15, 0.85, 1.05); cap.position.set(0, Ry * 0.66, -0.03); cap.rotation.x = -0.22;
-      const cuff = mesh(new THREE.TorusGeometry(R * 1.12, 0.033, 12, 32), '#fff1e0', 0.01); cuff.rotation.x = Math.PI / 2 - 0.22; cuff.scale.set(1.03, 0.92, 1); cuff.position.set(0, Ry * 0.68, -0.028);
-      const pom = mesh(new THREE.SphereGeometry(0.055, 18, 14), '#fff1e0', 0.011); pom.position.set(0, Ry * 0.66 + 0.19, -0.075);
+      const cuff = mesh(new THREE.TorusGeometry(R * 1.12, 0.033, 12, 32), '#fff1e0'); cuff.rotation.x = Math.PI / 2 - 0.22; cuff.scale.set(1.03, 0.92, 1); cuff.position.set(0, Ry * 0.68, -0.028);
+      const pom = mesh(new THREE.SphereGeometry(0.055, 18, 14), '#fff1e0'); pom.position.set(0, Ry * 0.66 + 0.19, -0.075);
       add(cap); add(cuff); add(pom);
     } else if (id === 'couronne') {
       const g = new THREE.Group(); g.position.set(0, Ry * 1.01, -0.01); g.rotation.x = -0.1; g.scale.setScalar(K * 0.82);
-      const ring = mesh(new THREE.CylinderGeometry(0.076, 0.082, 0.048, 24, 1, false), '#ffc83d', 0.009); g.add(ring);
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, sp = mesh(new THREE.ConeGeometry(0.025, 0.065, 10), '#ffc83d', 0.008); sp.position.set(Math.sin(a) * 0.058, 0.052, Math.cos(a) * 0.058); g.add(sp); const gem = mesh(new THREE.SphereGeometry(0.011, 8, 6), i % 2 ? '#4fa8d8' : '#e8564f'); gem.position.set(Math.sin(a) * 0.084, 0, Math.cos(a) * 0.084); g.add(gem); }
+      const ring = mesh(new THREE.CylinderGeometry(0.076, 0.082, 0.048, 24, 1, false), '#ffc83d'); g.add(ring);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, sp = mesh(new THREE.ConeGeometry(0.025, 0.065, 10), '#ffc83d'); sp.position.set(Math.sin(a) * 0.058, 0.052, Math.cos(a) * 0.058); g.add(sp); const gem = mesh(new THREE.SphereGeometry(0.011, 8, 6), i % 2 ? '#4fa8d8' : '#e8564f'); gem.position.set(Math.sin(a) * 0.084, 0, Math.cos(a) * 0.084); g.add(gem); }
       add(g);
     } else if (id === 'noeud' || id === 'collier') {
       const col = id === 'collier' ? '#e8564f' : '#3b5bdb', ny = -Ry * 0.86;
-      const ring = mesh(new THREE.TorusGeometry(Rx * 0.56, 0.018, 10, 36), col, 0.008); ring.rotation.x = Math.PI / 2 + 0.16; ring.scale.set(1, 0.9, 1); ring.position.set(0, ny, 0); add(ring);
+      const ring = mesh(new THREE.TorusGeometry(Rx * 0.56, 0.018, 10, 36), col); ring.rotation.x = Math.PI / 2 + 0.16; ring.scale.set(1, 0.9, 1); ring.position.set(0, ny, 0); add(ring);
       const fz = Rx * 0.56 * 0.9 + 0.025, fy = ny - 0.04;
       if (id === 'collier') {
-        const bell = mesh(new THREE.SphereGeometry(0.035, 16, 12), '#ffc83d', 0.009); bell.position.set(0, fy, fz); add(bell);
+        const bell = mesh(new THREE.SphereGeometry(0.035, 16, 12), '#ffc83d'); bell.position.set(0, fy, fz); add(bell);
         const slot = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.006, 0.006), new THREE.MeshBasicMaterial({ color: INK })); slot.position.set(0, fy - 0.008, fz + 0.034); add(slot);
       } else {
-        for (const s of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.048, 0.09, 4), col, 0.009); w.rotation.z = -s * Math.PI / 2; w.scale.set(1, 1, 0.55); w.position.set(s * 0.05, fy + 0.008, fz); add(w); }
-        const kn = mesh(new THREE.SphereGeometry(0.024, 12, 10), '#2f4ab8', 0.007); kn.position.set(0, fy + 0.008, fz + 0.012); add(kn);
+        for (const s of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.048, 0.09, 4), col); w.rotation.z = -s * Math.PI / 2; w.scale.set(1, 1, 0.55); w.position.set(s * 0.05, fy + 0.008, fz); add(w); }
+        const kn = mesh(new THREE.SphereGeometry(0.024, 12, 10), '#2f4ab8'); kn.position.set(0, fy + 0.008, fz + 0.012); add(kn);
       }
     }
   }
@@ -306,13 +291,13 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     const g = new THREE.Group();
     if (front) {
       g.position.set(s * 0.076 * bw, 0.2 + lift * 1.6, 0.105);
-      const leg = inked(new THREE.Mesh(cached(`leg${lr},${legLen}`, () => new THREE.CapsuleGeometry(lr, legLen, 5, 14)), r.kind === 'tigre' || r.kind === 'taches' ? baseM : pawM), 0.0125);
+      const leg = new THREE.Mesh(cached(`leg${lr},${legLen}`, () => new THREE.CapsuleGeometry(lr, legLen, 5, 14)), r.kind === 'tigre' || r.kind === 'taches' ? baseM : pawM);
       leg.position.y = -0.055 - lift * 0.8; leg.rotation.x = -0.14;
       const paw = toes(pawM, 0.083 * pw, 0.058 * pw, 0.096 * pw); paw.position.set(s * 0.008, -0.148 - lift * 1.6, 0.055);
       g.add(leg, paw); g.userData.paw = paw; g.userData.leg = leg;
     } else {
       g.position.set(s * 0.13 * bw, 0.17 + lift * 1.6, -0.07);
-      const hip = inked(new THREE.Mesh(blobGeo(shape(0.082 * pw, 0.09, 0.098)), baseM));
+      const hip = new THREE.Mesh(blobGeo(shape(0.082 * pw, 0.09, 0.098)), baseM);
       const paw = toes(pawM, 0.072 * pw, 0.053 * pw, 0.105 * pw);
       g.add(hip, paw); g.userData.paw = paw; g.userData.hip = hip;
       // debout : patte sous la hanche ; assis : cuisse sortie et grand pied en avant
@@ -342,10 +327,9 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const tailRoot = new THREE.Group(); tailRoot.position.set(0.03, 0.12 + lift, -0.17); tailRoot.rotation.y = -1.3;
   const tailM = r.kind === 'ecaille' ? flat(r.m1) : ringM;
   const tailMesh = new THREE.SkinnedMesh(makeTail(0), tailM); tailMesh.frustumCulled = false;
-  const tailHull = new THREE.SkinnedMesh(makeTail(0.0135), inkHull.clone()); tailHull.frustumCulled = false; tailHull.userData.hull = true;
-  tailRoot.add(bones[0], tailMesh, tailHull); body.add(tailRoot);
-  group.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); tailMesh.bind(skel); tailHull.bind(skel, tailMesh.bindMatrix);
-  const tip = inked(new THREE.Mesh(blobGeo(shape(tr1, tr1, tr1, 0, 0, 0)), r.kind === 'bicolore' || r.kind === 'tigre' ? lightM : tailM)); tip.position.y = SEG; bones[bones.length - 1].add(tip);
+  tailRoot.add(bones[0], tailMesh); body.add(tailRoot);
+  group.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); tailMesh.bind(skel);
+  const tip = new THREE.Mesh(blobGeo(shape(tr1, tr1, tr1, 0, 0, 0)), r.kind === 'bicolore' || r.kind === 'tigre' ? lightM : tailM); tip.position.y = SEG; bones[bones.length - 1].add(tip);
   bones.forEach((bn, i) => { bn.rotation.x = angles[i]; tail.push(bn as unknown as THREE.Group); });
 
   // la peau du cou : c'est par ce point qu'on attrape le chat
@@ -454,7 +438,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb1:';
+const STORE = 'thumb2:';
+try { for (const k of Object.keys(localStorage)) if (k.startsWith('thumb1:')) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
@@ -489,7 +474,7 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   rig.tail.forEach((s, i) => { s.rotation.z = (i - 1) * 0.1; });
   if (opts.yaw) rig.group.rotation.y = opts.yaw;
   scene.add(rig.group); if (!opts.silhouette) scene.add(softShadow());
-  if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.userData.hull || m.userData.decal) m.visible = false; else m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); } });
+  if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.userData.decal) m.visible = false; else m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); } });
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   cam.position.set(0.85, 0.95, 2.2); cam.lookAt(0, 0.31, 0);
   if (opts.size) tr.setSize(opts.size, opts.size, false);
