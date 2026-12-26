@@ -106,6 +106,20 @@ export async function analyzeCoat(blob: Blob, seed = { fx: 0.5, fy: 0.5 }, opts:
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (cc.id[i] < 0) continue; const d = Math.hypot(x - sx, y - sy); if (d < bd) { bd = d; pick = cc.id[i]; } }
     mask = new Uint8Array(N); if (pick >= 0) for (let i = 0; i < N; i++) if (cc.id[i] === pick) mask[i] = 1;
   }
+  // fond resté collé à la zone (chat peu contrasté) : depuis l'extérieur, on grignote les pixels qui ont la couleur
+  // des bords de la photo et pas celle du point visé ; l'intérieur du chat n'est jamais atteint
+  const edgePx: Lab[] = [], near: Lab[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!mask[i] && onBorder(x, y)) edgePx.push(lab[i]); if (Math.hypot(x - sx, y - sy) <= 4) near.push(lab[i]); }
+  if (edgePx.length >= 20) {
+    const bg = kmeans(edgePx, 4).c, median = (k: 0 | 1 | 2) => near.map((q) => q[k]).sort((a, b) => a - b)[near.length >> 1];
+    const core: Lab = [median(0), median(1), median(2)];
+    const looksBg = (i: number) => dE(lab[i], core) > 12 && Math.min(...bg.map((q) => dE(lab[i], q))) < 9;
+    const out = components(w, h, (i) => !mask[i] || looksBg(i)), outside = new Set<number>();
+    for (let i = 0; i < N; i++) if (!mask[i] && out.id[i] >= 0) outside.add(out.id[i]);
+    const next = mask.slice(); let left = 0;
+    for (let i = 0; i < N; i++) { if (next[i] && outside.has(out.id[i])) next[i] = 0; left += next[i]; }
+    if (left >= N * 0.04) mask = next;
+  }
   const close = (src: Uint8Array, grow: boolean) => {
     const o = new Uint8Array(N);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

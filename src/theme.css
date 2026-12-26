@@ -222,3 +222,6 @@ img.cat3.wait { opacity:0; }
 .panel .backrow .back:active { transform:translateY(3px); box-shadow:none; }
 .full .panel.bare .tools { justify-content:center; }
 .panel .backrow .okone { flex:none; width:58px; height:58px; padding:0; border:var(--bd); border-radius:50%; background:#5fd38d; color:#fff; box-shadow:var(--drop-s); display:grid; place-items:center; }
+
+/* carte de la capture : le portrait du chat reste dans son cadre */
+.sheet.detail .found.big .mini img { height:132px; max-height:132px; }

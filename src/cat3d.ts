@@ -197,7 +197,7 @@ function decal(s: Shape, cx: number, cy: number, w: number, h: number, mat: THRE
 function earGeo(w: number, h: number) {
   return cached(`ear${w},${h}`, () => {
     const s = new THREE.Shape(); s.moveTo(-w, 0); s.quadraticCurveTo(-w * 0.8, h * 0.72, -w * 0.16, h * 0.97); s.quadraticCurveTo(0, h * 1.07, w * 0.16, h * 0.97); s.quadraticCurveTo(w * 0.8, h * 0.72, w, 0); s.quadraticCurveTo(0, -h * 0.25, -w, 0);
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.014, bevelSegments: 3, curveSegments: 10 }); g.translate(0, 0, -0.015); return g;
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.026, bevelSize: 0.016, bevelSegments: 4, curveSegments: 10 }); g.translate(0, 0, -0.025); return g;
   });
 }
 /** grosse patte : coussin aplati avec deux sillons qui dessinent les doigts */
@@ -233,9 +233,9 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
 
   // corps : une poire bien ronde sous la tête
   const body = new THREE.Group();
-  const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, { trapu: 0.165, moyen: 0.17, fin: 0.18, costaud: 0.19 }[bd], (long ? 0.19 : nu ? 0.15 : 0.17) * { trapu: 1.08, moyen: 1, fin: 0.9, costaud: 1.14 }[bd], 0, 0.2);
+  const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, { trapu: 0.165, moyen: 0.17, fin: 0.18, costaud: 0.19 }[bd], (long ? 0.19 : nu ? 0.15 : 0.17) * { trapu: 1.08, moyen: 1, fin: 0.9, costaud: 1.14 }[bd], 0, 0.12, 0.04);   // dessous arrondi
   const torso = new THREE.Mesh(blobGeo(bs, 30, 20), flat('#ffffff', bodyTex(r)));
-  torso.position.set(0, 0.175 + lift, -0.04); torso.userData.sy = 1; torso;
+  torso.position.set(0, 0.187 + lift, -0.04); torso.userData.sy = 1; torso;
   body.add(torso); root.add(body);
 
   // tête : très large, avec de grosses joues
@@ -250,14 +250,14 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   // oreilles
   const ek = nu && face === 'ronde' ? 1.45 : 1, ear = F.ear;
   for (const s of [-1, 1]) {
-    const g = new THREE.Group(); g.position.set(s * hs.rx * ear.x, hs.ry * ear.y, -0.01); g.rotation.z = -s * ear.tilt;
+    const g = new THREE.Group(); g.position.set(s * hs.rx * ear.x, hs.ry * ear.y, -0.01); g.rotation.z = -s * ear.tilt; g.rotation.y = s * 0.45;   // tournée un peu vers l'extérieur : vue de côté, ce n'est pas une baguette
     const col = r.kind === 'ecaille' ? (s < 0 ? r.m1 : r.m2) : r.base;
     g.add(new THREE.Mesh(earGeo(ear.w * ek, ear.h * ek), flat(col)));
     const inner = new THREE.Mesh(cached(`ei${face}${ek}`, () => {
       const p = new THREE.Shape(), W = ear.w * 0.56 * ek, H = ear.h * 0.66 * ek; p.moveTo(-W, 0); p.quadraticCurveTo(-W * 0.75, H * 0.75, 0, H); p.quadraticCurveTo(W * 0.75, H * 0.75, W, 0); p.quadraticCurveTo(0, -H * 0.2, -W, 0);
       return new THREE.ShapeGeometry(p, 16);
     }), new THREE.MeshBasicMaterial({ color: '#ffa9b4' }));
-    inner.position.set(0, 0.027 * ek, 0.038); inner.userData.decal = true; g.add(inner); head.add(g);
+    inner.position.set(0, 0.027 * ek, 0.053); inner.userData.decal = true; g.add(inner); head.add(g);
     if (long) for (const [y, rz] of [[-0.06, 1.75], [-0.11, 2.15]]) {       // touffes de joues
       const t = new THREE.Mesh(earGeo(0.04, 0.095), lightM); t.position.set(s * hs.rx * 0.93, y, -0.01); t.rotation.z = -s * rz; head.add(t);
     }
@@ -325,7 +325,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
       const paw = toes(pawM, 0.083 * pw, 0.058 * pw, 0.096 * pw); paw.position.set(s * 0.008, -0.148 - lift * 1.6, 0.055);
       g.add(leg, paw); g.userData.paw = paw; g.userData.leg = leg;
     } else {
-      g.position.set(s * 0.13 * bw, 0.17 + lift * 1.6, -0.07);
+      g.position.set(s * 0.108 * bw, 0.17 + lift * 1.6, -0.075);
       const hip = new THREE.Mesh(blobGeo(shape(0.082 * pw, 0.09, 0.098)), baseM);
       const paw = toes(pawM, 0.072 * pw, 0.053 * pw, 0.105 * pw);
       g.add(hip, paw); g.userData.paw = paw; g.userData.hip = hip;
@@ -353,12 +353,12 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   };
   const bones: THREE.Bone[] = [];
   angles.forEach((_, i) => { const bn = new THREE.Bone(); bn.position.set(0, i === 0 ? 0 : SEG, 0); if (i) bones[i - 1].add(bn); bones.push(bn); });
-  const tailRoot = new THREE.Group(); tailRoot.position.set(0.03, 0.12 + lift, -0.17); tailRoot.rotation.y = -1.3;
+  const tailRoot = new THREE.Group(); tailRoot.position.set(0.015, 0.13 + lift, -0.04 - bs.rz * 0.6); tailRoot.rotation.y = -1.0;   // la racine est dans le corps, jamais à côté
   const tailM = r.kind === 'ecaille' ? flat(r.m1) : ringM;
   const tailMesh = new THREE.SkinnedMesh(makeTail(0), tailM); tailMesh.frustumCulled = false;
   tailRoot.add(bones[0], tailMesh); body.add(tailRoot);
   group.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); tailMesh.bind(skel);
-  const tip = new THREE.Mesh(blobGeo(shape(tr1, tr1, tr1, 0, 0, 0)), r.kind === 'bicolore' || r.kind === 'tigre' ? lightM : tailM); tip.position.y = SEG; bones[bones.length - 1].add(tip);
+  const tip = new THREE.Mesh(blobGeo(shape(tr1 * 1.06, tr1 * 1.06, tr1 * 1.06, 0, 0, 0)), r.kind === 'bicolore' || r.kind === 'tigre' ? lightM : tailM); tip.position.y = SEG; bones[bones.length - 1].add(tip);
   bones.forEach((bn, i) => { bn.rotation.x = angles[i]; tail.push(bn as unknown as THREE.Group); });
 
   // la peau du cou : c'est par ce point qu'on attrape le chat
@@ -389,20 +389,24 @@ export function animateCat(r: CatRig, t: number, walk: number, phase: number, se
   const breathe = 1 + Math.sin(t * (2.1 - P.sleep * 0.8) + seed) * (0.022 + 0.03 * P.sleep) * (1 - w * 0.6);
   r.torso.scale.y = (r.torso.userData.sy ?? 1) * breathe * (1 + 0.24 * P.scruff);   // tenu, il s'allonge un peu
   r.torso.scale.x = r.torso.scale.z = 1 - 0.14 * P.scruff;
-  const bob = Math.abs(Math.sin(phase)) * 0.02 * w;
+  const bob = Math.abs(Math.sin(phase * 2)) * 0.008 * w;
   r.body.position.y = bob - 0.02 * sitK - 0.05 * P.sleep - 0.035 * P.scruff;
-  r.body.rotation.set(-0.06 * sitK + 0.22 * P.stretch + 0.14 * P.eat, 0, Math.sin(phase) * 0.06 * w);
+  r.body.rotation.set(-0.06 * sitK + 0.22 * P.stretch + 0.14 * P.eat, 0, Math.sin(phase) * 0.03 * w);
   const hy = r.head.userData.hy ?? 0.46, hz = r.head.userData.hz ?? 0.03;
   r.head.position.y = hy + bob + Math.sin(t * 2.1 + seed) * 0.004 - 0.02 * P.wash - 0.08 * P.stretch - 0.17 * P.sleep - 0.015 * sitK - 0.11 * P.eat - 0.012 * P.eat * Math.abs(Math.sin(t * 7));
   r.head.position.z = hz + 0.05 * P.stretch + 0.04 * P.sleep + 0.06 * P.eat;
   r.head.position.y += 0.035 * P.scruff;
-  r.head.rotation.x = Math.sin(phase * 2) * 0.04 * w + (0.28 + Math.sin(t * 10) * 0.09) * P.wash + 0.3 * P.sleep + 0.12 * P.scruff + (0.45 + Math.sin(t * 7) * 0.07) * P.eat;
+  r.head.rotation.x = Math.sin(phase * 2) * 0.02 * w + (0.28 + Math.sin(t * 10) * 0.09) * P.wash + 0.3 * P.sleep + 0.12 * P.scruff + (0.45 + Math.sin(t * 7) * 0.07) * P.eat;
   r.head.rotation.y = Math.sin(t * 1.1 + seed) * 0.6 * P.look;
   r.head.rotation.z = Math.sin(phase) * -0.04 * w + Math.sin(t * 0.7 + seed) * 0.05 * sitK + 0.18 * P.sleep;
 
   r.legs.forEach((l, i) => {
     const front = i === 0 || i === 2;
-    let rx = Math.sin(phase + (i < 2 ? 0 : Math.PI)) * (front ? 0.65 : 0.55) * w;
+    // marche de chat : une patte après l'autre (arrière, avant du même côté, puis l'autre côté). Elle reste posée et
+    // recule sous le corps les trois quarts du temps, puis se lève à peine pour revenir devant.
+    const u = (((phase / (Math.PI * 2) + [0.25, 0.5, 0.75, 0][i]) % 1) + 1) % 1, air = u < 0.3, q = air ? u / 0.3 : (u - 0.3) / 0.7;
+    const stepZ = (air ? -Math.cos(Math.PI * q) : 1 - 2 * q) * 0.075 * w, stepY = air ? Math.sin(Math.PI * q) * 0.04 * w : 0;
+    let rx = 0;
     if (front) rx += -1.0 * P.stretch - 0.5 * P.sleep;                 // étirement : pattes avant tendues
     if (i === 0) rx += -1.7 * P.wash + Math.sin(t * 10) * 0.18 * P.wash; // toilette : une patte à la joue
     l.rotation.set(rx, 0, 0);
@@ -412,11 +416,14 @@ export function animateCat(r: CatRig, t: number, walk: number, phase: number, se
     if (!front) {
       poseBack(l, Math.max(sitK, P.sleep));
       const { hip, paw } = l.userData;        // tenu : la cuisse s'étire et le pied tombe plus bas que le ventre
-      hip.scale.set(1 - 0.12 * h, 1 + 0.6 * h, 1 - 0.12 * h); hip.position.y -= 0.05 * h; paw.position.y -= 0.115 * h;
+      hip.scale.set(1 - 0.12 * h, 1 + 0.6 * h, 1 - 0.12 * h); hip.position.y += stepY * 0.3 - 0.05 * h; paw.position.y += stepY - 0.115 * h;
+      hip.position.z += stepZ * 0.35; paw.position.z += stepZ;
     } else {
       const { leg, paw } = l.userData;        // tenu : les pattes avant s'allongent
       const ly = leg.userData.y ?? (leg.userData.y = leg.position.y), py = paw.userData.y ?? (paw.userData.y = paw.position.y);
-      leg.scale.y = 1 + 0.75 * h; leg.position.y = ly - 0.055 * h; paw.position.y = py - 0.11 * h;
+      const lz = leg.userData.z ?? (leg.userData.z = leg.position.z), pz = paw.userData.z ?? (paw.userData.z = paw.position.z);
+      leg.scale.y = 1 + 0.75 * h; leg.position.y = ly + stepY * 0.5 - 0.055 * h; paw.position.y = py + stepY - 0.11 * h;
+      leg.position.z = lz + stepZ * 0.5; paw.position.z = pz + stepZ; leg.rotation.x = -0.14 - Math.atan(stepZ / 0.17);
     }
     l.userData.paw.rotation.x = 0; l.userData.paw.rotation.z = 0;
   });
@@ -450,16 +457,16 @@ export function dangleCat(r: CatRig, s: Dangle, dt: number, ax: number, az: numb
     const front = i === 0 || i === 2, side = i === 1 || i === 2 ? 1 : -1;
     const w = front ? 9.5 + side * 0.9 : 8 + side * 0.7;
     // jambe (lente à suivre), puis la patte au bout, encore en retard sur la jambe : double pendule
-    const lz = step(i * 4, side * 0.12 - tz * 0.75, w, 0.13, -ax * 3.6, 1.25);
-    const lx = step(i * 4 + 1, (front ? -0.22 : 0.12) - tx * 0.75, w * 0.93, 0.15, -az * 3.6, 1.25);
+    const lz = step(i * 4, side * 0.08 - tz * 0.6, w * 1.25, 0.34, -ax * 1.9, 0.5);
+    const lx = step(i * 4 + 1, (front ? -0.16 : 0.08) - tx * 0.6, w * 1.16, 0.36, -az * 1.9, 0.5);
     l.rotation.x += lx; l.rotation.z += lz;
-    l.userData.paw.rotation.z += step(i * 4 + 2, 0, w * 1.5, 0.11, -s.v[i * 4] * 9, 0.9);
-    l.userData.paw.rotation.x += step(i * 4 + 3, front ? 0.3 : 0.55, w * 1.5, 0.11, -s.v[i * 4 + 1] * 9, 0.9);
+    l.userData.paw.rotation.z += step(i * 4 + 2, 0, w * 1.8, 0.4, -s.v[i * 4] * 4, 0.25);
+    l.userData.paw.rotation.x += step(i * 4 + 3, front ? 0.2 : 0.35, w * 1.8, 0.4, -s.v[i * 4 + 1] * 4, 0.25);
   });
-  const bz = step(16, -tz * 0.35, 8.5, 0.2, -ax * 2, 0.55), bx = step(17, -tx * 0.35, 8.5, 0.2, -az * 2, 0.5);
+  const bz = step(16, -tz * 0.25, 10, 0.38, -ax * 1.1, 0.25), bx = step(17, -tx * 0.25, 10, 0.38, -az * 1.1, 0.22);
   r.body.rotation.z += bz; r.body.rotation.x += bx;
-  r.head.rotation.z += step(18, -tz * 0.25, 11, 0.28, -ax * 1.1, 0.35);
-  r.tail.forEach((b, i) => { b.rotation.z += step(19 + i, i ? 0 : -tz, 7 - i * 0.7, 0.1, -ax * 2.2, 0.8); });
+  r.head.rotation.z += step(18, -tz * 0.2, 12, 0.42, -ax * 0.7, 0.2);
+  r.tail.forEach((b, i) => { b.rotation.z += step(19 + i, i ? 0 : -tz, 8 - i * 0.7, 0.24, -ax * 1.4, 0.45); });
 }
 
 // ---------- miniatures 3D (une seule instance WebGL partagée) ----------
@@ -467,8 +474,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb3:';
-try { for (const k of Object.keys(localStorage)) if (/^thumb[12]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
+const STORE = 'thumb4:';
+try { for (const k of Object.keys(localStorage)) if (/^thumb[123]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 

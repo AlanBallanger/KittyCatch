@@ -1402,7 +1402,7 @@ export class Garden3D {
           a.walk = Math.max(0, a.walk - dt * 4);
         }
         else {
-          const speed = 0.42, step = speed * dt;
+          const speed = 0.34, step = speed * dt;
           const ok = (x: number, z: number) => (a.perched ? this.inGarden(x, z) : this.free(x, z)) && this.passable(a.x, a.z, x, z);
           // contournement : tout droit si possible, sinon on tourne de plus en plus (du côté préféré d'abord)
           const base = Math.atan2(dx, dz);
@@ -1420,7 +1420,7 @@ export class Garden3D {
           // il regarde là où il marche (et non l'objectif derrière l'obstacle)
           let dy = heading - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           a.yaw += dy * Math.min(1, dt * 7);
-          a.walk = Math.min(1, a.walk + dt * 4); a.phase += dt * speed * 13; // cadence des pattes calée sur la vitesse (pas plus longs, moins de piétinement)
+          a.walk = Math.min(1, a.walk + dt * 4); a.phase += dt * speed * 34; // cadence calée sur la vitesse : la patte posée ne glisse pas sur le sol
         }
       }
     }
@@ -1479,8 +1479,8 @@ export class Garden3D {
     const ax = acc.dot(right), af = acc.dot(fwd);
     for (let i = 0; i < 4; i++) {
       const s = step / 4;
-      h.om += (-70 * Math.sin(h.th) - 3.2 * h.om - ax * 2.6 * Math.cos(h.th)) * s; h.th = THREE.MathUtils.clamp(h.th + h.om * s, -1.05, 1.05);
-      h.op += (-70 * Math.sin(h.ph) - 4 * h.op - af * 1.6 * Math.cos(h.ph)) * s; h.ph = THREE.MathUtils.clamp(h.ph + h.op * s, -0.7, 0.7);
+      h.om += (-70 * Math.sin(h.th) - 6 * h.om - ax * 1.6 * Math.cos(h.th)) * s; h.th = THREE.MathUtils.clamp(h.th + h.om * s, -0.55, 0.55);
+      h.op += (-70 * Math.sin(h.ph) - 7 * h.op - af * 1 * Math.cos(h.ph)) * s; h.ph = THREE.MathUtils.clamp(h.ph + h.op * s, -0.4, 0.4);
     }
     (h as { ax?: number; af?: number }).ax = ax; (h as { ax?: number; af?: number }).af = af;
     // il se tourne vers nous
