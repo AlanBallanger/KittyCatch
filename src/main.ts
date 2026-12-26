@@ -152,7 +152,7 @@ function updateHeader() {
   $('#coins').innerHTML = `${coinIcon}<b>${meta.coins}</b>`;
   document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
 }
-function go(t: Tab) { if (t !== tab) sfx('tap', { gain: 0.5 }); tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); salonMusic(false); garden?.dispose(); garden = null; updateHeader(); renderScreen(); }
+function go(t: Tab) { if (t !== tab) sfx('tap', { gain: 0.5 }); tab = t; syncQuests(); stopCamera(); clearInterval(ecoTimer); salonMusic(false); parkGarden(); updateHeader(); renderScreen(); }
 function renderScreen() {
   $('#screen').classList.remove('full'); $('#app').classList.remove('immersive');
   // à droite du logo : les quêtes (Capturer), le bandeau du profil (Profil), ou les pièces (Salon)
@@ -454,8 +454,16 @@ async function celebrate(cat: Cat, gain: number, fresh: boolean) {
 
 // ---------- jardin ----------
 function renderGarden() {
-  garden?.dispose(); garden = null; expanding = false; arranging = false; expTool = 'land';
+  parkGarden(); expanding = false; arranging = false; expTool = 'land';
   $('#screen').classList.add('full'); $('#app').classList.add('immersive');
+  // rien n'a changé depuis la dernière visite : on remet la maison à l'écran telle quelle
+  if (parked) {
+    if (!arriving && parked.key === salonKey()) {
+      $('#screen').replaceChildren(parked.el); garden = parked.garden; parked = null;
+      startSalon(); garden.resume(); finishSalon(); return;
+    }
+    parked.garden.dispose(); parked = null;
+  }
   $('#screen').innerHTML = `
     <section class="garden-screen">
       <div class="stage3d" id="g3d"></div>
@@ -467,9 +475,19 @@ function renderGarden() {
   // on laisse d'abord l'écran s'afficher, sinon le toucher semble ignoré
   requestAnimationFrame(() => setTimeout(() => { if (host.isConnected) buildGarden(); }, 0));
 }
+/** La maison mise de côté quand on change d'onglet, avec ce qu'elle montrait à ce moment-là. */
+let parked: { garden: Garden3D; el: HTMLElement; key: string } | null = null;
+/** Tout ce qui oblige à reconstruire la maison s'il a changé entre deux visites. */
+const salonKey = () => JSON.stringify([meta.home ?? '', houseOf(meta), meta.furniture ?? defaultLayout(), outCats()]);
+function parkGarden() {
+  if (!garden) return;   // rien à l'écran : la maison déjà de côté (s'il y en a une) ne bouge pas
+  const el = document.querySelector<HTMLElement>('.garden-screen');
+  if (el) { garden.pause(); parked = { garden, el, key: salonKey() }; el.remove(); } else garden.dispose();
+  garden = null;
+}
 /** Peu après l'ouverture de l'appli, on construit le salon hors écran : la première visite est alors rapide. */
 function warmSalon() {
-  if (garden || tab === 'garden') return;
+  if (garden || parked || tab === 'garden') return;
   const host = document.createElement('div');
   host.style.cssText = `position:fixed; left:-9999px; top:0; width:${innerWidth}px; height:${innerHeight}px; visibility:hidden;`;
   document.body.append(host);
@@ -479,13 +497,17 @@ function warmSalon() {
       onEvent: none, onCoins: none, onGift: none, onRoom: none, onBuild: () => false, onEat: none, onBowl: none, onRadio: none, onVault: none, onLimit: none, onRemoved: none }).warm().finally(() => host.remove());
   } catch { host.remove(); }
 }
+/** Ce qui se passe à chaque entrée dans le salon, maison neuve ou retrouvée. */
+function startSalon() {
+  setTimeout(questNudge, 4000);
+  clearInterval(ecoTimer); ecoTimer = window.setInterval(tickEco, 30000); setTimeout(tickEco, 600);
+  salonMusic(true);
+  meta = settle(meta, outCats(), Date.now(), true); void db.setMeta(meta);   // repas pris pendant l'absence
+}
 function buildGarden() {
   try {
     const arr = arriving; arriving = null;
-    setTimeout(questNudge, 4000);
-    clearInterval(ecoTimer); ecoTimer = window.setInterval(tickEco, 30000); setTimeout(tickEco, 600);
-    salonMusic(true);
-    meta = settle(meta, outCats(), Date.now(), true); void db.setMeta(meta);   // repas pris pendant l'absence
+    startSalon();
     garden = new Garden3D({ container: $('#g3d'), home: meta.home, cats: outCats(), house: houseOf(meta), arriving: arr ?? undefined, onCat: openDetail, onSelect: updateGardenPanel,
       furniture: meta.furniture ?? defaultLayout(),
       onFurniture: (l: Placed[]) => { meta = { ...meta, furniture: l }; void db.setMeta(meta); void awardBadges(); queueMicrotask(syncRadios); queueMicrotask(syncVault); },
@@ -499,6 +521,9 @@ function buildGarden() {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
   }
   $('#g3d .loading')?.remove();
+  finishSalon();
+}
+function finishSalon() {
   if (garden && location.search.includes('dbg')) Object.assign(window, { __g: garden, __detail: openDetail, __cats: () => cats });
   syncRadios(); pushVault(); if (garden) roomMusic(garden.radioOf(garden.currentRoom()) ?? '');
   pushNeeds(); updateGardenPanel();

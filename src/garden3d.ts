@@ -1734,6 +1734,19 @@ export class Garden3D {
     this.dispose();
   }
 
+  /** On quitte l'onglet : la maison reste en mémoire mais ne s'anime plus, et les modes d'édition sont refermés. */
+  pause() {
+    cancelAnimationFrame(this.raf); clearTimeout(this.holdTimer); this.ro.disconnect();
+    if (this.expand || this.buildOn) this.setExpand(false);
+    if (this.layout) this.setLayout(false);
+  }
+  /** Retour sur l'onglet (le conteneur est de nouveau à l'écran). */
+  resume() {
+    this.last = performance.now(); this.ambT = 99;
+    this.ro.observe(this.o.container); this.resize(); this.renderer.shadowMap.needsUpdate = true;
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
   dispose() {
     cancelAnimationFrame(this.raf); clearTimeout(this.holdTimer); this.ro.disconnect(); this.controls.dispose();
     this.off.abort();
