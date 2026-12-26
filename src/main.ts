@@ -95,7 +95,7 @@ function bindPicker(root: ParentNode, onChange: (v: { coat?: Coat; face?: Face; 
     onChange({ [k]: b.dataset[k] } as { coat?: Coat; face?: Face; body?: Body });
   }));
 }
-const trashIcon = icon('HeartCrack', 24, 2.2);
+const trashIcon = icon('Trash2', 24, 2.2);
 const shareIcon = icon('Share2', 24, 2.2);
 const pad = (n: number) => String(n).padStart(3, '0');
 /** Chat 3D en image (miniature) ; retombe sur le chat SVG si WebGL est indisponible. */
@@ -542,6 +542,19 @@ function confirmBuy(label: string, price: number, art = ''): Promise<boolean> {
     document.body.appendChild(o);
   });
 }
+/** Suppression d'un chat : une fenêtre à part, « garder » en grand pour qu'un doigt qui glisse ne supprime rien. */
+function confirmDelete(c: Cat): Promise<boolean> {
+  return new Promise((res) => {
+    const o = document.createElement('div'); o.className = 'overlay center'; o.style.zIndex = '30';
+    o.innerHTML = `<div class="sheet confirm"><span class="cart">${catImg(c.hex, c.eyes, undefined, false, traitsOf(c))}</span><b class="cq">${esc(c.name)}</b>
+      <div class="cbuy"><button id="dyes" aria-label="Supprimer ${esc(c.name)}">${trashIcon}</button><button id="dno" aria-label="Garder">${icon('X', 28, 3.2)}</button></div></div>`;
+    const end = (v: boolean) => { o.remove(); res(v); };
+    o.addEventListener('click', (e) => { if (e.target === o) end(false); });
+    o.querySelector('#dno')!.addEventListener('click', () => end(false));
+    o.querySelector('#dyes')!.addEventListener('click', () => end(true));
+    document.body.appendChild(o);
+  });
+}
 /** Place un meuble : d'abord depuis le stock, sinon on l'achète. */
 async function buyFurniture(k: Kind) {
   if (k === 'maison' && garden?.hasKind('maison')) { garden.focusKind('maison'); toast('Une seule maison à chats'); return; }
@@ -893,12 +906,12 @@ function openDetail(id: string, backTo?: string) {
   if (!c) return;
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
-    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /></div>
+    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg">${catImg(c.hex, c.eyes, 200, false, traitsOf(c))}</span><img class="polaroid" src="${photoUrl(c)}" alt="" /><button class="delx" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
     <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">${icon('Pencil', 20)}</button></div>
     <div class="facts"><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>n° ${pad(c.num)}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k); return `<span class="nd ${k}${v < 0.15 ? ' low' : ''}">${NEED_ICON[k]}<i><b style="width:${Math.round(v * 100)}%"></b></i></span>`; }).join('')}</div>
     <div class="where"><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}" aria-label="Trouvé : ${p.label}">${p.icon}</button>`).join('')}</div></div>
-    <div class="acts"><button class="danger trash" id="del" aria-label="Supprimer ce chat">${trashIcon}</button><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="main" id="perso" aria-label="Personnaliser">${icon('WandSparkles', 26)}</button></div>
+    <div class="acts"><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="main" id="perso" aria-label="Personnaliser">${icon('WandSparkles', 26)}</button></div>
   </div></div>`;
   m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
   const after = () => {
@@ -927,10 +940,9 @@ function openDetail(id: string, backTo?: string) {
     b.disabled = false;
   });
   $('#perso').addEventListener('click', async () => { const v = $<HTMLInputElement>('#nm').value.trim(); if (v && v !== c.name) { c.name = v; await db.putCat(c); } openPerso(id); });
-  let armed = false;
   $('#del').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
-    if (!armed) { armed = true; b.textContent = `Confirmer la suppression de ${c.name}`; b.classList.add('armed'); return; }
+    if (!(await confirmDelete(c))) return;
     b.disabled = true;
     await flushFx(c);
     cats = cats.filter((x) => x.id !== id);

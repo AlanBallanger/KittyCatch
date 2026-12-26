@@ -763,11 +763,8 @@ li.ok .qi { background:#dff5e8; color:#2f9e63; }
 .sheet.detail .where .wopts button { display:grid; place-items:center; height:44px; min-width:0; margin:0; padding:0; border:0; border-radius:13px; background:none; box-shadow:none; color:var(--soft); }
 .sheet.detail .where .wopts button.on { background:#ffe4da; color:#f07a52; }
 .sheet.detail .where .wopts svg { width:23px; height:23px; }
-.sheet.detail .acts { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.sheet.detail .acts { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
 .sheet.detail .acts button { display:grid; place-items:center; height:56px; min-width:0; padding:0; border:2px solid var(--line); border-radius:18px; background:#fff; color:var(--ink); box-shadow:0 4px 0 var(--line); }
 .sheet.detail .acts button svg { width:26px; height:26px; }
 .sheet.detail .acts .main { background:#f07a52; border-color:#f07a52; color:#fff; box-shadow:0 4px 0 #c95a36; }
-.sheet.detail .acts .trash { color:#d1495b; }
 .sheet.detail .acts button:disabled { opacity:.5; }
-.sheet.detail .acts .trash.armed { grid-column:1 / -1; background:#d1495b; border-color:#d1495b; color:#fff; font-weight:800; font-size:15px; box-shadow:0 4px 0 #a8303f; }
-.sheet.detail .acts:has(.trash.armed) button:not(.armed) { display:none; }

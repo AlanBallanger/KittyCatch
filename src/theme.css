@@ -109,7 +109,6 @@ input:focus { border-color:var(--red); }
 .sheet.detail .where .wopts button { color:var(--ink); }
 .sheet.detail .acts button { border:var(--bd); box-shadow:var(--drop); }
 .sheet.detail .acts .main { background:var(--red); border-color:var(--ink); box-shadow:var(--drop); }
-.sheet.detail .acts .trash.armed { border-color:var(--ink); box-shadow:var(--drop); }
 .nd i { height:13px; border:2px solid var(--ink); background:#fff; }
 
 /* le bouton central dépasse de la barre : on lui réserve la place pour qu'il ne recouvre rien (le Salon gère la sienne) */
@@ -156,3 +155,16 @@ img.cat3.wait { opacity:0; }
 .confirm #cyes b { font-family:var(--title); font-weight:400; font-size:26px; }
 .confirm #cyes .coin { width:26px; height:26px; }
 .confirm #cyes > svg:last-child { margin-left:6px; }
+
+/* pastilles de couleur : de la place autour de chacune, et l'anneau de sélection n'est plus coupé */
+.psw, .psw.eyes { grid-template-columns:repeat(auto-fill, minmax(44px, 1fr)); gap:14px; padding:8px 6px; flex:none; }
+.psw.eyes { grid-template-columns:repeat(4, 1fr); justify-items:center; }
+.psw button { width:100%; min-width:0; padding:0; }
+.psw.eyes button { width:52px; }
+
+/* suppression : à l'écart, en haut à gauche de l'image */
+.sheet.detail .hero { position:relative; }
+.sheet.detail .hero .delx { position:absolute; left:10px; top:10px; width:44px; height:44px; padding:0; border:2.5px solid var(--ink); border-radius:14px; background:#fff; color:#d1495b; display:grid; place-items:center; }
+.confirm #dyes { flex:none; width:62px; background:#fff; color:#d1495b; }
+.confirm #dno { flex:1; background:var(--sun); }
+.confirm .cart img.cat3, .confirm .cart svg { width:92px; height:92px; }
