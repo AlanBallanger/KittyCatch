@@ -951,7 +951,7 @@ function openDetail(id: string, backTo?: string) {
     const b = e.currentTarget as HTMLButtonElement;
     if (!(await confirmDelete(c))) return;
     b.disabled = true;
-    await flushFx(c);
+    if (!(await flushFx(c))) { b.disabled = false; return; }   // il a renoncé en route
     cats = cats.filter((x) => x.id !== id);
     const { [id]: _gone, ...earnT } = meta.earnT ?? {};   // plus de minuterie de pièces pour un chat parti
     const { [id]: _fed, ...fed } = meta.fed ?? {};
@@ -965,9 +965,10 @@ function openDetail(id: string, backTo?: string) {
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) close(); });
 }
 
-// Suppression : le chat est emmené aux toilettes, couvercle fermé, chasse tirée (une vraie petite scène).
-async function flushFx(cat: Cat) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('animate' in HTMLElement.prototype)) return;
+// Suppression : on descend soi-même le chat dans les toilettes, puis couvercle fermé et chasse tirée.
+// Renvoie false si on renonce (croix) avant de l'avoir mis dedans.
+async function flushFx(cat: Cat): Promise<boolean> {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('animate' in HTMLElement.prototype)) return true;
   const o = document.createElement('div');
   o.className = 'wcfx';
   o.innerHTML = `<div class="wc-cap"><b>${esc(cat.name)}</b><span id="wccap">file aux toilettes…</span></div>
@@ -979,7 +980,9 @@ async function flushFx(cat: Cat) {
       <div class="wc-front" id="wcfront"></div>
       <div class="wc-base"></div>
       <div class="wc-say" id="wcsay"></div>
-    </div><div class="wc-swirl" id="wcsw">🌀</div>`;
+      <div class="wc-hint" id="wchint">${icon('ChevronsDown', 34, 3)}</div>
+    </div><div class="wc-swirl" id="wcsw">🌀</div>
+    <button class="wc-x" id="wcx" aria-label="Garder">${icon('X', 26, 3.2)}</button>`;
   document.body.appendChild(o);
   const A = (el: Element, k: Keyframe[], d: KeyframeAnimationOptions) => el.animate(k, { fill: 'forwards', ...d }).finished;
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -997,15 +1000,17 @@ async function flushFx(cat: Cat) {
     await A(o, [{ opacity: 0 }, { opacity: 1 }], { duration: 350 });
     await A(wc, [{ transform: 'translateY(60px) scale(.5)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .65 }, { transform: 'scale(.97)', offset: .85 }, { transform: 'none', opacity: 1 }], { duration: 650, easing: 'ease-out' });
     await wait(250);
-    // 1. le chat est tenu au-dessus, il se débat
+    // 1. le chat est tenu au-dessus, il gigote : c'est à nous de le descendre
     cap.textContent = 'Hé… on va où ?';
-    cat3.style.opacity = '1';
-    const struggle = cat3.animate([{ transform: 'translateY(-230px) rotate(-14deg)' }, { transform: 'translateY(-222px) rotate(14deg)' }, { transform: 'translateY(-230px) rotate(-14deg)' }], { duration: 380, iterations: 7, easing: 'ease-in-out' });
-    await Promise.all([struggle.finished, speak('Miaou ?!', 1100), wait(500).then(() => A(lid, [{ transform: 'rotateX(0)' }, { transform: 'rotateX(-112deg)' }, { transform: 'rotateX(-98deg)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.6,1)' }))]);
-    // 2. il comprend… et tremble
+    cat3.style.opacity = '1'; cat3.style.transform = `translateY(${WC_TOP}px)`;
+    void speak('Miaou ?!', 1100);
+    await A(lid, [{ transform: 'rotateX(0)' }, { transform: 'rotateX(-112deg)' }, { transform: 'rotateX(-98deg)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.6,1)' });
+    lid.style.zIndex = '0';
+    const from = await dragDown(o, cat3, (near) => { cap.textContent = near ? 'Oh non… pas les toilettes !' : 'Hé… on va où ?'; });
+    if (!from) { await A(o, [{ opacity: 1 }, { opacity: 0 }], { duration: 250 }); o.remove(); return false; }
+    Q('#wcx').remove(); lid.style.zIndex = '';
     cap.textContent = 'Oh non… pas les toilettes !';
-    await A(cat3, [{ transform: 'translateY(-150px) rotate(0) scale(1)' }, { transform: 'translateY(-150px) rotate(-6deg) scale(1.08)' }, { transform: 'translateY(-150px) rotate(6deg) scale(1.08)' }, { transform: 'translateY(-150px) rotate(0) scale(1)' }], { duration: 700 });
-    await A(cat3, [{ transform: 'translateY(-150px) rotate(0)' }, { transform: 'translateY(-176px) rotate(-10deg)', offset: .35 }, { transform: 'translateY(46px) rotate(720deg)' }], { duration: 800, easing: 'cubic-bezier(.45,0,.85,.5)' });
+    await A(cat3, [{ transform: from }, { transform: 'translateY(46px) rotate(720deg)' }], { duration: 520, easing: 'cubic-bezier(.45,0,.85,.5)' });
     // 3. plouf
     await A(wc, [{ transform: 'translateY(0)' }, { transform: 'translateY(8px) scale(1.02,.97)' }, { transform: 'none' }], { duration: 220 });
     splash(14, '💦', 30);
@@ -1033,6 +1038,44 @@ async function flushFx(cat: Cat) {
     await A(o, [{ opacity: 1 }, { opacity: 0 }], { duration: 450 });
   } catch { /* animation interrompue */ }
   o.remove();
+  return true;
+}
+const WC_TOP = -170, WC_IN = -20;   // hauteur de départ du chat, et hauteur à partir de laquelle il est dans la cuvette
+/**
+ * Le chat suit le doigt (glisser n'importe où sur l'écran). Lâché trop haut, il remonte.
+ * Renvoie sa dernière position quand il est dans la cuvette, ou null si on touche la croix.
+ */
+function dragDown(o: HTMLElement, cat: HTMLElement, onNear: (near: boolean) => void): Promise<string | null> {
+  return new Promise((res) => {
+    let y = WC_TOP, x = 0, drag: { id: number; x: number; y: number; cx: number; cy: number } | null = null, raf = 0;
+    const hint = o.querySelector<HTMLElement>('#wchint')!;
+    const pose = (t: number) => `translate(${x}px, ${y}px) rotate(${Math.sin(t / 60) * (drag ? 13 : 7)}deg)`;
+    const tick = (t: number) => {
+      if (!drag) { y += (WC_TOP - y) * 0.18; x *= 0.82; }   // lâché : il remonte
+      cat.style.transform = pose(t); hint.style.opacity = drag || y > WC_TOP + 8 ? '0' : '1'; onNear(y > (WC_TOP + WC_IN) / 2);
+      raf = requestAnimationFrame(tick);
+    };
+    const end = (v: string | null) => {
+      cancelAnimationFrame(raf); hint.style.opacity = '0';
+      o.removeEventListener('pointerdown', down); o.removeEventListener('pointermove', move); o.removeEventListener('pointerup', up); o.removeEventListener('pointercancel', up);
+      res(v);
+    };
+    const down = (e: PointerEvent) => {
+      if ((e.target as Element).closest('#wcx')) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: x, cy: y };
+      try { o.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      sfx('tap', { gain: 0.4 });
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      y = Math.max(WC_TOP - 30, Math.min(30, drag.cy + e.clientY - drag.y)); x = Math.max(-60, Math.min(60, drag.cx + (e.clientX - drag.x) * 0.5));
+      if (y >= WC_IN && Math.abs(x) < 45) end(pose(performance.now()));
+    };
+    const up = () => { drag = null; };
+    o.addEventListener('pointerdown', down); o.addEventListener('pointermove', move); o.addEventListener('pointerup', up); o.addEventListener('pointercancel', up);
+    o.querySelector('#wcx')!.addEventListener('click', () => end(null));
+    raf = requestAnimationFrame(tick);
+  });
 }
 
 // ---------- icônes des quêtes (pas d'emojis : traits arrondis, couleur du texte) ----------

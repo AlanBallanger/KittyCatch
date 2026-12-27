@@ -225,3 +225,10 @@ img.cat3.wait { opacity:0; }
 
 /* carte de la capture : le portrait du chat reste dans son cadre */
 .sheet.detail .found.big .mini img { height:132px; max-height:132px; }
+
+/* suppression : c'est le doigt qui descend le chat */
+.wcfx { touch-action:none; user-select:none; -webkit-user-select:none; }
+.wcfx img { pointer-events:none; -webkit-user-drag:none; }
+.wc-hint { position:absolute; left:50%; top:52px; z-index:5; margin-left:-17px; color:#2c5560; pointer-events:none; animation:wchint 0.9s ease-in-out infinite; }
+@keyframes wchint { 50% { transform:translateY(12px); } }
+.wc-x { position:absolute; right:18px; top:calc(18px + env(safe-area-inset-top)); width:52px; height:52px; padding:0; border:var(--bd); border-radius:50%; background:#fff; color:var(--ink); box-shadow:var(--drop-s); display:grid; place-items:center; }
