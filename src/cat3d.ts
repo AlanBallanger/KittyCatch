@@ -207,10 +207,12 @@ function toes(mat: THREE.Material, rx: number, ry: number, rz: number) {
   for (const k of [-0.33, 0.33]) {
     const geo = cached(`toe${k},${rx},${ry},${rz}`, () => {
       const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 10; i++) { const a = -0.4 + (i / 10) * 0.92, u = k * (1 - 0.12 * a), c = Math.sqrt(1 - u * u); pts.push(new THREE.Vector3(u * rx, Math.sin(a) * c * ry, Math.cos(a) * c * rz).multiplyScalar(1.015)); }
-      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.0052, 5, false);
+      for (let i = 0; i <= 10; i++) { const a = -0.2 + (i / 10) * 0.66, u = k * (1 - 0.12 * a), c = Math.sqrt(1 - u * u); pts.push(new THREE.Vector3(u * rx, Math.sin(a) * c * ry, Math.cos(a) * c * rz).multiplyScalar(1.015)); }
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.0034, 5, false);
     });
-    const t = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INK })); t.userData.decal = true; g.add(t);
+    // un trait discret, dans la teinte de la patte
+    const line = (mat as THREE.MeshToonMaterial).color.clone().lerp(new THREE.Color(INK), 0.34);
+    const t = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: line })); t.userData.decal = true; g.add(t);
   }
   return g;
 }
@@ -259,7 +261,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     }), new THREE.MeshBasicMaterial({ color: '#ffa9b4' }));
     inner.position.set(0, 0.027 * ek, 0.053); inner.userData.decal = true; g.add(inner); head.add(g);
     if (long) for (const [y, rz] of [[-0.06, 1.75], [-0.11, 2.15]]) {       // touffes de joues
-      const t = new THREE.Mesh(cached('tuft', () => new THREE.ConeGeometry(0.036, 0.095, 12)), lightM); t.position.set(s * hs.rx * 0.98, y, -0.01); t.rotation.z = -s * rz; t.scale.z = 0.5; head.add(t);   // mèches pointues
+      const t = new THREE.Mesh(cached('tuft', () => new THREE.ConeGeometry(0.042, 0.12, 12)), lightM); t.position.set(s * hs.rx * 1.04, y, -0.01); t.rotation.z = -s * rz; t.scale.z = 0.5; head.add(t);   // mèches pointues
     }
   }
   // grands yeux (à part du visage pour pouvoir cligner)
@@ -485,8 +487,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb5:';
-try { for (const k of Object.keys(localStorage)) if (/^thumb[1-4]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
+const STORE = 'thumb6:';
+try { for (const k of Object.keys(localStorage)) if (/^thumb[1-5]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
