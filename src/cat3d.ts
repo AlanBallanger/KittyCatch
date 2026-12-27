@@ -259,7 +259,7 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     }), new THREE.MeshBasicMaterial({ color: '#ffa9b4' }));
     inner.position.set(0, 0.027 * ek, 0.053); inner.userData.decal = true; g.add(inner); head.add(g);
     if (long) for (const [y, rz] of [[-0.06, 1.75], [-0.11, 2.15]]) {       // touffes de joues
-      const t = new THREE.Mesh(earGeo(0.04, 0.095), lightM); t.position.set(s * hs.rx * 0.93, y, -0.01); t.rotation.z = -s * rz; head.add(t);
+      const t = new THREE.Mesh(cached('tuft', () => new THREE.ConeGeometry(0.036, 0.095, 12)), lightM); t.position.set(s * hs.rx * 0.98, y, -0.01); t.rotation.z = -s * rz; t.scale.z = 0.5; head.add(t);   // mèches pointues
     }
   }
   // grands yeux (à part du visage pour pouvoir cligner)
@@ -373,6 +373,7 @@ function poseBack(g: THREE.Group, k: number) {
   paw.rotation.y = a.yaw + (b.yaw - a.yaw) * k;
 }
 
+const UP = new THREE.Vector3(0, 1, 0), WASH = new THREE.Vector3(), ARM = new THREE.Vector3(), TURN = new THREE.Quaternion();
 export type Act = '' | 'sit' | 'look' | 'wash' | 'stretch' | 'sleep' | 'held' | 'eat';
 
 /**
@@ -393,8 +394,8 @@ export function animateCat(r: CatRig, t: number, walk: number, phase: number, se
   r.body.position.y = bob - 0.02 * sitK - 0.05 * P.sleep - 0.035 * P.scruff;
   r.body.rotation.set(-0.06 * sitK + 0.22 * P.stretch + 0.14 * P.eat, 0, Math.sin(phase) * 0.03 * w);
   const hy = r.head.userData.hy ?? 0.46, hz = r.head.userData.hz ?? 0.03;
-  r.head.position.y = hy + bob + Math.sin(t * 2.1 + seed) * 0.004 - 0.02 * P.wash - 0.08 * P.stretch - 0.17 * P.sleep - 0.015 * sitK - 0.11 * P.eat - 0.012 * P.eat * Math.abs(Math.sin(t * 7));
-  r.head.position.z = hz + 0.05 * P.stretch + 0.04 * P.sleep + 0.06 * P.eat;
+  r.head.position.y = hy + bob + Math.sin(t * 2.1 + seed) * 0.004 - 0.02 * P.wash - 0.04 * P.stretch - 0.17 * P.sleep - 0.015 * sitK - 0.11 * P.eat - 0.012 * P.eat * Math.abs(Math.sin(t * 7));
+  r.head.position.z = hz + 0.02 * P.stretch + 0.04 * P.sleep + 0.06 * P.eat;
   r.head.position.y += 0.035 * P.scruff;
   r.head.rotation.x = Math.sin(phase * 2) * 0.02 * w + (0.28 + Math.sin(t * 10) * 0.09) * P.wash + 0.3 * P.sleep + 0.12 * P.scruff + (0.45 + Math.sin(t * 7) * 0.07) * P.eat;
   r.head.rotation.y = Math.sin(t * 1.1 + seed) * 0.6 * P.look;
@@ -405,13 +406,13 @@ export function animateCat(r: CatRig, t: number, walk: number, phase: number, se
     // marche de chat : une patte après l'autre (arrière, avant du même côté, puis l'autre côté). Elle reste posée et
     // recule sous le corps les trois quarts du temps, puis se lève à peine pour revenir devant.
     const u = (((phase / (Math.PI * 2) + [0.25, 0.5, 0.75, 0][i]) % 1) + 1) % 1, air = u < 0.3, q = air ? u / 0.3 : (u - 0.3) / 0.7;
-    const stepZ = (air ? -Math.cos(Math.PI * q) : 1 - 2 * q) * 0.075 * w, stepY = air ? Math.sin(Math.PI * q) * 0.04 * w : 0;
+    // étirement et sommeil : les pattes avant glissent devant, à plat sur le sol (elles ne pivotent pas en l'air)
+    const reach = front ? 0.1 * P.stretch + 0.04 * P.sleep : 0;
+    const stepZ = (air ? -Math.cos(Math.PI * q) : 1 - 2 * q) * 0.075 * w + reach, stepY = air ? Math.sin(Math.PI * q) * 0.04 * w : 0;
     let rx = 0;
-    if (front) rx += -1.0 * P.stretch - 0.5 * P.sleep;                 // étirement : pattes avant tendues
-    if (i === 0) rx += -1.7 * P.wash + Math.sin(t * 10) * 0.18 * P.wash; // toilette : une patte à la joue
     l.rotation.set(rx, 0, 0);
     const by = l.userData.by ?? (l.userData.by = l.position.y);
-    l.position.y = by - 0.045 * P.sleep - 0.03 * P.scruff + (i === 0 ? 0.04 * P.wash : 0);
+    l.position.y = by - 0.045 * P.sleep - 0.03 * P.scruff;
     const h = P.scruff;
     if (!front) {
       poseBack(l, Math.max(sitK, P.sleep));
@@ -423,9 +424,19 @@ export function animateCat(r: CatRig, t: number, walk: number, phase: number, se
       const ly = leg.userData.y ?? (leg.userData.y = leg.position.y), py = paw.userData.y ?? (paw.userData.y = paw.position.y);
       const lz = leg.userData.z ?? (leg.userData.z = leg.position.z), pz = paw.userData.z ?? (paw.userData.z = paw.position.z);
       leg.scale.y = 1 + 0.75 * h; leg.position.y = ly + stepY * 0.5 - 0.055 * h; paw.position.y = py + stepY - 0.11 * h;
+      leg.position.x = leg.userData.x ?? (leg.userData.x = leg.position.x); paw.position.x = paw.userData.x ?? (paw.userData.x = paw.position.x);   // la toilette les déplace
       leg.position.z = lz + stepZ * 0.5; paw.position.z = pz + stepZ; leg.rotation.x = -0.14 - Math.atan(stepZ / 0.17);
     }
     l.userData.paw.rotation.x = 0; l.userData.paw.rotation.z = 0;
+    if (front) { l.userData.leg.rotation.y = 0; l.userData.leg.rotation.z = 0; }
+    if (i === 0 && P.wash > 0.001) {
+      // toilette : la patte monte juste devant le museau (jamais dedans), coussinets vers la langue, le bras suit
+      const { leg, paw } = l.userData, lift = (r.head.userData.hy ?? 0.46) - 0.46, lick = Math.sin(t * 10) * 0.01;
+      paw.position.lerp(WASH.set(0.05, 0.075 - 0.6 * lift + lick, 0.235), P.wash); paw.rotation.x = -1.15 * P.wash;
+      const arm = WASH.copy(paw.position).addScaledVector(UP, -0.03 * P.wash), len = arm.length();
+      leg.quaternion.slerp(TURN.setFromUnitVectors(UP, ARM.copy(arm).divideScalar(-len)), P.wash);
+      leg.position.lerp(arm.multiplyScalar(0.5), P.wash); leg.scale.y = 1 + (len / 0.17 - 1) * P.wash;
+    }
   });
   r.tail.forEach((s, i) => { s.rotation.z = Math.sin(t * 2.3 + seed + i * 0.6) * (0.13 + 0.12 * (1 - w)) * (1 - 0.6 * P.sleep) * (1 - P.scruff); });
 
@@ -474,8 +485,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb4:';
-try { for (const k of Object.keys(localStorage)) if (/^thumb[123]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
+const STORE = 'thumb5:';
+try { for (const k of Object.keys(localStorage)) if (/^thumb[1-4]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
