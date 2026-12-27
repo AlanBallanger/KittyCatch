@@ -53,9 +53,10 @@ export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
   maison: { w: 0.9, d: 0.9, block: true },
 };
 
-const pastel = (c: string) => { const k = new THREE.Color(mix(c, '#fff1dc', 0.1)), h = { h: 0, s: 0, l: 0 }; k.getHSL(h); k.setHSL(h.h, Math.min(1, h.s * 1.18), Math.min(0.9, h.l + 0.035)); return '#' + k.getHexString(); };
-const mat = (c: string, emissive?: string): THREE.MeshStandardMaterial =>
-  new THREE.MeshStandardMaterial({ color: pastel(c), roughness: 0.92, ...(emissive ? { emissive, emissiveIntensity: 0.6 } : {}) });
+const pastel = (c: string) => { const k = new THREE.Color(mix(c, '#fff4df', 0.16)), h = { h: 0, s: 0, l: 0 }; k.getHSL(h); k.setHSL(h.h, Math.min(1, h.s * 1.15), Math.min(0.91, h.l + 0.03)); return '#' + k.getHexString(); };
+const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([150, 185, 215, 215]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const mat = (c: string, emissive?: string): THREE.MeshToonMaterial =>
+  new THREE.MeshToonMaterial({ color: pastel(c), gradientMap: FLAT, ...(emissive ? { emissive, emissiveIntensity: 0.6 } : {}) });
 const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number) => {
   const m = new THREE.Mesh(look.ac ? new RoundedBoxGeometry(w, h, d, 4, Math.min(0.11, Math.min(w, h, d) * 0.48)) : new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); return m;
 };
@@ -91,7 +92,7 @@ function viewTexture() {
 const bowl = (c: string) => {
   const pts = [[0.0001, 0], [0.146, 0], [0.162, 0.014], [0.148, 0.088], [0.141, 0.102], [0.13, 0.106], [0.12, 0.099], [0.093, 0.034], [0.078, 0.028], [0.0001, 0.028]].map(([x, y]) => new THREE.Vector2(x, y));
   const m = mat(c); m.side = THREE.DoubleSide;
-  return new THREE.Mesh(new THREE.LatheGeometry(pts, 40), m);
+  const b = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), m); b.userData.plain = true; return b;
 };
 /** Petit tas de croquettes, posées du fond vers le haut. */
 function kibbles() {
@@ -125,7 +126,50 @@ export function setFridge(g: THREE.Object3D, food: number, water: number) {
 /** Porte du frigo : 0 fermée, 1 grande ouverte. */
 export function setFridgeDoor(g: THREE.Object3D, open: number) { const d = g.getObjectByName('door'); if (d) d.rotation.y = -1.9 * open; }
 /** Ce que le chat sort du frigo : son bol de croquettes ou son bol d'eau. */
-export function snack(k: 'f' | 'w') { const g = new THREE.Group(); g.add(bowl(k === 'f' ? '#ff8f7a' : '#6fb7e8'), k === 'f' ? kibbles() : water()); return g; }
+export function snack(k: 'f' | 'w') { const g = new THREE.Group(); g.add(bowl(k === 'f' ? '#ff8f7a' : '#6fb7e8'), k === 'f' ? kibbles() : water()); return outline(g); }
+
+const LINE = '#8a5a4a';
+/** La forme gonflée le long de ses normales (moyennées aux arêtes vives, pour un trait sans trous). */
+function hull(src: THREE.BufferGeometry, w: number) {
+  const g = src.clone(), p = g.getAttribute('position') as THREE.BufferAttribute, n = g.getAttribute('normal') as THREE.BufferAttribute;
+  const sum = new Map<string, THREE.Vector3>(), key = (i: number) => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { const k = key(i), a = sum.get(k) ?? new THREE.Vector3(); sum.set(k, a.add(v.fromBufferAttribute(n, i))); }
+  const dirs = Array.from({ length: p.count }, (_, i) => sum.get(key(i))!.clone().normalize());
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + dirs[i].x * w, p.getY(i) + dirs[i].y * w, p.getZ(i) + dirs[i].z * w);
+  return g;
+}
+/** Style dessiné : un trait brun autour de chaque volume (pas sur les vitres ni les détails minuscules). */
+function outline<T extends THREE.Object3D>(root: T): T {
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !m.userData.plain && (m.material as THREE.MeshToonMaterial).isMeshToonMaterial) meshes.push(m); });
+  for (const m of meshes) {
+    m.geometry.computeBoundingBox();
+    const d = m.geometry.boundingBox!.getSize(new THREE.Vector3()), thin = Math.min(d.x, d.y, d.z), big = Math.max(d.x, d.y, d.z);
+    if (big < 0.045 || thin < 0.004) continue;
+    const o = new THREE.Mesh(hull(m.geometry, big < 0.15 || thin < 0.03 ? 0.006 : 0.011), new THREE.MeshBasicMaterial({ color: LINE, side: THREE.BackSide }));
+    o.name = 'line'; m.add(o);
+  }
+  return root;
+}
+/** Petite frimousse posée sur une face avant : deux yeux, un sourire, des joues. */
+function face(x: number, y: number, z: number, k = 1) {
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const flat = (geo: THREE.BufferGeometry, c: string, px: number, py: number) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c })); m.position.set(px * k, py * k, 0); g.add(m); return m; };
+  for (const s of [-1, 1]) {
+    flat(new THREE.CircleGeometry(0.014 * k, 14), '#4a2c28', s * 0.042, 0).scale.y = 1.3;
+    flat(new THREE.CircleGeometry(0.004 * k, 8), '#ffffff', s * 0.042 - 0.004, 0.006).position.z = 0.002;
+    flat(new THREE.CircleGeometry(0.017 * k, 14), '#ff9aa8', s * 0.074, -0.024).scale.y = 0.6;
+  }
+  flat(new THREE.TorusGeometry(0.016 * k, 0.0042 * k, 6, 14, Math.PI), '#4a2c28', 0, -0.012).rotation.z = Math.PI;
+  return g;
+}
+/** Fleurette à cinq pétales, à plat ou debout. */
+function flower(c: string, x: number, y: number, z: number, k = 1, lie = false) {
+  const g = new THREE.Group(); g.position.set(x, y, z); if (lie) g.rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.add(ico(0.026 * k, c, Math.cos(a) * 0.029 * k, Math.sin(a) * 0.029 * k, 0, 1, 1, 0.45)); }
+  g.add(ico(0.018 * k, '#ffd666', 0, 0, 0.012 * k, 1, 1, 0.6));
+  return g;
+}
 
 /** Modèle centré sur son emprise, posé sur Y = 0, face vers +Z. */
 export function buildFurniture(k: Kind): THREE.Group {
@@ -143,46 +187,49 @@ export function buildFurniture(k: Kind): THREE.Group {
       }
       break;
     }
-    case 'canape':
-      g.add(box(1.54, 0.24, 0.76, '#5aa9e6', 0, 0.2, 0), box(1.5, 0.52, 0.22, '#5aa9e6', 0, 0.52, -0.29),
-        box(0.66, 0.16, 0.6, '#7cc0f0', -0.335, 0.36, 0.08), box(0.66, 0.16, 0.6, '#7cc0f0', 0.335, 0.36, 0.08),
-        box(0.22, 0.38, 0.82, '#4a98d6', -0.69, 0.36, 0), box(0.22, 0.38, 0.82, '#4a98d6', 0.69, 0.36, 0),
-        tilt(box(0.32, 0.32, 0.15, '#ffd666', -0.38, 0.6, -0.13), 0.2), tilt(box(0.29, 0.29, 0.14, '#ff8f7a', 0.4, 0.59, -0.13), -0.25));
-      for (const x of [-0.66, 0.66]) for (const z of [-0.3, 0.3]) g.add(puck(0.045, 0.032, 0.1, '#8a5a3a', x, 0, z));
+    case 'canape': // canapé rose à gros boudins, coussins fleuris
+      g.add(box(1.54, 0.24, 0.76, '#ff9ec0', 0, 0.2, 0), box(1.5, 0.52, 0.22, '#ff9ec0', 0, 0.52, -0.29),
+        box(0.66, 0.16, 0.6, '#ffc0d6', -0.335, 0.36, 0.08), box(0.66, 0.16, 0.6, '#ffc0d6', 0.335, 0.36, 0.08),
+        box(0.22, 0.38, 0.82, '#ff8ab2', -0.69, 0.36, 0), box(0.22, 0.38, 0.82, '#ff8ab2', 0.69, 0.36, 0),
+        tilt(box(0.32, 0.32, 0.15, '#ffe27a', -0.38, 0.6, -0.13), 0.2), tilt(box(0.29, 0.29, 0.14, '#a8e6cf', 0.4, 0.59, -0.13), -0.25),
+        face(-0.38, 0.6, -0.05, 1.1), flower('#ffffff', 0.4, 0.59, -0.052, 1.2));
+      for (const x of [-0.66, 0.66]) for (const z of [-0.3, 0.3]) g.add(puck(0.045, 0.032, 0.1, '#c98a58', x, 0, z));
       break;
     case 'table':
       g.add(box(0.9, 0.08, 0.5, '#c98a58', 0, 0.36, 0));
       for (const [x, z] of [[-0.36, -0.17], [0.36, -0.17], [-0.36, 0.17], [0.36, 0.17]]) g.add(puck(0.04, 0.028, 0.33, '#a86a42', x, 0, z));
       g.add(puck(0.04, 0.062, 0.14, '#8fd8a8', 0.2, 0.4, 0.04), ico(0.045, '#ff8fb0', 0.2, 0.6, 0.04), ico(0.04, '#ffd666', 0.26, 0.56, 0.08), ico(0.038, '#fff1d8', 0.15, 0.57, 0.01),
-        puck(0.06, 0.048, 0.09, '#fff6e4', -0.18, 0.4, 0.1));
+        puck(0.06, 0.048, 0.09, '#fff6e4', -0.18, 0.4, 0.1), flower('#ff9ec0', -0.04, 0.405, -0.1, 0.9, true), flower('#ffffff', 0.34, 0.405, -0.12, 0.8, true));
       break;
-    case 'tapis': // ovale à anneaux
-      ([[1.1, '#ff8f7a'], [0.93, '#fff1d8'], [0.78, '#ffc4ad'], [0.48, '#fff1d8'], [0.28, '#ffd666']] as const).forEach(([r, c], i) => {
-        const d = puck(r, r, 0.016 + i * 0.004, c, 0, 0, 0); d.scale.z = 0.73; g.add(d);
-      });
+    case 'tapis': // tapis-marguerite à bord festonné
+      for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; g.add(puck(0.17, 0.17, 0.014, '#ffc4d8', Math.cos(a) * 0.94, 0, Math.sin(a) * 0.66)); }
+      ([[0.98, '#ffc4d8'], [0.8, '#fff6e4'], [0.55, '#bfe8cf']] as const).forEach(([r, c], i) => { const d = puck(r, r, 0.02 + i * 0.005, c, 0, 0, 0); d.scale.z = 0.7; g.add(d); });
+      g.add(flower('#ffffff', 0, 0.038, 0, 4.2, true));
       break;
     case 'arbre':
       g.add(box(0.6, 0.09, 0.6, '#e6cfa6', 0, 0.045, 0), cyl(0.065, 0.065, 1.25, '#e8c892', 16, 0, 0.7, 0),
         puck(0.27, 0.27, 0.06, '#7cc0f0', 0, 0.47, 0), puck(0.23, 0.23, 0.06, '#7cc0f0', 0, 0.92, 0), puck(0.21, 0.19, 0.07, '#ff8f7a', 0, 1.29, 0), ring(0.19, 0.05, '#ff8f7a', 0, 1.36, 0),
-        cyl(0.008, 0.008, 0.2, '#8a5a3a', 6, 0.2, 0.37, 0.14), ico(0.065, '#ffd666', 0.2, 0.25, 0.14));
+        cyl(0.008, 0.008, 0.2, '#8a5a3a', 6, 0.2, 0.37, 0.14), ico(0.065, '#ffd666', 0.2, 0.25, 0.14), face(0.2, 0.26, 0.208, 0.75),
+        ico(0.09, '#8fd87a', -0.17, 1.4, 0.05, 1, 0.55, 0.7), ico(0.075, '#a8e68f', -0.24, 1.43, -0.03, 0.8, 0.5, 1), flower('#ff9ec0', 0.16, 1.34, 0.17, 0.9));
       break;
     case 'panier':
-      g.add(puck(0.34, 0.3, 0.09, '#d99a5b', 0, 0, 0), ring(0.27, 0.08, '#e8b473', 0, 0.13, 0), puck(0.25, 0.25, 0.09, '#ff8fb0', 0, 0.075, 0));
+      g.add(puck(0.34, 0.3, 0.09, '#e3a866', 0, 0, 0), ring(0.27, 0.08, '#f2c283', 0, 0.13, 0), puck(0.25, 0.25, 0.09, '#ffb3cc', 0, 0.075, 0), flower('#ffffff', 0, 0.15, 0.352, 1.2), face(0, 0.06, 0.345, 0.8));
       break;
-    case 'plante':
-      g.add(puck(0.2, 0.15, 0.28, '#e8825c', 0, 0, 0), puck(0.22, 0.22, 0.07, '#f29a74', 0, 0.25, 0),
-        ico(0.23, '#5fb85a', 0, 0.55, 0), ico(0.17, '#73cc68', 0.13, 0.73, 0.03), ico(0.18, '#73cc68', -0.11, 0.77, -0.02), ico(0.16, '#5fb85a', 0.02, 0.95, 0));
+    case 'plante': // pot souriant et feuillage rond
+      g.add(puck(0.2, 0.16, 0.3, '#ffb08a', 0, 0, 0), puck(0.23, 0.23, 0.07, '#ffc7a6', 0, 0.27, 0), face(0, 0.17, 0.2, 1.6),
+        ico(0.2, '#8fd87a', 0, 0.54, 0), ico(0.15, '#a8e68f', 0.15, 0.66, 0.05), ico(0.15, '#a8e68f', -0.15, 0.67, 0), ico(0.15, '#8fd87a', 0, 0.8, 0),
+        flower('#ff9ec0', 0.12, 0.72, 0.19, 1.1), flower('#ffffff', -0.14, 0.62, 0.17, 0.9), flower('#ffe27a', 0, 0.9, 0.12, 0.8));
       break;
     case 'biblio': {
       g.add(box(1.2, 1.5, 0.04, '#a87b4d', 0, 0.75, -0.13), box(0.04, 1.5, 0.3, '#b98a5a', -0.58, 0.75, 0), box(0.04, 1.5, 0.3, '#b98a5a', 0.58, 0.75, 0));
       [0.02, 0.5, 0.95, 1.4, 1.5].forEach((y) => g.add(box(1.2, 0.04, 0.3, '#b98a5a', 0, y, 0)));
-      const cols = ['#e07a7a', '#7ab8e0', '#f0c75e', '#8fd0a0', '#c79bff', '#f0a070'];
+      const cols = ['#ff9ec0', '#9fd4f5', '#ffe27a', '#a8e6b0', '#d6b8ff', '#ffbd8a'];
       [0.28, 0.73, 1.18].forEach((y, lv) => { for (let i = 0; i < 8; i++) { const h = 0.26 + ((i * 7 + lv * 3) % 4) * 0.03; g.add(box(0.08, h, 0.2, cols[(i + lv * 2) % cols.length], -0.45 + i * 0.12, y - 0.2 + h / 2 + 0.03, 0.02)); } });
       break;
     }
     case 'lampe':
-      { const shade = puck(0.13, 0.24, 0.28, '#ffe3a1', 0, 1.36, 0); shade.name = 'shade'; const m = shade.material as THREE.MeshStandardMaterial; m.emissive.set('#ffb84d'); m.emissiveIntensity = 0.7;
-        g.add(puck(0.14, 0.17, 0.05, '#a86a42', 0, 0, 0), cyl(0.024, 0.024, 1.36, '#a86a42', 12, 0, 0.71, 0), shade, ico(0.035, '#a86a42', 0, 1.67, 0)); }
+      { const shade = puck(0.13, 0.24, 0.28, '#ffe3a1', 0, 1.36, 0); shade.name = 'shade'; const m = shade.material as THREE.MeshToonMaterial; m.emissive.set('#ffb84d'); m.emissiveIntensity = 0.7;
+        g.add(puck(0.14, 0.17, 0.05, '#c98a58', 0, 0, 0), cyl(0.024, 0.024, 1.36, '#c98a58', 12, 0, 0.71, 0), shade, ico(0.035, '#ff9ec0', 0, 1.67, 0), face(0, 1.47, 0.205, 1.4)); }
       break;
     case 'frigo': { // petit frigo des années 50 : dos arrondi, pastel, grande poignée chromée, petits pieds ; porte qui s'ouvre
       const paint = '#a8ddcf', inside = '#f4efe2', chrome = '#d5dbe0', door = new THREE.Group(), food = new THREE.Group(), drinks = new THREE.Group();
@@ -203,6 +250,7 @@ export function buildFurniture(k: Kind): THREE.Group {
         round(0.04, 0.3, 0.05, 0.019, chrome, 0.475, 0.76, 0.112), box(0.03, 0.03, 0.04, chrome, 0.475, 0.89, 0.09), box(0.03, 0.03, 0.04, chrome, 0.475, 0.63, 0.09),   // poignée
         round(0.17, 0.045, 0.016, 0.008, chrome, 0.28, 1.04, 0.092), box(0.56, 0.014, 0.008, chrome, 0.28, 0.4, 0.093),                                        // plaque et jonc
         box(0.075, 0.075, 0.008, '#ff9fb0', 0.17, 0.82, 0.094), box(0.055, 0.055, 0.008, '#f0c75e', 0.27, 0.66, 0.094));                                     // aimants
+      door.add(face(0.2, 0.55, 0.096, 1.5), flower('#ffffff', 0.38, 1.0, 0.098, 1));
       g.add(food, drinks, door);
       break;
     }
@@ -238,12 +286,12 @@ export function buildFurniture(k: Kind): THREE.Group {
     case 'lit':
       g.add(box(1.4, 0.26, 2.0, '#b98a5a', 0, 0.13, 0), box(1.32, 0.16, 1.9, '#fbf6ee', 0, 0.34, 0.02), box(1.36, 0.08, 1.3, '#9fb8e8', 0, 0.44, 0.33),
         box(1.36, 0.06, 0.25, '#c4d4f3', 0, 0.45, -0.24), box(1.4, 0.9, 0.08, '#a87b4d', 0, 0.45, -0.96),
-        box(0.5, 0.1, 0.3, '#ffffff', -0.33, 0.47, -0.72), box(0.5, 0.1, 0.3, '#ffffff', 0.33, 0.47, -0.72), box(0.18, 0.06, 0.18, '#ff9fb0', 0.4, 0.51, 0.65));
+        box(0.5, 0.1, 0.3, '#ffffff', -0.33, 0.47, -0.72), box(0.5, 0.1, 0.3, '#ffffff', 0.33, 0.47, -0.72), box(0.18, 0.06, 0.18, '#ff9fb0', 0.4, 0.51, 0.65), flower('#ffffff', -0.35, 0.49, 0.25, 2, true), flower('#ffffff', 0.15, 0.49, 0.6, 1.6, true), face(0, 0.72, -0.915, 1.6));
       break;
     case 'armoire':
       g.add(box(1.0, 1.85, 0.53, '#c9a57a', 0, 0.95, 0), box(1.04, 0.06, 0.57, '#b38a5c', 0, 1.9, 0), box(0.012, 1.7, 0.01, '#9c7146', 0, 0.98, 0.266),
         box(0.03, 0.2, 0.03, '#f0e2c8', -0.06, 1.0, 0.28), box(0.03, 0.2, 0.03, '#f0e2c8', 0.06, 1.0, 0.28),
-        box(0.06, 0.08, 0.5, '#9c7146', -0.45, 0.04, 0), box(0.06, 0.08, 0.5, '#9c7146', 0.45, 0.04, 0));
+        box(0.06, 0.08, 0.5, '#9c7146', -0.45, 0.04, 0), box(0.06, 0.08, 0.5, '#9c7146', 0.45, 0.04, 0), flower('#ff9ec0', -0.25, 1.45, 0.278, 2), flower('#ffffff', 0.25, 1.45, 0.278, 2));
       break;
     case 'chevet':
       g.add(box(0.38, 0.46, 0.36, '#c99a62', 0, 0.25, 0), box(0.3, 0.012, 0.01, '#9c7146', 0, 0.3, 0.181), box(0.08, 0.03, 0.03, '#f0e2c8', 0, 0.38, 0.19),
@@ -255,23 +303,23 @@ export function buildFurniture(k: Kind): THREE.Group {
       const roof = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.38, 4), mat('#d9695a')); roof.rotation.y = Math.PI / 4; roof.position.set(0, 0.97, 0);
       g.add(box(0.9, 0.08, 0.9, '#a87b4d', 0, 0.04, 0), box(0.78, 0.7, 0.78, '#e8c58f', 0, 0.43, 0), rim, hole,
         box(0.8, 0.05, 0.8, '#c99a62', 0, 0.8, 0), roof, cyl(0.045, 0.05, 0.12, '#8a5a3a', 8, 0.25, 1.1, -0.15),
-        box(0.34, 0.04, 0.2, '#ff9fb0', 0, 0.1, 0.5));
+        box(0.34, 0.04, 0.2, '#ff9fb0', 0, 0.1, 0.5), flower('#ffffff', -0.28, 0.66, 0.4, 1.3), flower('#ffe27a', 0.29, 0.22, 0.4, 1.1));
       break;
     }
     case 'radio': {
       const spk = cyl(0.055, 0.055, 0.012, '#4a3a3a', 14, -0.1, 0.15, 0.104); spk.rotation.x = Math.PI / 2;
       const knob = cyl(0.025, 0.025, 0.02, '#7a4a3a', 10, 0.1, 0.07, 0.106); knob.rotation.x = Math.PI / 2;
       const ant = cyl(0.004, 0.004, 0.3, '#8a8a8a', 4, -0.14, 0.4, -0.06); ant.rotation.z = 0.35;
-      g.add(box(0.38, 0.24, 0.2, '#e9a86a', 0, 0.14, 0), box(0.4, 0.03, 0.22, '#c9824a', 0, 0.27, 0), box(0.14, 0.09, 0.012, '#fff3d6', 0.09, 0.17, 0.103), spk, knob, ant);
+      g.add(box(0.38, 0.24, 0.2, '#e9a86a', 0, 0.14, 0), box(0.4, 0.03, 0.22, '#c9824a', 0, 0.27, 0), box(0.14, 0.09, 0.012, '#fff3d6', 0.09, 0.17, 0.103), spk, knob, ant, face(0.09, 0.175, 0.112, 0.75), flower('#ff9ec0', 0.15, 0.3, 0.02, 0.8, true));
       break;
     }
     case 'commode':
       g.add(box(1.0, 0.78, 0.43, '#e9d5b5', 0, 0.41, 0), box(1.04, 0.04, 0.47, '#c99a62', 0, 0.82, 0));
       [0.2, 0.43, 0.66].forEach((y) => g.add(box(0.92, 0.012, 0.01, '#c9b08c', 0, y + 0.1, 0.216), box(0.1, 0.03, 0.03, '#a87b4d', 0, y, 0.23)));
-      g.add(cyl(0.07, 0.06, 0.14, '#7fc7d9', 8, -0.3, 0.91, 0), ico(0.07, '#f0c75e', -0.3, 1.02, 0));
+      g.add(cyl(0.07, 0.06, 0.14, '#7fc7d9', 8, -0.3, 0.91, 0), ico(0.07, '#f0c75e', -0.3, 1.02, 0), face(-0.3, 0.92, 0.072, 0.7), flower('#ff9ec0', 0.28, 0.845, 0, 1.2, true));
       break;
   }
-  return g;
+  return outline(g);
 }
 
 /** Rectangle au sol (m) d'un meuble placé. */
