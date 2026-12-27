@@ -41,7 +41,7 @@ export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
   plante: { w: 0.5, d: 0.5, block: true },
   biblio: { w: 1.2, d: 0.3, block: true },
   lampe: { w: 0.3, d: 0.3, block: true },
-  frigo: { w: 0.7, d: 0.7, block: true },
+  frigo: { w: 0.58, d: 0.52, block: true },
   evier: { w: 1.2, d: 0.6, block: true },
   cuisiniere: { w: 0.7, d: 0.6, block: true },
   tablerepas: { w: 1.2, d: 1.2, block: true },
@@ -184,22 +184,25 @@ export function buildFurniture(k: Kind): THREE.Group {
       { const shade = puck(0.13, 0.24, 0.28, '#ffe3a1', 0, 1.36, 0); shade.name = 'shade'; const m = shade.material as THREE.MeshStandardMaterial; m.emissive.set('#ffb84d'); m.emissiveIntensity = 0.7;
         g.add(puck(0.14, 0.17, 0.05, '#a86a42', 0, 0, 0), cyl(0.024, 0.024, 1.36, '#a86a42', 12, 0, 0.71, 0), shade, ico(0.035, '#a86a42', 0, 1.67, 0)); }
       break;
-    case 'frigo': { // vraie armoire creuse : étagères garnies, porte qui s'ouvre (charnière à gauche)
-      const white = '#eef4f6', inside = '#dcecf2', door = new THREE.Group(), food = new THREE.Group(), drinks = new THREE.Group();
-      g.add(box(0.68, 1.8, 0.04, inside, 0, 0.9, -0.31), box(0.04, 1.8, 0.62, white, -0.32, 0.9, 0), box(0.04, 1.8, 0.62, white, 0.32, 0.9, 0),
-        box(0.68, 0.07, 0.64, white, 0, 1.765, 0), box(0.68, 0.12, 0.64, white, 0, 0.06, 0),
-        box(0.6, 0.025, 0.56, '#b9d5e0', 0, 0.48, -0.01), box(0.6, 0.025, 0.56, '#b9d5e0', 0, 0.9, -0.01), box(0.6, 0.025, 0.56, '#b9d5e0', 0, 1.34, -0.01),
-        box(0.2, 0.2, 0.18, '#f0c75e', -0.12, 1.45, 0), box(0.16, 0.16, 0.16, '#9fd39a', 0.14, 1.43, 0.04));
+    case 'frigo': { // petit frigo des années 50 : dos arrondi, pastel, grande poignée chromée, petits pieds ; porte qui s'ouvre
+      const paint = '#a8ddcf', inside = '#f4efe2', chrome = '#d5dbe0', door = new THREE.Group(), food = new THREE.Group(), drinks = new THREE.Group();
+      const round = (w: number, h: number, d: number, r: number, c: string, x: number, y: number, z: number) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 6, r), mat(c)); m.position.set(x, y, z); return m; };
+      g.add(box(0.5, 1.0, 0.03, inside, 0, 0.62, -0.21), round(0.07, 1.06, 0.44, 0.034, paint, -0.245, 0.62, -0.01), round(0.07, 1.06, 0.44, 0.034, paint, 0.245, 0.62, -0.01),
+        round(0.56, 0.17, 0.46, 0.082, paint, 0, 1.135, -0.005), round(0.56, 0.13, 0.46, 0.05, paint, 0, 0.145, -0.005),
+        box(0.44, 0.022, 0.38, '#cfe3e8', 0, 0.43, -0.02), box(0.44, 0.022, 0.38, '#cfe3e8', 0, 0.74, -0.02));
+      for (const x of [-0.18, 0.18]) for (const z of [-0.15, 0.14]) g.add(cyl(0.028, 0.018, 0.09, chrome, 12, x, 0.045, z));
       for (let i = 0; i < 4; i++) {
-        const x = -0.21 + i * 0.14;
-        const bag = new THREE.Group(); bag.add(box(0.11, 0.24, 0.13, '#c9824a', 0, 0.12, 0), box(0.075, 0.075, 0.01, '#fbe2bd', 0, 0.12, 0.07)); bag.position.set(x, 0.915, 0.08); food.add(bag);
-        const bottle = new THREE.Group(); bottle.add(cyl(0.05, 0.05, 0.22, '#7fc7e8', 14, 0, 0.11, 0), cyl(0.022, 0.03, 0.07, '#4a98d6', 10, 0, 0.255, 0)); bottle.position.set(x, 0.495, 0.08); drinks.add(bottle);
+        const x = -0.15 + i * 0.1;
+        const bag = new THREE.Group(); bag.add(box(0.08, 0.17, 0.09, '#c9824a', 0, 0.085, 0), box(0.052, 0.052, 0.01, '#fbe2bd', 0, 0.085, 0.048)); bag.position.set(x, 0.752, 0.06); food.add(bag);
+        const bottle = new THREE.Group(); bottle.add(cyl(0.035, 0.035, 0.15, '#7fc7e8', 14, 0, 0.075, 0), cyl(0.015, 0.022, 0.05, '#4a98d6', 10, 0, 0.175, 0)); bottle.position.set(x, 0.442, 0.06); drinks.add(bottle);
       }
+      g.add(box(0.14, 0.11, 0.12, '#f0c75e', -0.09, 0.27, 0), box(0.11, 0.09, 0.11, '#9fd39a', 0.1, 0.26, 0.02));
       food.name = 'food'; drinks.name = 'water';
-      door.name = 'door'; door.position.set(-0.34, 0, 0.31);
-      door.add(box(0.68, 1.8, 0.05, white, 0.34, 0.9, 0.025), box(0.62, 0.012, 0.01, '#b9c6cc', 0.34, 1.22, 0.052),
-        box(0.04, 0.32, 0.05, '#9aa9b0', 0.6, 1.48, 0.07), box(0.04, 0.42, 0.05, '#9aa9b0', 0.6, 0.92, 0.07),
-        box(0.1, 0.1, 0.01, '#ff9fb0', 0.22, 1.5, 0.053), box(0.08, 0.08, 0.01, '#7fc7d9', 0.3, 0.8, 0.053), box(0.06, 0.06, 0.01, '#f0c75e', 0.18, 0.95, 0.053));
+      door.name = 'door'; door.position.set(-0.28, 0, 0.215);
+      door.add(round(0.56, 1.14, 0.09, 0.044, paint, 0.28, 0.645, 0.045),
+        round(0.04, 0.3, 0.05, 0.019, chrome, 0.475, 0.76, 0.112), box(0.03, 0.03, 0.04, chrome, 0.475, 0.89, 0.09), box(0.03, 0.03, 0.04, chrome, 0.475, 0.63, 0.09),   // poignée
+        round(0.17, 0.045, 0.016, 0.008, chrome, 0.28, 1.04, 0.092), box(0.56, 0.014, 0.008, chrome, 0.28, 0.4, 0.093),                                        // plaque et jonc
+        box(0.075, 0.075, 0.008, '#ff9fb0', 0.17, 0.82, 0.094), box(0.055, 0.055, 0.008, '#f0c75e', 0.27, 0.66, 0.094));                                     // aimants
       g.add(food, drinks, door);
       break;
     }
@@ -279,7 +282,7 @@ export function footprint(p: Placed) {
 }
 
 /** Hauteur (m) de la surface où un chat peut se poser. */
-export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52, tablerepas: 0.75, lit: 0.49, commode: 0.84, frigo: 1.8, armoire: 1.93, evier: 0.87 };
+export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52, tablerepas: 0.75, lit: 0.49, commode: 0.84, frigo: 1.22, armoire: 1.93, evier: 0.87 };
 
 /** Prix (pièces) de chaque meuble. */
 export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 150, table: 75, tapis: 60, arbre: 200, panier: 60, plante: 40, biblio: 120, lampe: 50, 

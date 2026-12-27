@@ -1156,7 +1156,7 @@ export class Garden3D {
       if (it.k !== 'frigo' || [...this.agents.values()].some((o) => o !== a && o.fridge === it.id)) continue;   // un chat à la fois
       const cx = it.gx * GRID, cz = it.gz * GRID, front = (it.rot * Math.PI) / 2;
       let best: [number, number] | null = null, bd = 1e9;
-      for (const r of [0.72, 0.84, 0.96]) for (let i = 0; i < 16; i++) {
+      for (const r of [0.66, 0.78, 0.9]) for (let i = 0; i < 16; i++) {
         const an = front + (i / 16) * Math.PI * 2, x = cx + Math.sin(an) * r, z = cz + Math.cos(an) * r;
         if (!this.free(x, z)) continue;
         const d = (1 - Math.cos(an - front)) * 10 + r; if (d < bd) { bd = d; best = [x, z]; }
@@ -1178,8 +1178,8 @@ export class Garden3D {
       this.updateBowlFill(); this.o.onEat?.(a.id, f.k);
     }
     if (a.snack) {   // de l'étagère jusqu'au sol, juste devant ses pattes
-      const u = Math.min(1, (f.t - 0.8) / 0.8), e = u * u * (3 - 2 * u), y0 = f.k === 'f' ? 0.92 : 0.5;
-      const x0 = cx + Math.sin(front) * 0.3, z0 = cz + Math.cos(front) * 0.3, x1 = a.x + Math.sin(a.yaw) * 0.27, z1 = a.z + Math.cos(a.yaw) * 0.27;
+      const u = Math.min(1, (f.t - 0.8) / 0.8), e = u * u * (3 - 2 * u), y0 = f.k === 'f' ? 0.75 : 0.44;
+      const x0 = cx + Math.sin(front) * 0.24, z0 = cz + Math.cos(front) * 0.24, x1 = a.x + Math.sin(a.yaw) * 0.27, z1 = a.z + Math.cos(a.yaw) * 0.27;
       a.snack.position.set(x0 + (x1 - x0) * e, y0 * (1 - e) + Math.sin(u * Math.PI) * 0.12, z0 + (z1 - z0) * e);
     }
     if (f.t > 1.9) { a.fetch = undefined; a.fridge = undefined; a.act = 'eat'; a.wait = 3.2 + Math.random(); }
