@@ -60,7 +60,7 @@ function coinTexture(): THREE.CanvasTexture {
 }
 /** Identifiant d'un bord entre deux cases voisines (sans ordre). */
 /** Hauteur (m) du plan sur lequel le doigt fait glisser un chat tenu (celle du chat soulevé). */
-const HOLD_Y = 1.05;      // hauteur de la nuque d'un chat tenu
+const HOLD_Y = 1.1;      // hauteur de la nuque d'un chat tenu
 const HOLD_GROW = 0.3;    // il grossit un peu quand on le tient
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -1479,7 +1479,7 @@ export class Garden3D {
       if (earned > 0 || this.bubbles.has(a.id)) {
         const b = this.bubbleFor(a), show = earned > 0 && a !== this.held && !this.expand && !this.layout;
         b.visible = show;
-        if (show) { b.scale.setScalar(0.2 + Math.min(0.08, earned * 0.01)); b.position.set(a.x, y + 0.74 + Math.sin(this.t * 2.4 + a.seed) * 0.03, a.z); }
+        if (show) { b.scale.setScalar(0.2 + Math.min(0.08, earned * 0.01)); b.position.set(a.x, y + 0.86 + Math.sin(this.t * 2.4 + a.seed) * 0.03, a.z); }
       }
       // icône de faim / soif, seulement quand la jauge est presque vide
       const lv = this.needs[a.id], low = (['f', 'w'] as const).filter((k) => lv && lv[k] < LOW);
@@ -1487,18 +1487,14 @@ export class Garden3D {
         const key = `${a.id}:${k}`, on = low.includes(k) && a !== this.held && !this.expand && !this.layout;
         if (!on && !this.needIcons.has(key)) return;
         const sp = this.needIcon(a.id, k); sp.visible = on;
-        if (on) { const side = low.length > 1 ? (k === 'f' ? -0.11 : 0.11) : 0; sp.scale.setScalar(0.19); sp.position.set(a.x + side, y + 0.74 + (earned > 0 ? 0.2 : 0) + Math.sin(this.t * 3 + a.seed) * 0.02, a.z); }
+        if (on) { const side = low.length > 1 ? (k === 'f' ? -0.11 : 0.11) : 0; sp.scale.setScalar(0.19); sp.position.set(a.x + side, y + 0.86 + (earned > 0 ? 0.2 : 0) + Math.sin(this.t * 3 + a.seed) * 0.02, a.z); }
       });
-      const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
+      const act: Act = a === this.held ? 'held' : a.fetch ? (a.fetch.t < 1.7 ? 'reach' : '') : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
-      // il se dresse sur ses pattes arrière pour ouvrir la porte et sortir son bol
-      const f = a.fetch, reach = f ? Math.min(1, f.t / 0.35) * Math.max(0, Math.min(1, (1.7 - f.t) / 0.35)) : 0;
-      a.rig.group.rotation.order = 'YXZ';
-      if (reach) { a.rig.group.rotation.x = -0.65 * reach; a.rig.group.position.y += 0.08 * reach; }
       if (this.hang?.a === a) this.swingLimbs(a, dt);
       // « z » au-dessus d'un chat endormi
       const z = a.rig.pose.sleep > 0.7 && a.lift < 0.1, ph = (this.t * 0.35 + a.seed) % 1;
-      a.zz.visible = z; if (z) { a.zz.position.set(a.x + 0.12 * Math.sin(ph * 6), a.y + 0.55 + ph * 0.4, a.z); a.zz.material.opacity = Math.sin(ph * Math.PI); }
+      a.zz.visible = z; if (z) { a.zz.position.set(a.x + 0.12 * Math.sin(ph * 6), a.y + 0.45 + ph * 0.4, a.z); a.zz.material.opacity = Math.sin(ph * Math.PI); }
     }
   }
 

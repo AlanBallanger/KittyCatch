@@ -4,10 +4,10 @@ import { mix, lum } from './color';
 export interface CatRig {
   group: THREE.Group; body: THREE.Group; torso: THREE.Mesh; head: THREE.Group;
   legs: THREE.Group[]; tail: THREE.Group[]; eyes: THREE.Group[]; nape: THREE.Vector3;
-  pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff' | 'eat', number>;
+  pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff' | 'eat' | 'reach', number>;
 }
 
-/** Chat tout rond façon dessin (grosse tête, grosses pattes). Avant du chat = +Z, sol = Y 0. */
+/** Petit chat debout façon dessin (grosse tête, petits bras et jambes). Avant du chat = +Z, sol = Y 0. */
 export type Coat = 'court' | 'long' | 'nu';
 export type Face = 'ronde' | 'triangle' | 'plate';
 export type Body = 'trapu' | 'moyen' | 'fin' | 'costaud';
@@ -53,57 +53,54 @@ function patternTex(p: import('./coat').Pelage, ring: boolean): THREE.CanvasText
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; patCache.set(key, t); return t;
 }
 
-// ---------- style « dessin » : aplats, gros contour brun, formes toutes rondes, visage peint à plat ----------
-const INK = '#3a2018', ROOT = 0.85;
-const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([70, 105, 132, 132]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+// ---------- style « dessin » : petit chat debout, contour brun, visage peint à plat ----------
+const INK = '#3a2018', ROOT = 0.82;
+const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([92, 118, 132, 132]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 const flat = (color: string, map?: THREE.Texture) => new THREE.MeshToonMaterial({ color: map ? '#ffffff' : color, gradientMap: FLAT, map: map ?? null });
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const cached = (key: string, make: () => THREE.BufferGeometry) => { let g = geoCache.get(key); if (!g) { g = make(); geoCache.set(key, g); } return g; };
 
-/** Forme d'une sphère déformée (joues larges, dessous aplati) : un point de la sphère unité → un point de la forme. */
-interface Shape { rx: number; ry: number; rz: number; cheek: number; pear: number; flat: number }
-const shapeK = (s: Shape, y: number) => 1 + s.cheek * Math.exp(-((y + 0.35) ** 2) / 0.12) + s.pear * Math.max(0, -y) - s.pear * 0.5 * Math.max(0, y);
-const flatten = (s: Shape, y: number) => (y < -0.55 ? -0.55 + (y + 0.55) * (1 - s.flat) : y);
-function deform(s: Shape, x: number, y: number, z: number, out = new THREE.Vector3()) {
-  const k = shapeK(s, y);
-  return out.set(x * k * s.rx, flatten(s, y) * s.ry, z * (1 + (k - 1) * 0.5) * s.rz);
+/** La même forme gonflée le long de ses normales : vue de l'intérieur, elle dessine le contour. */
+function hull(geo: THREE.BufferGeometry, w: number) {
+  const g = geo.clone(), p = g.getAttribute('position') as THREE.BufferAttribute, n = g.getAttribute('normal') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * w, p.getY(i) + n.getY(i) * w, p.getZ(i) + n.getZ(i) * w);
+  return g;
 }
-/** Profondeur de la face avant de la forme au point (X, Y) : sert à poser les yeux et les lunettes. */
-function frontZ(s: Shape, X: number, Y: number) {
-  let y = Y / s.ry; if (y < -0.55) y = -0.55 + (y + 0.55) / (1 - s.flat);
-  const k = shapeK(s, y), x = X / (k * s.rx);
-  return Math.sqrt(Math.max(0, 1 - x * x - y * y)) * (1 + (k - 1) * 0.5) * s.rz;
-}
-const shape = (rx: number, ry: number, rz: number, cheek = 0, pear = 0, fl = 0.18): Shape => ({ rx, ry, rz, cheek, pear, flat: fl });
-const sid = (s: Shape, w: number, h: number) => `b${s.rx},${s.ry},${s.rz},${s.cheek},${s.pear},${s.flat},${w},${h}`;
-function blobGeo(s: Shape, w = 20, h = 14) {
-  return cached(sid(s, w, h), () => {
-    const g = new THREE.SphereGeometry(1, w, h), p = g.getAttribute('position') as THREE.BufferAttribute, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) { deform(s, p.getX(i), p.getY(i), p.getZ(i), v); p.setXYZ(i, v.x, v.y, v.z); }
-    g.computeVertexNormals(); return g;
-  });
+const inkMat = () => new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+/** forme colorée et son contour */
+function part(key: string, make: () => THREE.BufferGeometry, mat: THREE.Material, w = 0.01) {
+  const geo = cached(key, make), m = new THREE.Mesh(geo, mat);
+  if (w) { const o = new THREE.Mesh(cached(`${key}|o${w}`, () => hull(geo, w)), inkMat()); o.userData.line = true; m.add(o); }
+  return m;
 }
 
-// ---------- textures (tête et corps) ----------
-const TW = 1024, TH = 512, PX = TW / (Math.PI * 2);   // 1 radian = PX pixels ; l'avant de la sphère est à u = 0,25
-type G2 = CanvasRenderingContext2D;
-function paint(key: string, base: string, draw: (g: G2) => void) {
-  const hit = patCache.get(key); if (hit) return hit;
-  const c = document.createElement('canvas'); c.width = TW; c.height = TH; const g = c.getContext('2d')!;
-  g.fillStyle = base; g.fillRect(0, 0, TW, TH); draw(g);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; patCache.set(key, t); return t;
+// Une seule silhouette, coupée au cou : le haut (tête) peut tourner et se pencher, les deux morceaux se recouvrent.
+const Y0 = 0.13, HT = 0.655, NECK = 0.4;
+const TORSO: [number, number][] = [[0, 0.13], [0.13, 0.145], [0.185, 0.215], [0.185, 0.3], [0.153, 0.385], [0.11, 0.44], [0, 0.465]];
+const HEAD: [number, number][] = [[0, 0.355], [0.1, 0.368], [0.152, 0.4], [0.17, 0.45], [0.232, 0.535], [0.245, 0.61], [0.215, 0.7], [0.13, 0.765], [0, 0.785]];
+const profile = (pts: [number, number][]) => new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(60).map((v) => new THREE.Vector2(Math.max(0.0001, v.x), v.y));
+const HEAD_PROF = profile(HEAD);
+/** rayon de la tête à la hauteur y */
+function radiusAt(y: number) {
+  let best = 0;
+  for (let i = 1; i < HEAD_PROF.length; i++) { const a = HEAD_PROF[i - 1], b = HEAD_PROF[i]; if ((y - a.y) * (y - b.y) <= 0 && a.y !== b.y) best = Math.max(best, a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)); }
+  return best;
 }
-const X = (a: number) => TW * 0.25 + a * PX, Y = (b: number) => TH * 0.5 + b * PX;
-/** ellipse en radians autour du centre de la face (recopiée de part et d'autre de la couture) */
-function el(g: G2, a: number, b: number, rx: number, ry: number, col: string, rot = 0) {
-  g.fillStyle = col;
-  for (const d of [-TW, 0, TW]) { g.beginPath(); g.ellipse(X(a) + d, Y(b), rx * PX, ry * PX, rot, 0, 7); g.fill(); }
+/** forme tournée autour de l'axe ; la texture suit la hauteur (commune aux deux morceaux), l'avant à u = 0,25 */
+function lathe(pts: [number, number][], chin = 0) {
+  const g = new THREE.LatheGeometry(profile(pts), 64), p = g.getAttribute('position') as THREE.BufferAttribute, uv = g.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), k = chin && y > 0.45 ? 1 - chin * Math.max(0, 1 - Math.abs(y - 0.51) / 0.09) : 1;   // tête triangulaire : menton affiné
+    p.setXYZ(i, p.getX(i) * k, y, p.getZ(i) * 0.9 * k);
+    uv.setXY(i, uv.getX(i) + 0.25, (y - Y0) / HT);
+  }
+  g.computeVertexNormals(); return g;
 }
-function curve(g: G2, pts: number[][], w: number, col: string) {
-  g.strokeStyle = col; g.lineWidth = w * PX; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(X(pts[0][0]), Y(pts[0][1]));
-  for (let i = 1; i < pts.length; i += 2) g.quadraticCurveTo(X(pts[i][0]), Y(pts[i][1]), X(pts[i + 1][0]), Y(pts[i + 1][1]));
-  g.stroke();
-}
+
+// ---------- texture de la peau ----------
+const TW = 1024, TH = 512, FX = TW * 0.25;
+/** hauteur sur le chat → ligne de la texture */
+const TY = (y: number) => (1 - (y - Y0) / HT) * TH;
 /** Couleurs d'une robe : fond, clair (museau, poitrail, pattes), marques. */
 interface Robe { kind: import('./coat').Pattern | 'unie'; base: string; light: string; m1: string; m2: string }
 function robeOf(hex: string, tr: Traits): Robe {
@@ -116,230 +113,174 @@ function robeOf(hex: string, tr: Traits): Robe {
   if (p.kind === 'tigre') return { kind: p.kind, base: skin(c0), light: skin(p.colors.length > 2 ? c2 : tint(c0)), m1: skin(c1), m2: skin(c1) };
   return { kind: p.kind, base: skin(c0), light: skin(tint(c0)), m1: skin(c1), m2: skin(c2) };
 }
-function headTex(r: Robe, face: Face, nu: boolean) {
-  return paint(`head|${face}|${nu}|${r.kind}|${r.base}${r.light}${r.m1}${r.m2}`, r.base, (g) => {
-    if (r.kind === 'tigre') {
-      g.fillStyle = r.m1;
-      for (const [a, l, w] of [[-0.24, 0.36, 0.05], [0, 0.5, 0.07], [0.24, 0.36, 0.05]]) { g.beginPath(); g.moveTo(X(a - w), Y(-1.45)); g.quadraticCurveTo(X(a), Y(-1.12 + l), X(a + w), Y(-1.45)); g.fill(); }
-      for (const s of [-1, 1]) for (const b of [0.0, 0.19]) el(g, s * 1.12, b, 0.25, 0.048, r.m1, s * -0.12);
-      el(g, Math.PI, -0.5, 0.5, 0.07, r.m1); el(g, Math.PI, -0.1, 0.6, 0.07, r.m1);
-    }
-    if (r.kind === 'ecaille') { el(g, -0.72, -0.72, 0.6, 0.55, r.m1, 0.3); el(g, 0.74, -0.8, 0.55, 0.48, r.m2, -0.4); el(g, 2.3, 0, 0.7, 0.6, r.m1); el(g, -2.4, -0.2, 0.7, 0.55, r.m2); el(g, 1.05, 0.25, 0.3, 0.26, r.m1); }
-    if (r.kind === 'taches') for (const [a, b, s] of [[-0.55, -0.82, 0.2], [0.2, -1.05, 0.12], [0.8, -0.6, 0.17], [-1.2, -0.15, 0.13], [1.25, 0.2, 0.14], [2.2, -0.4, 0.3], [-2.5, 0.1, 0.25]]) el(g, a, b, s, s * 0.8, r.m1, a);
-    if (r.kind === 'bicolore') {   // museau clair qui remonte en pointe entre les yeux
-      g.fillStyle = r.light; g.beginPath(); g.moveTo(X(-1.25), Y(0.75));
-      g.bezierCurveTo(X(-0.95), Y(0.12), X(-0.22), Y(0.34), X(0), Y(-0.34)); g.bezierCurveTo(X(0.22), Y(0.34), X(0.95), Y(0.12), X(1.25), Y(0.75));
-      g.bezierCurveTo(X(0.7), Y(1.6), X(-0.7), Y(1.6), X(-1.25), Y(0.75)); g.fill();
-    } else if (face === 'triangle') el(g, 0, 0.45, 0.35, 0.25, r.light); else if (face === 'plate') el(g, 0, 0.3, 0.5, 0.3, r.light); else el(g, 0, 0.42, 0.46, 0.27, r.light);
-    if (nu) for (const [b, w] of [[-0.72, 0.22], [-0.58, 0.14]]) curve(g, [[-w, b], [0, b + 0.07], [w, b]], 0.018, mix(r.base, INK, 0.3));
-    const ex = HEADS[face].lon, dark = lum(r.kind === 'bicolore' ? r.light : r.light) < 0.2;
-    const line = dark ? '#f3e9dc' : INK, my = HEADS[face].nose;
-    for (const s of [-1, 1]) {
-      el(g, s * (ex + 0.29), 0.37, 0.16, 0.085, 'rgba(255,105,135,.55)');
-      for (const [b, t] of [[0.3, -0.04], [0.44, 0.05]]) curve(g, [[s * 0.9, b], [s * 1.08, b + t * 0.3], [s * 1.32, b + t]], 0.017, lum(r.base) < 0.22 ? '#f3e9dc' : INK);
-    }
-    const nose = (w: number, h: number) => { g.fillStyle = '#e8788c'; g.beginPath(); g.moveTo(X(-w), Y(my - h)); g.quadraticCurveTo(X(0), Y(my - h * 1.8), X(w), Y(my - h)); g.quadraticCurveTo(X(0), Y(my + h * 1.9), X(-w), Y(my - h)); g.fill(); };
-    if (face === 'plate') {   // petit nez large et retroussé, cassure au-dessus, bouche courte aux coins tombants, joues bombées
-      curve(g, [[-0.085, my - 0.085], [0, my - 0.055], [0.085, my - 0.085]], 0.022, line);
-      nose(0.075, 0.03);
-      curve(g, [[0, my + 0.03], [0, my + 0.07], [0, my + 0.1]], 0.024, line);
-      curve(g, [[-0.14, my + 0.12], [-0.08, my + 0.165], [0, my + 0.1], [0.08, my + 0.165], [0.14, my + 0.12]], 0.028, line);
-    } else {
-      nose(0.06, 0.04);
-      curve(g, [[0, my + 0.02], [0, my + 0.07], [0, my + 0.085]], 0.022, line);
-      curve(g, [[-0.15, my + 0.085], [-0.09, my + 0.185], [0, my + 0.085], [0.09, my + 0.185], [0.15, my + 0.085]], 0.03, line);
-    }
-  });
-}
-function bodyTex(r: Robe) {
-  return paint(`body|${r.kind}|${r.base}${r.light}${r.m1}${r.m2}`, r.base, (g) => {
-    if (r.kind === 'tigre') for (const s of [-1, 1]) for (const b of [-0.45, -0.1, 0.25]) el(g, s * 1.6, b, 0.45, 0.065, r.m1, s * 0.15);
-    if (r.kind === 'tigre') for (const b of [-0.6, -0.2, 0.2]) el(g, Math.PI, b, 0.6, 0.07, r.m1);
-    if (r.kind === 'ecaille') { el(g, 1.4, -0.2, 0.65, 0.6, r.m1); el(g, -1.6, 0.2, 0.6, 0.55, r.m2); el(g, Math.PI, -0.5, 0.7, 0.5, r.m1); }
-    if (r.kind === 'taches') for (const [a, b] of [[-1.3, -0.3], [1.2, 0.1], [2.4, -0.4], [-2.3, 0.3], [3.1, 0.2], [-0.9, -0.55], [1.7, -0.6]]) el(g, a, b, 0.2, 0.17, r.m1, a);
-    el(g, 0, 0.2, r.kind === 'unie' ? 0.55 : 0.72, 0.82, r.light);
-  });
-}
-/** Proportions de chaque type de tête, d'après les standards de race. */
+/** Têtes, d'après les standards de race : largeur, hauteur, menton affiné, oreilles, écart et hauteur des yeux, bas du museau. */
 const HEADS = {
-  ronde: { shape: [0.3, 0.235, 0.24, 0.13] as const, ear: { w: 0.095, h: 0.155, x: 0.58, y: 0.6, tilt: 0.42 }, lon: 0.45, lat: 0.08, eye: 0.112, almond: 0, nose: 0.3 },
-  // persan / exotic : crâne rond et large, petites oreilles rondes très écartées et basses, grands yeux ronds écartés, nez minuscule presque entre les yeux
-  plate: { shape: [0.318, 0.258, 0.228, 0.17, 0.04] as const, ear: { w: 0.074, h: 0.108, x: 0.76, y: 0.6, tilt: 0.62 }, lon: 0.56, lat: 0.03, eye: 0.128, almond: 0, nose: 0.1 },
-  // siamois : silhouette en triangle (grandes oreilles, joues qui s'affinent vers un petit menton), mais un visage aussi doux que les autres
-  triangle: { shape: [0.292, 0.232, 0.236, 0, -0.22, 0.14] as const, ear: { w: 0.112, h: 0.2, x: 0.64, y: 0.56, tilt: 0.62 }, lon: 0.45, lat: 0.06, eye: 0.13, almond: 1, nose: 0.33 },
+  ronde: { sx: 1, sy: 1, chin: 0, ear: { s: 1, x: 0.135, y: 0.735, tilt: 0.45 }, eye: { x: 0.08, y: 0.625, s: 1 }, nose: 0.592 },
+  plate: { sx: 1.1, sy: 0.93, chin: 0, ear: { s: 0.72, x: 0.172, y: 0.73, tilt: 0.7 }, eye: { x: 0.1, y: 0.614, s: 1.18 }, nose: 0.601 },
+  triangle: { sx: 0.99, sy: 0.98, chin: 0.13, ear: { s: 1.3, x: 0.142, y: 0.732, tilt: 0.58 }, eye: { x: 0.078, y: 0.628, s: 1.02 }, nose: 0.584 },
 };
-/** œil : grand, sombre, avec la couleur choisie en croissant et deux reflets */
-function eyeTex(col: string, almond = 0) {
-  const key = `eye|${col}|${almond}`, hit = patCache.get(key); if (hit) return hit;
+function skinTex(r: Robe, face: Face, nu: boolean) {
+  const key = `skin|${face}|${nu}|${r.kind}|${r.base}${r.light}${r.m1}${r.m2}`, hit = patCache.get(key); if (hit) return hit;
+  const c = document.createElement('canvas'); c.width = TW; c.height = TH; const g = c.getContext('2d')!;
+  const el = (x: number, y: number, rx: number, ry: number, col: string, rot = 0) => { g.fillStyle = col; for (const o of [-TW, 0, TW]) { g.beginPath(); g.ellipse(x + o, y, rx, ry, rot, 0, 7); g.fill(); } };
+  const F = HEADS[face], ny = TY(F.nose), ey = TY(F.eye.y), ex = F.eye.x * 700;
+  g.fillStyle = r.base; g.fillRect(0, 0, TW, TH);
+  if (r.kind === 'tigre') {
+    for (const dx of [-30, 0, 30]) el(FX + dx, ey - 92, 8, dx ? 26 : 40, r.m1);
+    for (const s of [-1, 1]) for (const [x, y] of [[200, ey - 14], [215, ey + 22], [190, 330], [190, 385]]) el(FX + s * x, y, 50, 10, r.m1, s * 0.2);
+    for (const y of [70, 130, 200, 300, 360, 420]) el(FX + 512, y, 110, 13, r.m1);
+  }
+  if (r.kind === 'taches') for (const [x, y, s] of [[-115, 55, 55], [60, 20, 34], [150, 130, 42], [-230, 200, 30], [190, 330, 52], [-175, 385, 46], [470, 90, 75], [560, 300, 70], [430, 380, 50]]) el(FX + x, y, s, s * 0.82, r.m1, x / 200);
+  if (r.kind === 'ecaille') { el(FX - 120, 60, 105, 95, r.m1, 0.3); el(FX + 125, 45, 95, 85, r.m2, -0.4); el(FX + 205, 330, 75, 90, r.m1); el(FX - 200, 370, 70, 70, r.m2); el(FX + 420, 130, 120, 100, r.m1); el(FX + 600, 290, 120, 110, r.m2); }
+  if (r.kind === 'bicolore') {   // museau clair qui remonte en pointe entre les yeux
+    g.fillStyle = r.light; g.beginPath(); g.moveTo(FX - 165, ny + 45);
+    g.bezierCurveTo(FX - 110, ny - 15, FX - 25, ny, FX, ey - 75); g.bezierCurveTo(FX + 25, ny, FX + 110, ny - 15, FX + 165, ny + 45);
+    g.bezierCurveTo(FX + 90, ny + 95, FX - 90, ny + 95, FX - 165, ny + 45); g.fill();
+  } else el(FX, ny + 8, face === 'plate' ? 72 : 56, face === 'plate' ? 34 : 32, r.light);
+  el(FX, TY(0.27), r.kind === 'unie' ? 100 : 130, 100, r.light);   // poitrail
+  if (nu) for (const [dy, w] of [[-95, 44], [-75, 28]]) { g.strokeStyle = mix(r.base, INK, 0.3); g.lineWidth = 4; g.beginPath(); g.moveTo(FX - w, ey + dy); g.quadraticCurveTo(FX, ey + dy - 14, FX + w, ey + dy); g.stroke(); }
+  for (const s of [-1, 1]) el(FX + s * (ex + 40), ny + 2, 22, 12, 'rgba(240,100,120,.55)');
+  const line = lum(r.light) < 0.2 ? '#f3e9dc' : INK;
+  g.fillStyle = '#e8707f'; g.beginPath(); g.ellipse(FX, ny - 7, face === 'plate' ? 10 : 8, 5.5, 0, 0, 7); g.fill();
+  g.strokeStyle = line; g.lineWidth = 5.5; g.lineCap = 'round'; g.beginPath();
+  if (face === 'plate') { g.moveTo(FX - 24, ny + 6); g.quadraticCurveTo(FX - 12, ny + 13, FX, ny + 5); g.quadraticCurveTo(FX + 12, ny + 13, FX + 24, ny + 6); }
+  else { g.moveTo(FX - 21, ny + 5); g.quadraticCurveTo(FX - 10, ny + 18, FX, ny + 5); g.quadraticCurveTo(FX + 10, ny + 18, FX + 21, ny + 5); }
+  g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping; patCache.set(key, t); return t;
+}
+/** œil : petit, sombre, avec la couleur choisie en croissant et deux reflets */
+function eyeTex(col: string) {
+  const key = `eye|${col}`, hit = patCache.get(key); if (hit) return hit;
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
   const disc = (x: number, y: number, r: number, f: string) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  if (almond) {   // amande penchée vers le nez (almond = côté : -1 gauche, 1 droite)
-    const path = (rx: number, ry: number) => { g.beginPath(); g.moveTo(-rx, 0); g.quadraticCurveTo(0, -ry * 2, rx, 0); g.quadraticCurveTo(0, ry * 1.8, -rx, 0); };
-    g.save(); g.translate(64, 64); g.rotate(-almond * 0.2);
-    path(63, 60); g.fillStyle = INK; g.fill(); path(53, 49); g.fillStyle = col; g.fill();
-    g.save(); g.clip(); disc(0, -3, 36, '#24121a'); g.restore(); g.restore();
-    disc(46, 45, 17, '#ffffff'); disc(83, 80, 8, '#ffffff');
-  } else { disc(64, 64, 63, INK); disc(64, 67, 53, col); disc(64, 56, 45, '#24121a'); disc(44, 40, 20, '#ffffff'); disc(86, 86, 9, '#ffffff'); }
+  disc(64, 64, 63, '#2a1712'); disc(64, 74, 43, col); disc(64, 60, 46, '#24121a'); disc(46, 40, 21, '#ffffff'); disc(83, 86, 9, '#ffffff');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; patCache.set(key, t); return t;
 }
-/** petit morceau courbe posé sur la tête, centré sur (cx, cy) : il peut s'écraser pour cligner */
-function decal(s: Shape, cx: number, cy: number, w: number, h: number, mat: THREE.Material) {
-  const g = new THREE.PlaneGeometry(w, h, 14, 14), p = g.getAttribute('position') as THREE.BufferAttribute, z0 = frontZ(s, cx, cy);
-  for (let i = 0; i < p.count; i++) p.setZ(i, frontZ(s, cx + p.getX(i), cy + p.getY(i)) - z0 + 0.006);
-  const m = new THREE.Mesh(g, mat); m.userData.decal = true; return m;
+function earShape() {
+  const s = new THREE.Shape(); s.moveTo(-0.08, -0.03); s.quadraticCurveTo(-0.05, 0.09, -0.01, 0.135); s.quadraticCurveTo(0.004, 0.148, 0.018, 0.134); s.quadraticCurveTo(0.07, 0.07, 0.08, -0.03); s.closePath(); return s;
 }
-/** oreille : triangle aux pointes arrondies, avec un biseau doux */
-function earGeo(w: number, h: number) {
-  return cached(`ear${w},${h}`, () => {
-    const s = new THREE.Shape(); s.moveTo(-w, 0); s.quadraticCurveTo(-w * 0.8, h * 0.72, -w * 0.16, h * 0.97); s.quadraticCurveTo(0, h * 1.07, w * 0.16, h * 0.97); s.quadraticCurveTo(w * 0.8, h * 0.72, w, 0); s.quadraticCurveTo(0, -h * 0.25, -w, 0);
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.026, bevelSize: 0.016, bevelSegments: 4, curveSegments: 10 }); g.translate(0, 0, -0.025); return g;
-  });
-}
-/** grosse patte : coussin aplati avec deux sillons qui dessinent les doigts */
-function toes(mat: THREE.Material, rx: number, ry: number, rz: number) {
-  const g = new THREE.Group(), s = shape(rx, ry, rz, 0, 0, 0.45);
-  g.add(new THREE.Mesh(blobGeo(s), mat));
-  for (const k of [-0.33, 0.33]) {
-    const geo = cached(`toe${k},${rx},${ry},${rz}`, () => {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 10; i++) { const a = -0.2 + (i / 10) * 0.66, u = k * (1 - 0.12 * a), c = Math.sqrt(1 - u * u); pts.push(new THREE.Vector3(u * rx, Math.sin(a) * c * ry, Math.cos(a) * c * rz).multiplyScalar(1.015)); }
-      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.0034, 5, false);
-    });
-    // un trait discret, dans la teinte de la patte
-    const line = (mat as THREE.MeshToonMaterial).color.clone().lerp(new THREE.Color(INK), 0.34);
-    const t = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: line })); t.userData.decal = true; g.add(t);
-  }
-  return g;
+/** boudin arrondi de l'origine au point (x, y, z) : bras et jambes, mobiles autour de leur attache */
+function limb(key: string, to: THREE.Vector3, r: number, mat: THREE.Material) {
+  return part(`limb${key}`, () => {
+    const g = new THREE.CapsuleGeometry(r, to.length(), 6, 16); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, to.clone().normalize()));
+    g.translate(to.x / 2, to.y / 2, to.z / 2); return g;
+  }, mat);
 }
 
 export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   const coat = tr.coat ?? 'court', face = tr.face ?? 'ronde', long = coat === 'long', nu = coat === 'nu';
   const bd = tr.body ?? 'moyen';
-  const bw = { trapu: 1.14, moyen: 1, fin: 0.82, costaud: 1.16 }[bd];          // largeur du corps
-  const ll = { trapu: 0.72, moyen: 1, fin: 1.55, costaud: 1.14 }[bd];              // longueur des pattes
-  const pw = { trapu: 1.08, moyen: 1, fin: 0.82, costaud: 1.14 }[bd];          // grosseur des pattes
-  const lift = 0.12 * (ll - 1);
-  const r = robeOf(hex, tr);
+  const bw = { trapu: 1.16, moyen: 1, fin: 0.84, costaud: 1.14 }[bd] * (long ? 1.07 : nu ? 0.92 : 1);   // largeur du corps
+  const ll = { trapu: 0.7, moyen: 1, fin: 1.4, costaud: 1.15 }[bd];                                       // longueur des jambes
+  const pw = { trapu: 1.1, moyen: 1, fin: 0.84, costaud: 1.14 }[bd] * (nu ? 0.88 : long ? 1.08 : 1);       // grosseur des pattes
+  const lift = 0.1 * (ll - 1);
+  const r = robeOf(hex, tr), F = HEADS[face];
   const baseM = flat(r.base), lightM = flat(r.light);
   const tabby = r.kind === 'tigre' || r.kind === 'ecaille' || r.kind === 'taches';
   const ringM = tabby && tr.pelage ? flat('#ffffff', patternTex(tr.pelage, true)) : baseM;
-  const pawM = lightM;
+  const skin = flat('#ffffff', skinTex(r, face, nu));
 
   const group = new THREE.Group(); group.rotation.order = 'YXZ';
   const root = new THREE.Group(); root.scale.setScalar(ROOT); group.add(root);
+  const body = new THREE.Group(); root.add(body);
+  const torso = part('torso', () => lathe(TORSO), skin);
+  torso.scale.set(bw, 1, bw); torso.userData.sx = bw;
+  const chest = new THREE.Group(); chest.position.y = lift; chest.add(torso); body.add(chest);
 
-  // corps : une poire bien ronde sous la tête
-  const body = new THREE.Group();
-  const bs = shape((long ? 0.21 : nu ? 0.165 : 0.19) * bw, { trapu: 0.165, moyen: 0.17, fin: 0.18, costaud: 0.19 }[bd], (long ? 0.19 : nu ? 0.15 : 0.17) * { trapu: 1.08, moyen: 1, fin: 0.9, costaud: 1.14 }[bd], 0, 0.12, 0.04);   // dessous arrondi
-  const torso = new THREE.Mesh(blobGeo(bs, 30, 20), flat('#ffffff', bodyTex(r)));
-  torso.position.set(0, 0.187 + lift, -0.04); torso.userData.sy = 1; torso;
-  body.add(torso); root.add(body);
+  // tête, pivot au cou
+  const head = new THREE.Group(); head.position.set(0, NECK + lift, 0); head.userData.hy = NECK + lift;
+  const skull = new THREE.Group(); skull.position.y = -NECK; head.add(skull);   // repère : hauteurs comptées depuis le sol
+  const wide = F.sx * (bd === 'fin' ? 0.95 : bd === 'costaud' || bd === 'trapu' ? 1.03 : 1);
+  const mesh = part(`head${F.chin}`, () => lathe(HEAD, F.chin), skin);
+  mesh.scale.set(wide, F.sy, wide); mesh.position.y = NECK * (1 - F.sy); skull.add(mesh);
+  const HY = (y: number) => NECK + (y - NECK) * F.sy;
+  const frontZ = (x: number, y: number) => { const R = radiusAt(NECK + (y - NECK) / F.sy) * wide; return 0.9 * Math.sqrt(Math.max(0, R * R - x * x)); };
 
-  // tête : très large, avec de grosses joues
-  // plate (type persan) : grosse tête bien ronde, joues pleines, face courte ; triangle (type siamois) : un coin qui s'affine jusqu'au museau
-  const F = HEADS[face];
-  const [rx, ry, rz, cheek, pear, fl] = F.shape as readonly number[];
-  const hs = shape(rx, ry, rz, cheek, pear ?? 0, fl ?? 0.18);
-  const head = new THREE.Group(); head.position.set(0, 0.46 + lift, 0.03); head.userData.hy = 0.46 + lift; head.userData.hz = 0.03;
-  head.scale.setScalar({ trapu: 1.02, moyen: 1, fin: 0.93, costaud: 0.98 }[bd]);
-  head.add(new THREE.Mesh(blobGeo(hs, 40, 28), flat('#ffffff', headTex(r, face, nu))));
-
-  // oreilles
-  const ek = nu && face === 'ronde' ? 1.45 : 1, ear = F.ear;
+  const ek = F.ear.s * (nu ? (face === 'triangle' ? 1.08 : 1.25) : 1);
   for (const s of [-1, 1]) {
-    const g = new THREE.Group(); g.position.set(s * hs.rx * ear.x, hs.ry * ear.y, -0.01); g.rotation.z = -s * ear.tilt; g.rotation.y = s * 0.45;   // tournée un peu vers l'extérieur : vue de côté, ce n'est pas une baguette
-    const col = r.kind === 'ecaille' ? (s < 0 ? r.m1 : r.m2) : r.base;
-    g.add(new THREE.Mesh(earGeo(ear.w * ek, ear.h * ek), flat(col)));
-    const inner = new THREE.Mesh(cached(`ei${face}${ek}`, () => {
-      const p = new THREE.Shape(), W = ear.w * 0.56 * ek, H = ear.h * 0.66 * ek; p.moveTo(-W, 0); p.quadraticCurveTo(-W * 0.75, H * 0.75, 0, H); p.quadraticCurveTo(W * 0.75, H * 0.75, W, 0); p.quadraticCurveTo(0, -H * 0.2, -W, 0);
-      return new THREE.ShapeGeometry(p, 16);
-    }), new THREE.MeshBasicMaterial({ color: '#ffa9b4' }));
-    inner.position.set(0, 0.027 * ek, 0.053); inner.userData.decal = true; g.add(inner); head.add(g);
-    if (long) for (const [y, rz] of [[-0.06, 1.75], [-0.11, 2.15]]) {       // touffes de joues
-      const t = new THREE.Mesh(cached('tuft', () => new THREE.ConeGeometry(0.042, 0.12, 12)), lightM); t.position.set(s * hs.rx * 1.04, y, -0.01); t.rotation.z = -s * rz; t.scale.z = 0.5; head.add(t);   // mèches pointues
+    const col = r.kind === 'ecaille' ? (s < 0 ? r.m1 : r.m2) : r.kind === 'taches' && s < 0 ? r.m1 : r.base;
+    const e = part('ear', () => { const g = new THREE.ExtrudeGeometry(earShape(), { depth: 0.03, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.016, bevelSegments: 3 }); g.translate(0, 0, -0.015); return g; }, flat(col), 0.009);
+    e.position.set(s * F.ear.x * wide, HY(F.ear.y), -0.005); e.rotation.z = -s * F.ear.tilt; e.rotation.y = s * 0.2; e.scale.setScalar(ek); skull.add(e);
+    const inner = new THREE.Mesh(cached('earin', () => new THREE.ShapeGeometry(earShape())), new THREE.MeshBasicMaterial({ color: '#f7a9b0' }));
+    inner.scale.setScalar(0.55); inner.position.set(0, 0.018, 0.033); inner.userData.decal = true; e.add(inner);
+    if (long) for (const [y, a, x] of [[0.575, 1.75, 0.248], [0.53, 2.15, 0.222]]) {   // touffes de joues
+      const t = part('tuft', () => new THREE.ConeGeometry(0.038, 0.11, 12), lightM, 0.007); t.position.set(s * x * wide, HY(y), -0.02); t.rotation.z = -s * a; t.scale.z = 0.5; skull.add(t);
     }
   }
-  // grands yeux (à part du visage pour pouvoir cligner)
-  const { lon, lat } = F;
-  const ep = deform(hs, Math.sin(lon) * Math.cos(lat), -Math.sin(lat), Math.cos(lon) * Math.cos(lat));
-  const ex = ep.x, ey = ep.y, ew = F.eye;
-    const eyes: THREE.Group[] = [];
+  // yeux (à part pour pouvoir cligner) : petits morceaux courbes posés sur la tête
+  const eyes: THREE.Group[] = [];
+  const eye = F.eye, ew = 0.038 * eye.s, eh = 0.051 * eye.s, eyeY = HY(eye.y), eyeX = eye.x * F.sx;
+  const eyeM = new THREE.MeshBasicMaterial({ map: eyeTex(eyeHex), alphaTest: 0.5 });
   for (const s of [-1, 1]) {
-    const eg = new THREE.Group(); eg.position.set(s * ex, ey, frontZ(hs, s * ex, ey)); eg.userData.s = 1;
-    eg.add(decal(hs, s * ex, ey, ew, ew * 1.04, new THREE.MeshBasicMaterial({ map: eyeTex(eyeHex, F.almond * s), alphaTest: 0.5 }))); head.add(eg); eyes.push(eg);
+    const eg = new THREE.Group(), z0 = frontZ(eyeX, eyeY); eg.position.set(s * eyeX, eyeY, z0); eg.userData.s = 1;
+    const g = new THREE.PlaneGeometry(ew, eh, 8, 8), p = g.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) p.setZ(i, frontZ(s * eyeX + p.getX(i), eyeY + p.getY(i)) - z0 + 0.004);
+    const m = new THREE.Mesh(g, eyeM); m.userData.decal = true; eg.add(m); skull.add(eg); eyes.push(eg);
   }
 
-  // accessoires : placés d'après les dimensions de la tête et la position des yeux
-  const Rx = hs.rx, Ry = hs.ry, K = Rx / 0.2;
+  // accessoires
+  const top = HY(0.785);
   for (const id of tr.acc ?? []) {
-    const add = (m: THREE.Object3D) => { head.add(m); return m; };
-    const mesh = (g: THREE.BufferGeometry, col: string) => new THREE.Mesh(g, flat(col));
+    const acc = (g: THREE.BufferGeometry, col: string, into: THREE.Object3D = skull, w = 0.006) => {
+      const m = new THREE.Mesh(g, flat(col)); if (w) { const o = new THREE.Mesh(hull(g, w), inkMat()); o.userData.line = true; m.add(o); } into.add(m); return m;
+    };
     if (id === 'lunettes' || id === 'soleil') {
-      const sun = id === 'soleil', rr = ew * 0.66, zz = frontZ(hs, ex, ey) + 0.028;
+      const sun = id === 'soleil', rr = 0.045 * eye.s, zz = frontZ(eyeX, eyeY) + 0.022, turn = Math.asin(Math.min(0.9, eyeX / (0.245 * wide)));
       for (const s of [-1, 1]) {
-        const g = new THREE.Group(); g.position.set(s * ex, ey, zz); g.rotation.y = s * lon * 0.55;
-        g.add(mesh(new THREE.TorusGeometry(rr, 0.01, 8, 28), sun ? '#2a2630' : '#4a3a46'));
-        const lens = new THREE.Mesh(new THREE.CircleGeometry(rr, 24), new THREE.MeshBasicMaterial(sun ? { color: '#2b2a36' } : { color: '#bfe3ff', transparent: true, opacity: 0.12, depthWrite: false })); lens.position.z = 0.003; lens.userData.decal = true; g.add(lens);
-        if (sun) { const gl = new THREE.Mesh(new THREE.CircleGeometry(rr * 0.22, 12), new THREE.MeshBasicMaterial({ color: '#ffffff' })); gl.position.set(-rr * 0.35, rr * 0.35, 0.006); gl.userData.decal = true; g.add(gl); }
-        add(g);
+        const g = new THREE.Group(); g.position.set(s * eyeX, eyeY, zz); g.rotation.y = s * turn * 0.8;
+        acc(new THREE.TorusGeometry(rr, 0.0075, 8, 28), sun ? '#2a2630' : '#4a3a46', g, 0);
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(rr, 24), new THREE.MeshBasicMaterial(sun ? { color: '#2b2a36' } : { color: '#bfe3ff', transparent: true, opacity: 0.12, depthWrite: false })); lens.position.z = 0.002; lens.userData.decal = true; g.add(lens);
+        if (sun) { const gl = new THREE.Mesh(new THREE.CircleGeometry(rr * 0.22, 12), new THREE.MeshBasicMaterial({ color: '#ffffff' })); gl.position.set(-rr * 0.35, rr * 0.35, 0.005); gl.userData.decal = true; g.add(gl); }
+        skull.add(g);
       }
-      const br = mesh(new THREE.CylinderGeometry(0.008, 0.008, Math.max(0.02, ex * 2 - rr * 2 + 0.02), 8), '#4a3a46'); br.rotation.z = Math.PI / 2; br.position.set(0, ey + 0.012, frontZ(hs, 0, ey) + 0.02); add(br);
+      const br = acc(new THREE.CylinderGeometry(0.006, 0.006, Math.max(0.02, eyeX * 2 - rr * 2 + 0.012), 8), '#4a3a46', skull, 0); br.rotation.z = Math.PI / 2; br.position.set(0, eyeY + 0.008, frontZ(0, eyeY) + 0.016);
     } else if (id === 'bonnet') {
-      const R = 0.19, cap = mesh(cached('cap', () => new THREE.SphereGeometry(R, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5)), '#e8564f');
-      cap.scale.set(1.15, 0.85, 1.05); cap.position.set(0, Ry * 0.66, -0.03); cap.rotation.x = -0.22;
-      const cuff = mesh(new THREE.TorusGeometry(R * 1.12, 0.033, 12, 32), '#fff1e0'); cuff.rotation.x = Math.PI / 2 - 0.22; cuff.scale.set(1.03, 0.92, 1); cuff.position.set(0, Ry * 0.68, -0.028);
-      const pom = mesh(new THREE.SphereGeometry(0.055, 18, 14), '#fff1e0'); pom.position.set(0, Ry * 0.66 + 0.19, -0.075);
-      add(cap); add(cuff); add(pom);
+      const g = new THREE.Group(); g.position.set(0.012, top - 0.05, -0.02); g.rotation.z = -0.22; skull.add(g);
+      const cone = acc(new THREE.ConeGeometry(0.11, 0.2, 28), '#e8564f', g); cone.position.y = 0.11;
+      acc(new THREE.TorusGeometry(0.098, 0.027, 12, 30), '#fff1e0', g).rotation.x = Math.PI / 2; g.children[1].position.y = 0.028;
+      acc(new THREE.SphereGeometry(0.04, 16, 12), '#fff1e0', g).position.y = 0.22;
     } else if (id === 'couronne') {
-      const g = new THREE.Group(); g.position.set(0, Ry * 1.01, -0.01); g.rotation.x = -0.1; g.scale.setScalar(K * 0.82);
-      const ring = mesh(new THREE.CylinderGeometry(0.076, 0.082, 0.048, 24, 1, false), '#ffc83d'); g.add(ring);
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2, sp = mesh(new THREE.ConeGeometry(0.025, 0.065, 10), '#ffc83d'); sp.position.set(Math.sin(a) * 0.058, 0.052, Math.cos(a) * 0.058); g.add(sp); const gem = mesh(new THREE.SphereGeometry(0.011, 8, 6), i % 2 ? '#4fa8d8' : '#e8564f'); gem.position.set(Math.sin(a) * 0.084, 0, Math.cos(a) * 0.084); g.add(gem); }
-      add(g);
+      const g = new THREE.Group(); g.position.set(0, top + 0.008, 0); g.rotation.x = -0.08; skull.add(g);
+      acc(new THREE.CylinderGeometry(0.08, 0.072, 0.052, 24), '#ffc83d', g);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; acc(new THREE.ConeGeometry(0.025, 0.06, 10), '#ffc83d', g).position.set(Math.sin(a) * 0.064, 0.052, Math.cos(a) * 0.064); }
+      acc(new THREE.SphereGeometry(0.015, 10, 8), '#e8564f', g, 0).position.set(0, 0.002, 0.081);
     } else if (id === 'noeud' || id === 'collier') {
-      const col = id === 'collier' ? '#e8564f' : '#3b5bdb', ny = -Ry * 0.86;
-      const ring = mesh(new THREE.TorusGeometry(Rx * 0.56, 0.018, 10, 36), col); ring.rotation.x = Math.PI / 2 + 0.16; ring.scale.set(1, 0.9, 1); ring.position.set(0, ny, 0); add(ring);
-      const fz = Rx * 0.56 * 0.9 + 0.025, fy = ny - 0.04;
-      if (id === 'collier') {
-        const bell = mesh(new THREE.SphereGeometry(0.035, 16, 12), '#ffc83d'); bell.position.set(0, fy, fz); add(bell);
-        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.006, 0.006), new THREE.MeshBasicMaterial({ color: INK })); slot.position.set(0, fy - 0.008, fz + 0.034); add(slot);
-      } else {
-        for (const s of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.048, 0.09, 4), col); w.rotation.z = -s * Math.PI / 2; w.scale.set(1, 1, 0.55); w.position.set(s * 0.05, fy + 0.008, fz); add(w); }
-        const kn = mesh(new THREE.SphereGeometry(0.024, 12, 10), '#2f4ab8'); kn.position.set(0, fy + 0.008, fz + 0.012); add(kn);
+      const col = id === 'collier' ? '#e8564f' : '#3b5bdb', ny = NECK + 0.012, R = 0.163 * bw;
+      const ring = acc(new THREE.TorusGeometry(R, 0.017, 10, 40), col); ring.rotation.x = Math.PI / 2; ring.scale.set(1, 0.9, 1); ring.position.y = ny;
+      const fz = R * 0.9 + 0.025;
+      if (id === 'collier') acc(new THREE.SphereGeometry(0.033, 16, 12), '#ffc83d').position.set(0, ny - 0.035, fz);
+      else {
+        for (const s of [-1, 1]) { const w = acc(new THREE.ConeGeometry(0.045, 0.085, 4), col); w.rotation.z = s * Math.PI / 2; w.scale.set(1, 1, 0.55); w.position.set(s * 0.048, ny - 0.008, fz); }
+        acc(new THREE.SphereGeometry(0.022, 12, 10), '#2f4ab8').position.set(0, ny - 0.008, fz + 0.012);
       }
     }
   }
-  root.add(head);
+  chest.add(head);
 
-  // pattes (0 = avant gauche, 1 = arrière droite, 2 = avant droite, 3 = arrière gauche)
+  // membres (0 = bras gauche, 1 = jambe droite, 2 = bras droit, 3 = jambe gauche), attachés à l'épaule et à la hanche
   const legs: THREE.Group[] = [];
-  const legLen = 0.1 * ll, lr = 0.056 * (nu ? 0.85 : long ? 1.1 : 1) * pw;
-  for (const [s, front] of [[-1, true], [1, false], [1, true], [-1, false]] as const) {
-    const g = new THREE.Group();
-    if (front) {
-      g.position.set(s * 0.076 * bw, 0.2 + lift * 1.6, 0.105);
-      const leg = new THREE.Mesh(cached(`leg${lr},${legLen}`, () => new THREE.CapsuleGeometry(lr, legLen, 5, 14)), r.kind === 'tigre' || r.kind === 'taches' ? baseM : pawM);
-      leg.position.y = -0.055 - lift * 0.8; leg.rotation.x = -0.14;
-      const paw = toes(pawM, 0.083 * pw, 0.058 * pw, 0.096 * pw); paw.position.set(s * 0.008, -0.148 - lift * 1.6, 0.055);
-      g.add(leg, paw); g.userData.paw = paw; g.userData.leg = leg;
+  for (const [s, arm] of [[-1, true], [1, false], [1, true], [-1, false]] as const) {
+    const g = new THREE.Group(), paw = new THREE.Group();
+    const to = arm ? new THREE.Vector3(s * 0.085, -0.13, 0.045) : new THREE.Vector3(s * 0.01, -0.125 - lift, 0);
+    if (arm) {
+      g.position.set(s * 0.14 * bw, 0.385, 0.012);
+      g.add(limb(`a${s}${pw}`, to, 0.042 * pw, baseM));
+      paw.position.copy(to).add(new THREE.Vector3(s * 0.005, -0.012, 0.004)); paw.add(part(`hand${pw}`, () => new THREE.SphereGeometry(0.047 * pw, 18, 14), lightM, 0.009)); chest.add(g);
     } else {
-      g.position.set(s * 0.108 * bw, 0.17 + lift * 1.6, -0.075);
-      const hip = new THREE.Mesh(blobGeo(shape(0.082 * pw, 0.09, 0.098)), baseM);
-      const paw = toes(pawM, 0.072 * pw, 0.053 * pw, 0.105 * pw);
-      g.add(hip, paw); g.userData.paw = paw; g.userData.hip = hip;
-      // debout : patte sous la hanche ; assis : cuisse sortie et grand pied en avant
-      g.userData.stand = { hip: [0, -0.035, -0.005], paw: [0, -0.118 - lift * 1.6, 0.012], yaw: 0 };
-      g.userData.sit = { hip: [s * 0.04, -0.075 - lift * 1.6, 0.015], paw: [s * 0.078, -0.122 - lift * 1.6, 0.145], yaw: s * 0.3 };
-      poseBack(g, 0);
+      g.position.set(s * 0.085 * bw, 0.2 + lift, 0);
+      g.add(limb(`l${s}${pw}${ll}`, to, 0.055 * pw, baseM));
+      paw.position.set(to.x + s * 0.004, to.y - 0.03, 0.033); paw.add(part(`foot${pw}`, () => new THREE.SphereGeometry(1, 20, 14).scale(0.072 * pw, 0.045, 0.098 * pw), lightM, 0.01)); root.add(g);
     }
-    root.add(g); legs.push(g);
+    g.add(paw); g.userData = { s, to: to.clone(), y: g.position.y, paw };
+    legs.push(g);
   }
 
   // queue : un tube épais et lisse, déformé par 4 os ; elle part sur le côté pour rester visible
   const tail: THREE.Group[] = [];
-  const tr0 = (long ? 0.078 : nu ? 0.028 : 0.05) * (bd === 'costaud' ? 1.1 : 1), tr1 = tr0 * 0.92;
-  const angles = [-1.5, 0.45, 0.6, 0.6], SEG = 0.14, TL = SEG * angles.length;
+  const tr0 = (long ? 0.075 : nu ? 0.027 : 0.045) * (bd === 'costaud' ? 1.1 : 1), tr1 = tr0 * 0.92;
+  const angles = [-1.45, 0.45, 0.6, 0.6], SEG = 0.125, TL = SEG * angles.length;
   const makeTail = (extra: number) => {
-    const tg = new THREE.CylinderGeometry(tr1 + extra, tr0 + extra, TL, 12, 20, true); tg.translate(0, TL / 2, 0);
+    const tg = new THREE.CylinderGeometry(tr1 + extra, tr0 + extra, TL, 14, 20, true); tg.translate(0, TL / 2, 0);
     const tp = tg.getAttribute('position'), idx: number[] = [], wts: number[] = [];
     for (let i = 0; i < tp.count; i++) {
       const t = Math.min(angles.length - 1 - 1e-4, Math.max(0, tp.getY(i) / SEG - 0.5)), b0 = Math.floor(t), f = t - b0;
@@ -350,96 +291,81 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
   };
   const bones: THREE.Bone[] = [];
   angles.forEach((_, i) => { const bn = new THREE.Bone(); bn.position.set(0, i === 0 ? 0 : SEG, 0); if (i) bones[i - 1].add(bn); bones.push(bn); });
-  const tailRoot = new THREE.Group(); tailRoot.position.set(0.015, 0.13 + lift, -0.04 - bs.rz * 0.6); tailRoot.rotation.y = -1.0;   // la racine est dans le corps, jamais à côté
+  const tailRoot = new THREE.Group(); tailRoot.position.set(0.01, 0.215, -0.11 * bw); tailRoot.rotation.y = -1.0;   // la racine est dans le corps
   const tailM = r.kind === 'ecaille' ? flat(r.m1) : ringM;
-  const tailMesh = new THREE.SkinnedMesh(makeTail(0), tailM); tailMesh.frustumCulled = false;
-  tailRoot.add(bones[0], tailMesh); body.add(tailRoot);
-  group.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); tailMesh.bind(skel);
-  const tip = new THREE.Mesh(blobGeo(shape(tr1 * 1.06, tr1 * 1.06, tr1 * 1.06, 0, 0, 0)), r.kind === 'bicolore' || r.kind === 'tigre' ? lightM : tailM); tip.position.y = SEG; bones[bones.length - 1].add(tip);
+  const tailMesh = new THREE.SkinnedMesh(makeTail(0), tailM), tailLine = new THREE.SkinnedMesh(makeTail(0.01), inkMat()); tailLine.userData.line = true;
+  tailMesh.frustumCulled = tailLine.frustumCulled = false;
+  tailRoot.add(bones[0], tailMesh, tailLine); chest.add(tailRoot);
+  group.updateMatrixWorld(true); const skel = new THREE.Skeleton(bones); tailMesh.bind(skel); tailLine.bind(skel);
+  const tip = part(`tip${tr1}`, () => new THREE.SphereGeometry(tr1, 16, 12), r.kind === 'bicolore' || r.kind === 'tigre' ? lightM : tailM); tip.position.y = SEG; bones[bones.length - 1].add(tip);
   bones.forEach((bn, i) => { bn.rotation.x = angles[i]; tail.push(bn as unknown as THREE.Group); });
 
   // la peau du cou : c'est par ce point qu'on attrape le chat
-  const nape = new THREE.Vector3(0, (0.46 + lift + 0.13) * ROOT, -0.11 * ROOT);
-  return { group, body, torso, head, legs, tail, eyes, nape, pose: { sit: 0, wash: 0, stretch: 0, sleep: 0, look: 0, scruff: 0, eat: 0 } };
-}
-/** patte arrière entre debout (0) et assise (1) */
-function poseBack(g: THREE.Group, k: number) {
-  const { stand: a, sit: b, hip, paw } = g.userData;
-  hip.position.set(...(a.hip.map((v: number, i: number) => v + (b.hip[i] - v) * k) as [number, number, number]));
-  paw.position.set(...(a.paw.map((v: number, i: number) => v + (b.paw[i] - v) * k) as [number, number, number]));
-  paw.rotation.y = a.yaw + (b.yaw - a.yaw) * k;
+  const nape = new THREE.Vector3(0, (0.52 + lift) * ROOT, -0.16 * ROOT);
+  return { group, body, torso, head, legs, tail, eyes, nape, pose: { sit: 0, wash: 0, stretch: 0, sleep: 0, look: 0, scruff: 0, eat: 0, reach: 0 } };
 }
 
-const UP = new THREE.Vector3(0, 1, 0), WASH = new THREE.Vector3(), ARM = new THREE.Vector3(), TURN = new THREE.Quaternion();
-export type Act = '' | 'sit' | 'look' | 'wash' | 'stretch' | 'sleep' | 'held' | 'eat';
+const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3(), REST = new THREE.Vector3(), TURN = new THREE.Quaternion();
+export type Act = '' | 'sit' | 'look' | 'wash' | 'stretch' | 'sleep' | 'held' | 'eat' | 'reach';
+/** bras : on le fait pointer vers (x, y, z) (repère du corps), à la proportion k */
+function aim(l: THREE.Group, x: number, y: number, z: number, k: number, stretch = 1) {
+  if (k < 0.001) return;
+  REST.copy(l.userData.to).normalize(); TURN.setFromUnitVectors(REST, AIM.set(x, y, z).normalize());
+  l.quaternion.slerp(TURN, k); l.scale.setScalar(1 + (stretch - 1) * k);
+}
 
 /**
  * walk : 0 (à l'arrêt) → 1 (marche) ; phase : cycle de marche ; t : temps ; act : action en cours (poses douces) ;
- * dt : durée de l'image, pour fondre d'une pose à l'autre. Pattes avant = 0 et 2, pattes arrière = 1 et 3.
+ * dt : durée de l'image, pour fondre d'une pose à l'autre. Bras = 0 et 2, jambes = 1 et 3.
  */
 export function animateCat(r: CatRig, t: number, walk: number, phase: number, seed = 0, act: Act = '', dt = 0.016): void {
   const P = r.pose, k = 1 - Math.exp(-dt * 6);
-  const target = { sit: act === 'sit' || act === 'wash' || act === 'look' ? 1 : 0, wash: act === 'wash' ? 1 : 0, stretch: act === 'stretch' ? 1 : 0, sleep: act === 'sleep' ? 1 : 0, look: act === 'look' ? 1 : 0, scruff: act === 'held' ? 1 : 0, eat: act === 'eat' ? 1 : 0 };
+  const target = { sit: act === 'sit' || act === 'wash' || act === 'look' ? 1 : 0, wash: act === 'wash' ? 1 : 0, stretch: act === 'stretch' ? 1 : 0, sleep: act === 'sleep' ? 1 : 0, look: act === 'look' ? 1 : 0, scruff: act === 'held' ? 1 : 0, eat: act === 'eat' ? 1 : 0, reach: act === 'reach' ? 1 : 0 };
   (Object.keys(target) as (keyof typeof target)[]).forEach((n) => { P[n] += (target[n] - P[n]) * k; });
   const w = walk * (1 - P.scruff) * (1 - P.sit) * (1 - P.sleep) * (1 - P.eat);
-  const sitK = P.sit * (1 - P.sleep) * (1 - P.stretch) * (1 - P.scruff);
+  const sit = P.sit * (1 - P.sleep) * (1 - P.stretch) * (1 - P.scruff), eat = P.eat;
 
-  const breathe = 1 + Math.sin(t * (2.1 - P.sleep * 0.8) + seed) * (0.022 + 0.03 * P.sleep) * (1 - w * 0.6);
-  r.torso.scale.y = (r.torso.userData.sy ?? 1) * breathe * (1 + 0.24 * P.scruff);   // tenu, il s'allonge un peu
-  r.torso.scale.x = r.torso.scale.z = 1 - 0.14 * P.scruff;
-  const bob = Math.abs(Math.sin(phase * 2)) * 0.008 * w;
-  r.body.position.y = bob - 0.02 * sitK - 0.05 * P.sleep - 0.035 * P.scruff;
-  r.body.rotation.set(-0.06 * sitK + 0.22 * P.stretch + 0.14 * P.eat, 0, Math.sin(phase) * 0.03 * w);
-  const hy = r.head.userData.hy ?? 0.46, hz = r.head.userData.hz ?? 0.03;
-  r.head.position.y = hy + bob + Math.sin(t * 2.1 + seed) * 0.004 - 0.02 * P.wash - 0.04 * P.stretch - 0.17 * P.sleep - 0.015 * sitK - 0.11 * P.eat - 0.012 * P.eat * Math.abs(Math.sin(t * 7));
-  r.head.position.z = hz + 0.02 * P.stretch + 0.04 * P.sleep + 0.06 * P.eat;
-  r.head.position.y += 0.035 * P.scruff;
-  r.head.rotation.x = Math.sin(phase * 2) * 0.02 * w + (0.28 + Math.sin(t * 10) * 0.09) * P.wash + 0.3 * P.sleep + 0.12 * P.scruff + (0.45 + Math.sin(t * 7) * 0.07) * P.eat;
+  const breathe = 1 + Math.sin(t * (2.1 - P.sleep * 0.8) + seed) * (0.015 + 0.03 * P.sleep) * (1 - w * 0.6);
+  const sx = r.torso.userData.sx ?? 1; r.torso.scale.x = sx * breathe; r.torso.scale.z = sx * breathe;
+
+  // couché sur le côté pour dormir : tout le chat bascule
+  const root = r.group.children[0];
+  root.rotation.z = -1.42 * P.sleep; root.position.set(-0.31 * P.sleep, 0.17 * P.sleep, 0);
+
+  // le corps : se balance en marchant, s'assoit, se penche sur son bol (autour des hanches)
+  const lean = 0.95 * eat + 0.08 * P.reach - 0.14 * P.stretch - 0.06 * sit, HIP = 0.17;
+  const down = 0.125 * sit + 0.1 * eat;
+  r.body.rotation.set(lean, 0, Math.sin(phase) * 0.065 * w);
+  r.body.position.set(0, HIP - HIP * Math.cos(lean) + Math.abs(Math.sin(phase)) * 0.022 * w - down, -HIP * Math.sin(lean));
+
+  const hy = r.head.userData.hy ?? 0.4;
+  r.head.position.y = hy - 0.012 * eat * Math.abs(Math.sin(t * 7));
+  r.head.rotation.x = (0.22 + Math.sin(t * 10) * 0.08) * P.wash + 0.12 * P.scruff - (0.45 - Math.sin(t * 7) * 0.08) * eat - 0.12 * P.stretch + 0.1 * P.reach;
   r.head.rotation.y = Math.sin(t * 1.1 + seed) * 0.6 * P.look;
-  r.head.rotation.z = Math.sin(phase) * -0.04 * w + Math.sin(t * 0.7 + seed) * 0.05 * sitK + 0.18 * P.sleep;
+  r.head.rotation.z = -Math.sin(phase) * 0.05 * w + Math.sin(t * 0.7 + seed) * 0.06 * sit + 0.16 * P.sleep + 0.1 * P.wash;
 
   r.legs.forEach((l, i) => {
-    const front = i === 0 || i === 2;
-    // marche de chat : une patte après l'autre (arrière, avant du même côté, puis l'autre côté). Elle reste posée et
-    // recule sous le corps les trois quarts du temps, puis se lève à peine pour revenir devant.
-    const u = (((phase / (Math.PI * 2) + [0.25, 0.5, 0.75, 0][i]) % 1) + 1) % 1, air = u < 0.3, q = air ? u / 0.3 : (u - 0.3) / 0.7;
-    // étirement et sommeil : les pattes avant glissent devant, à plat sur le sol (elles ne pivotent pas en l'air)
-    const reach = front ? 0.1 * P.stretch + 0.04 * P.sleep : 0;
-    const stepZ = (air ? -Math.cos(Math.PI * q) : 1 - 2 * q) * 0.075 * w + reach, stepY = air ? Math.sin(Math.PI * q) * 0.04 * w : 0;
-    let rx = 0;
-    l.rotation.set(rx, 0, 0);
-    const by = l.userData.by ?? (l.userData.by = l.position.y);
-    l.position.y = by - 0.045 * P.sleep - 0.03 * P.scruff;
-    const h = P.scruff;
-    if (!front) {
-      poseBack(l, Math.max(sitK, P.sleep));
-      const { hip, paw } = l.userData;        // tenu : la cuisse s'étire et le pied tombe plus bas que le ventre
-      hip.scale.set(1 - 0.12 * h, 1 + 0.6 * h, 1 - 0.12 * h); hip.position.y += stepY * 0.3 - 0.05 * h; paw.position.y += stepY - 0.115 * h;
-      hip.position.z += stepZ * 0.35; paw.position.z += stepZ;
+    const arm = i === 0 || i === 2, s = l.userData.s as number, paw = l.userData.paw as THREE.Group;
+    const u = phase + (s > 0 ? 0 : Math.PI);   // jambes en alternance, les bras à l'opposé
+    l.rotation.set(0, 0, 0); l.scale.setScalar(1); paw.rotation.set(0, 0, 0);
+    if (arm) {
+      l.rotation.x = Math.sin(u) * 0.55 * w - 0.35 * sit - 0.1 * P.sleep;
+      aim(l, s * 0.12, -0.9, -0.5 + 1.0 * (1 - eat), eat, 1.12);        // mains posées devant le bol
+      aim(l, s * 0.6, 1, 0.15, P.stretch, 1.25);                         // bras levés : il s'étire
+      aim(l, s * 0.1, 0.25, 1, P.reach, 1.35);                           // il attrape la porte du frigo
+      if (i === 0) aim(l, 0.34, 0.3 + Math.sin(t * 10) * 0.05, 0.9, P.wash, 1.55);   // toilette : la patte devant le museau
     } else {
-      const { leg, paw } = l.userData;        // tenu : les pattes avant s'allongent
-      const ly = leg.userData.y ?? (leg.userData.y = leg.position.y), py = paw.userData.y ?? (paw.userData.y = paw.position.y);
-      const lz = leg.userData.z ?? (leg.userData.z = leg.position.z), pz = paw.userData.z ?? (paw.userData.z = paw.position.z);
-      leg.scale.y = 1 + 0.75 * h; leg.position.y = ly + stepY * 0.5 - 0.055 * h; paw.position.y = py + stepY - 0.11 * h;
-      leg.position.x = leg.userData.x ?? (leg.userData.x = leg.position.x); paw.position.x = paw.userData.x ?? (paw.userData.x = paw.position.x);   // la toilette les déplace
-      leg.position.z = lz + stepZ * 0.5; paw.position.z = pz + stepZ; leg.rotation.x = -0.14 - Math.atan(stepZ / 0.17);
-    }
-    l.userData.paw.rotation.x = 0; l.userData.paw.rotation.z = 0;
-    if (front) { l.userData.leg.rotation.y = 0; l.userData.leg.rotation.z = 0; }
-    if (i === 0 && P.wash > 0.001) {
-      // toilette : la patte monte juste devant le museau (jamais dedans), coussinets vers la langue, le bras suit
-      const { leg, paw } = l.userData, lift = (r.head.userData.hy ?? 0.46) - 0.46, lick = Math.sin(t * 10) * 0.01;
-      paw.position.lerp(WASH.set(0.05, 0.075 - 0.6 * lift + lick, 0.235), P.wash); paw.rotation.x = -1.15 * P.wash;
-      const arm = WASH.copy(paw.position).addScaledVector(UP, -0.03 * P.wash), len = arm.length();
-      leg.quaternion.slerp(TURN.setFromUnitVectors(UP, ARM.copy(arm).divideScalar(-len)), P.wash);
-      leg.position.lerp(arm.multiplyScalar(0.5), P.wash); leg.scale.y = 1 + (len / 0.17 - 1) * P.wash;
+      const sitK = sit, air = Math.max(0, Math.cos(u));
+      l.rotation.x = -Math.sin(u) * 0.42 * w * (1 - sitK) - 1.5 * sitK + 1.45 * eat - 0.5 * P.sleep * (s > 0 ? 1 : 0.5);
+      l.rotation.y = s * 0.28 * sitK;
+      l.position.y = (l.userData.y as number) + air * 0.045 * w - (l.userData.y - 0.062) * sitK - (l.userData.y - 0.1) * eat * 0.9;
     }
   });
   r.tail.forEach((s, i) => { s.rotation.z = Math.sin(t * 2.3 + seed + i * 0.6) * (0.13 + 0.12 * (1 - w)) * (1 - 0.6 * P.sleep) * (1 - P.scruff); });
 
   const c = (t * 0.6 + seed) % 5;
   let lid = c > 4.82 ? Math.max(0.1, Math.abs((c - 4.91) / 0.09)) : 1;
-  lid = Math.min(lid, 1 - 0.9 * P.sleep);
+  lid = Math.min(lid, 1 - 0.9 * P.sleep, 1 - 0.8 * P.stretch);
   r.eyes.forEach((e) => { e.scale.y = Math.max(0.1, lid) * (e.userData.s ?? 1); });
 }
 
@@ -482,8 +408,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb7:';
-try { for (const k of Object.keys(localStorage)) if (/^thumb[1-6]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
+const STORE = 'thumb8:';
+try { for (const k of Object.keys(localStorage)) if (/^thumb[1-7]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
@@ -514,13 +440,13 @@ export function catThumb(hex: string, eyes: string, opts: { silhouette?: boolean
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc8bfae, 1.9));
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.4); sun.position.set(1.5, 3, 2.5); scene.add(sun);
   const rig = buildCat(hex, eyes, opts.traits);
-  animateCat(rig, 0, 0, 0, 0, 'sit', 2);
+  animateCat(rig, 0, 0, 0, 0, '', 2);
   rig.tail.forEach((s, i) => { s.rotation.z = (i - 1) * 0.1; });
   if (opts.yaw) rig.group.rotation.y = opts.yaw;
   scene.add(rig.group); if (!opts.silhouette) scene.add(softShadow());
-  if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.userData.decal) m.visible = false; else m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); } });
+  if (opts.silhouette) scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { if (m.userData.decal || m.userData.line) m.visible = false; else m.material = new THREE.MeshBasicMaterial({ color: mix(hex, '#ffffff', 0.15) }); } });
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
-  cam.position.set(0.85, 0.95, 2.2); cam.lookAt(0, 0.31, 0);
+  cam.position.set(0.85, 0.98, 2.35); cam.lookAt(0, 0.36, 0);
   if (opts.size) tr.setSize(opts.size, opts.size, false);
   tr.render(scene, cam);
   let url = tr.domElement.toDataURL('image/png');
@@ -559,9 +485,9 @@ export function liveCat(hex: string, eyes: string, tr: Traits): { el: HTMLElemen
   scene.add(softShadow());
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20), pivot = new THREE.Group(); scene.add(pivot);
   let rig = buildCat(hex, eyes, tr); pivot.add(rig.group);
-  let yaw = 0.5, pitch = 0.42, vy = 0, drag: { x: number; y: number } | null = null, alive = true, t = 0, last = performance.now(), act: Act = 'sit', actUntil = 2, W = 0, H = 0;
-  const ACTS: Act[] = ['sit', 'look', 'wash', '', 'stretch', 'look', 'sit'];
-  const place = () => { const d = 2.45; cam.position.set(0, 0.3 + d * Math.sin(pitch), d * Math.cos(pitch)); cam.lookAt(0, 0.33, 0); };
+  let yaw = 0.5, pitch = 0.3, vy = 0, drag: { x: number; y: number } | null = null, alive = true, t = 0, last = performance.now(), act: Act = '', actUntil = 2, W = 0, H = 0;
+  const ACTS: Act[] = ['sit', 'look', 'wash', '', 'stretch', 'look', ''];
+  const place = () => { const d = 2.6; cam.position.set(0, 0.34 + d * Math.sin(pitch), d * Math.cos(pitch)); cam.lookAt(0, 0.36, 0); };
   el.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; vy = 0; el.style.cursor = 'grabbing'; try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ } });
   el.addEventListener('pointermove', (e) => {
     if (!drag) return;
