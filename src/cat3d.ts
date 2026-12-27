@@ -130,7 +130,7 @@ function headTex(r: Robe, face: Face, nu: boolean) {
       g.fillStyle = r.light; g.beginPath(); g.moveTo(X(-1.25), Y(0.75));
       g.bezierCurveTo(X(-0.95), Y(0.12), X(-0.22), Y(0.34), X(0), Y(-0.34)); g.bezierCurveTo(X(0.22), Y(0.34), X(0.95), Y(0.12), X(1.25), Y(0.75));
       g.bezierCurveTo(X(0.7), Y(1.6), X(-0.7), Y(1.6), X(-1.25), Y(0.75)); g.fill();
-    } else if (face === 'triangle') el(g, 0, 0.55, 0.27, 0.26, r.light); else if (face === 'plate') el(g, 0, 0.3, 0.5, 0.3, r.light); else el(g, 0, 0.42, 0.46, 0.27, r.light);
+    } else if (face === 'triangle') el(g, 0, 0.45, 0.35, 0.25, r.light); else if (face === 'plate') el(g, 0, 0.3, 0.5, 0.3, r.light); else el(g, 0, 0.42, 0.46, 0.27, r.light);
     if (nu) for (const [b, w] of [[-0.72, 0.22], [-0.58, 0.14]]) curve(g, [[-w, b], [0, b + 0.07], [w, b]], 0.018, mix(r.base, INK, 0.3));
     const ex = HEADS[face].lon, dark = lum(r.kind === 'bicolore' ? r.light : r.light) < 0.2;
     const line = dark ? '#f3e9dc' : INK, my = HEADS[face].nose;
@@ -144,11 +144,6 @@ function headTex(r: Robe, face: Face, nu: boolean) {
       nose(0.075, 0.03);
       curve(g, [[0, my + 0.03], [0, my + 0.07], [0, my + 0.1]], 0.024, line);
       curve(g, [[-0.14, my + 0.12], [-0.08, my + 0.165], [0, my + 0.1], [0.08, my + 0.165], [0.14, my + 0.12]], 0.028, line);
-    } else if (face === 'triangle') {   // arête longue et droite jusqu'à un petit museau
-      for (const s of [-1, 1]) curve(g, [[s * 0.12, 0.08], [s * 0.075, my * 0.6], [s * 0.05, my - 0.07]], 0.012, mix(r.base, INK, 0.28));
-      nose(0.05, 0.035);
-      curve(g, [[0, my + 0.02], [0, my + 0.06], [0, my + 0.08]], 0.02, line);
-      curve(g, [[-0.1, my + 0.085], [-0.055, my + 0.14], [0, my + 0.08], [0.055, my + 0.14], [0.1, my + 0.085]], 0.026, line);
     } else {
       nose(0.06, 0.04);
       curve(g, [[0, my + 0.02], [0, my + 0.07], [0, my + 0.085]], 0.022, line);
@@ -170,8 +165,8 @@ const HEADS = {
   ronde: { shape: [0.3, 0.235, 0.24, 0.13] as const, ear: { w: 0.095, h: 0.155, x: 0.58, y: 0.6, tilt: 0.42 }, lon: 0.45, lat: 0.08, eye: 0.112, almond: 0, nose: 0.3 },
   // persan / exotic : crâne rond et large, petites oreilles rondes très écartées et basses, grands yeux ronds écartés, nez minuscule presque entre les yeux
   plate: { shape: [0.318, 0.258, 0.228, 0.17, 0.04] as const, ear: { w: 0.074, h: 0.108, x: 0.76, y: 0.6, tilt: 0.62 }, lon: 0.56, lat: 0.03, eye: 0.128, almond: 0, nose: 0.1 },
-  // siamois : tête en coin, très grandes oreilles larges à la base qui prolongent le triangle, yeux en amande obliques, long nez fin
-  triangle: { shape: [0.278, 0.232, 0.236, 0, -0.4, 0.08] as const, ear: { w: 0.118, h: 0.215, x: 0.66, y: 0.52, tilt: 0.7 }, lon: 0.45, lat: -0.02, eye: 0.142, almond: 1, nose: 0.42 },
+  // siamois : silhouette en triangle (grandes oreilles, joues qui s'affinent vers un petit menton), mais un visage aussi doux que les autres
+  triangle: { shape: [0.292, 0.232, 0.236, 0, -0.22, 0.14] as const, ear: { w: 0.112, h: 0.2, x: 0.64, y: 0.56, tilt: 0.62 }, lon: 0.45, lat: 0.06, eye: 0.13, almond: 1, nose: 0.33 },
 };
 /** œil : grand, sombre, avec la couleur choisie en croissant et deux reflets */
 function eyeTex(col: string, almond = 0) {
@@ -180,10 +175,10 @@ function eyeTex(col: string, almond = 0) {
   const disc = (x: number, y: number, r: number, f: string) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
   if (almond) {   // amande penchée vers le nez (almond = côté : -1 gauche, 1 droite)
     const path = (rx: number, ry: number) => { g.beginPath(); g.moveTo(-rx, 0); g.quadraticCurveTo(0, -ry * 2, rx, 0); g.quadraticCurveTo(0, ry * 1.8, -rx, 0); };
-    g.save(); g.translate(64, 64); g.rotate(-almond * 0.26);
-    path(63, 47); g.fillStyle = INK; g.fill(); path(53, 38); g.fillStyle = col; g.fill();
-    g.save(); g.clip(); disc(0, -2, 27, '#24121a'); g.restore(); g.restore();
-    disc(50, 50, 13, '#ffffff'); disc(79, 73, 6, '#ffffff');
+    g.save(); g.translate(64, 64); g.rotate(-almond * 0.2);
+    path(63, 60); g.fillStyle = INK; g.fill(); path(53, 49); g.fillStyle = col; g.fill();
+    g.save(); g.clip(); disc(0, -3, 36, '#24121a'); g.restore(); g.restore();
+    disc(46, 45, 17, '#ffffff'); disc(83, 80, 8, '#ffffff');
   } else { disc(64, 64, 63, INK); disc(64, 67, 53, col); disc(64, 56, 45, '#24121a'); disc(44, 40, 20, '#ffffff'); disc(86, 86, 9, '#ffffff'); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; patCache.set(key, t); return t;
 }
@@ -487,8 +482,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb6:';
-try { for (const k of Object.keys(localStorage)) if (/^thumb[1-5]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
+const STORE = 'thumb7:';
+try { for (const k of Object.keys(localStorage)) if (/^thumb[1-6]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
