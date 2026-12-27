@@ -495,7 +495,7 @@ function warmSalon() {
   const none = () => {};
   try {
     void new Garden3D({ container: host, home: meta.home, cats: outCats(), house: houseOf(meta), furniture: meta.furniture ?? defaultLayout(), onCat: none, onSelect: none, onFurniture: none,
-      onEvent: none, onCoins: none, onGift: none, onRoom: none, onBuild: () => false, onEat: none, onBowl: none, onRadio: none, onVault: none, onLimit: none, onRemoved: none }).warm().finally(() => host.remove());
+      onEvent: none, onCoins: none, onGift: none, onRoom: none, onBuild: () => false, onEat: none, onFridge: none, onRadio: none, onVault: none, onLimit: none, onRemoved: none }).warm().finally(() => host.remove());
   } catch { host.remove(); }
 }
 /** Ce qui se passe à chaque entrée dans le salon, maison neuve ou retrouvée. */
@@ -516,7 +516,7 @@ function buildGarden() {
       onCoins: (id, x, y) => void collectCoins(id, x, y),
       onGift: (id, x, y) => void collectGift(id, x, y),
       onRoom: (r) => { roomMusic(garden?.radioOf(r) ?? ''); if (arranging) updateGardenPanel(); },
-      onBuild: applyBuild, onEat: onEat, onBowl: openBowl, onRadio: openRadio, onVault: openVault,
+      onBuild: applyBuild, onEat: onEat, onFridge: openFridge, onRadio: openRadio, onVault: openVault,
       onLimit: () => toast('Les chats ont besoin de leurs 4 m²'), onRemoved: (ks: Kind[]) => { const st = { ...(meta.stock ?? {}) }; ks.forEach((k) => { st[k] = (st[k] ?? 0) + 1; }); meta = { ...meta, stock: st }; void db.setMeta(meta); toast('Un meuble gênait : rangé dans ton stock'); } });
   } catch {
     $('#g3d').innerHTML = '<div class="empty"><p>L’affichage 3D n’est pas disponible sur cet appareil.</p></div>';
@@ -560,7 +560,7 @@ function confirmDelete(c: Cat): Promise<boolean> {
 async function buyFurniture(k: Kind) {
   if (k === 'maison' && garden?.hasKind('maison')) { garden.focusKind('maison'); toast('Une seule maison à chats'); return; }
   if (k === 'radio' && garden?.hasRadioHere()) { toast('Une seule radio par pièce'); return; }
-  if ((k === 'bol' || k === 'eau') && garden?.hasKind(k)) { garden.focusKind(k); toast('Une seule gamelle de ce type'); return; }
+  if (k === 'frigo' && garden?.hasKind(k)) { garden.focusKind(k); toast('Un seul frigo'); return; }
   const st = meta.stock?.[k] ?? 0, price = PRICE[k];
   if (!st && meta.coins < price) { toast('Pas assez de Kittycoins.'); return; }
   if (!st && !(await confirmBuy(CATALOG.find((c) => c.k === k)?.label ?? k, price, FURN_ICON[k] ?? ''))) return;
@@ -583,8 +583,6 @@ const FURN_ICON: Record<string, string> = {
   plante: fi('<path d="M13 24h14l-2 11H15z" fill="#d98a5a"/><ellipse cx="20" cy="16" rx="9" ry="9" fill="#5fae6e"/><ellipse cx="14" cy="13" rx="5" ry="6" fill="#4f9a5e"/><ellipse cx="26" cy="12" rx="4" ry="6" fill="#6cc07b"/>'),
   biblio: fi('<rect x="8" y="4" width="24" height="32" rx="1.5" fill="#a87b4d"/><rect x="10" y="7" width="20" height="8" fill="#7a5638"/><rect x="10" y="18" width="20" height="8" fill="#7a5638"/><rect x="11" y="8" width="3" height="7" fill="#9a8ad6"/><rect x="15" y="8" width="3" height="7" fill="#e8a070"/><rect x="19" y="9" width="3" height="6" fill="#7fc7d9"/><rect x="11" y="19" width="3" height="7" fill="#f0c75e"/><rect x="15" y="19" width="3" height="7" fill="#8fd6a0"/><rect x="20" y="19" width="3" height="7" fill="#e07a7a"/>'),
   lampe: fi('<path d="M13 6h14l3 9H10z" fill="#ffe08a"/><rect x="19" y="15" width="2" height="17" fill="#6b5a4a"/><ellipse cx="20" cy="34" rx="7" ry="2.5" fill="#6b5a4a"/>'),
-  bol: fi('<path d="M7 22h26l-3 11H10z" fill="#e8a0b0"/><ellipse cx="20" cy="22" rx="13" ry="3.4" fill="#c7798c"/><circle cx="14" cy="19" r="3" fill="#8b5a3c"/><circle cx="21" cy="17" r="3" fill="#8b5a3c"/><circle cx="27" cy="19" r="3" fill="#8b5a3c"/>'),
-  eau: fi('<path d="M7 22h26l-3 11H10z" fill="#7fc7d9"/><ellipse cx="20" cy="22" rx="13" ry="3.4" fill="#5aa9bd"/><ellipse cx="20" cy="21.5" rx="10" ry="2.4" fill="#bfe8f5"/>'),
   frigo: fi('<rect x="11" y="3" width="18" height="34" rx="3" fill="#e9f1f4" stroke="#b9c6cc" stroke-width="1.5"/><path d="M11 15h18" stroke="#b9c6cc" stroke-width="1.5"/><rect x="13.5" y="8" width="2" height="5" rx="1" fill="#9aa9b0"/><rect x="13.5" y="18" width="2" height="7" rx="1" fill="#9aa9b0"/><rect x="22" y="19" width="3" height="3" fill="#ff9fb0"/>'),
   evier: fi('<rect x="4" y="18" width="32" height="16" rx="2" fill="#f2ece2"/><rect x="3" y="15" width="34" height="4" rx="1.5" fill="#9aa7ad"/><rect x="9" y="15.5" width="12" height="2" fill="#c9d6dc"/><path d="M15 15V9h5" fill="none" stroke="#b0bcc2" stroke-width="2" stroke-linecap="round"/><path d="M20 21v11" stroke="#d7cdbd" stroke-width="1"/>'),
   cuisiniere: fi('<rect x="8" y="12" width="24" height="23" rx="2" fill="#f4f4f2" stroke="#d6d6d2" stroke-width="1"/><rect x="7" y="10" width="26" height="4" rx="1.5" fill="#3b3b40"/><circle cx="14" cy="9" r="2.5" fill="#1f1f22"/><circle cx="26" cy="9" r="2.5" fill="#1f1f22"/><rect x="11" y="19" width="18" height="11" rx="1.5" fill="#2c2f36"/><rect x="13" y="16" width="14" height="1.5" rx=".7" fill="#9aa9b0"/>'),
@@ -595,7 +593,7 @@ const FURN_ICON: Record<string, string> = {
   commode: fi('<rect x="5" y="12" width="30" height="21" rx="1.5" fill="#e9d5b5"/><rect x="4" y="10" width="32" height="3" rx="1" fill="#c99a62"/><path d="M6 19h28M6 26h28" stroke="#c9b08c" stroke-width="1"/><circle cx="20" cy="16" r="1.2" fill="#a87b4d"/><circle cx="20" cy="22.5" r="1.2" fill="#a87b4d"/><circle cx="20" cy="29.5" r="1.2" fill="#a87b4d"/><rect x="9" y="4" width="5" height="6" rx="1.5" fill="#7fc7d9"/>'),
 };
 /** Meubles proposés : tout partout. */
-const CATALOG_KINDS: Kind[] = ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'bol', 'eau', 'radio', 'maison', 'frigo', 'evier', 'cuisiniere', 'tablerepas', 'lit', 'armoire', 'chevet', 'commode'];
+const CATALOG_KINDS: Kind[] = ['canape', 'table', 'tapis', 'arbre', 'panier', 'plante', 'biblio', 'lampe', 'radio', 'maison', 'frigo', 'evier', 'cuisiniere', 'tablerepas', 'lit', 'armoire', 'chevet', 'commode'];
 /** Construire : applique l'outil (poser ou retirer), paie, enregistre et redessine sans bouger la vue. */
 function applyBuild(tool: BuildTool, k: string, del: boolean, gesture: number): boolean {
   if (!garden) return false;
@@ -639,7 +637,7 @@ function updateGardenPanel() {
     const sel = garden?.selectedFurniture() ?? null;
     if (side) {
       side.innerHTML = CATALOG_KINDS.map((k) => CATALOG.find((c) => c.k === k)!).map((c) => {
-        const st = meta.stock?.[c.k] ?? 0, have = (c.k === 'bol' || c.k === 'eau') && garden?.hasKind(c.k), can = !have && (st > 0 || meta.coins >= PRICE[c.k]);
+        const st = meta.stock?.[c.k] ?? 0, have = c.k === 'frigo' && garden?.hasKind(c.k), can = !have && (st > 0 || meta.coins >= PRICE[c.k]);
         return `<button data-add="${c.k}" class="${can ? '' : 'poor'}" aria-label="${c.label}"><span class="ic">${FURN_ICON[c.k] ?? ''}</span><small class="${st ? 'stk' : ''}">${st ? '×' + st : PRICE[c.k] + coinIcon}</small></button>`;
       }).join('');
       side.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => b.addEventListener('click', () => buyFurniture(b.dataset.add as Kind)));
@@ -1163,12 +1161,12 @@ function coinState(c: Cat): { n: number; used: number } {
 }
 const pendingCoins = (c: Cat) => coinState(c).n;
 const earnings = () => Object.fromEntries(outCats().map((c) => [c.id, pendingCoins(c)]));
-// ---------- faim et soif : gamelles ----------
+// ---------- faim et soif : le frigo ----------
 const NEED_ICON: Record<NeedKind, string> = {
   f: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18l-2 7H5z"/><path d="M8 9l1-2M12 8V5M16 9l-1-2"/></svg>',
   w: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>',
 };
-/** Niveaux des chats et contenu des gamelles, pour le salon 3D. */
+/** Niveaux des chats et contenu du frigo, pour le salon 3D. */
 function pushNeeds() {
   if (!garden) return;
   const b = bowlsOf(meta);
@@ -1483,32 +1481,38 @@ function openRadio(room: MRoom) {
   update();
 }
 
-/** Toucher une gamelle : portions restantes, remplir (peu de pièces), ou la remplacer par une plus grande. Mise à jour sur place. */
-function openBowl(k: NeedKind) {
-  const m = $('#modal');
-  m.innerHTML = `<div class="overlay"><div class="sheet bowl">
-    <div class="bowl-ico ${k}">${NEED_ICON[k].replace(/width="22" height="22"/, 'width="44" height="44"')}</div>
+/** Toucher le frigo : ce qu'il reste à manger et à boire, remplir (peu de pièces) ou agrandir. Mise à jour sur place. */
+function openFridge() {
+  const m = $('#modal'), kinds = ['f', 'w'] as const;
+  m.innerHTML = `<div class="overlay"><div class="sheet bowl fridge">${kinds.map((k) => `<div class="frow" data-k="${k}">
+    <div class="bowl-ico ${k}">${NEED_ICON[k].replace(/width="22" height="22"/, 'width="28" height="28"')}</div>
     <div class="bowl-bar"><i></i><b></b></div>
-    <div class="dbar"><button class="primary" id="fill"></button><button class="opt big2" id="up"></button></div>
+    <button class="primary fill" aria-label="Remplir"></button><button class="opt up" aria-label="Agrandir"></button></div>`).join('')}
   </div></div>`;
-  let cur = { stock: 0, cap: 1, lvl: 0, up: 0 };
+  const state = (k: NeedKind) => { const b = bowlsOf(meta), lvl = k === 'f' ? b.lf : b.lw; return { b, lvl, stock: stockOf(b, k), cap: capOf(b, k), up: lvl < CAPS.length - 1 ? UPGRADE[lvl + 1] : 0 }; };
   const update = () => {
     meta = settle(meta, outCats(), Date.now(), false);
-    const b = bowlsOf(meta), lvl = k === 'f' ? b.lf : b.lw;
-    cur = { stock: stockOf(b, k), cap: capOf(b, k), lvl, up: lvl < CAPS.length - 1 ? UPGRADE[lvl + 1] : 0 };
-    m.querySelector<HTMLElement>('.bowl-bar i')!.style.width = `${(cur.stock / cur.cap) * 100}%`;
-    m.querySelector('.bowl-bar b')!.textContent = `${cur.stock}/${cur.cap}`;
-    const f = $<HTMLButtonElement>('#fill'); f.disabled = cur.stock >= cur.cap || meta.coins < REFILL; f.innerHTML = `Remplir · ${REFILL} ${coinIcon}`;
-    const u = $<HTMLButtonElement>('#up'); u.hidden = !cur.up; u.disabled = meta.coins < cur.up;
-    u.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M6 14l6-6 6 6"/></svg> ${CAPS[Math.min(cur.lvl + 1, CAPS.length - 1)]} · ${cur.up} ${coinIcon}`;
+    for (const k of kinds) {
+      const row = m.querySelector<HTMLElement>(`.frow[data-k="${k}"]`)!, c = state(k);
+      row.querySelector<HTMLElement>('.bowl-bar i')!.style.width = `${(c.stock / c.cap) * 100}%`;
+      row.querySelector('.bowl-bar b')!.textContent = `${c.stock}/${c.cap}`;
+      const f = row.querySelector<HTMLButtonElement>('.fill')!; f.disabled = c.stock >= c.cap || meta.coins < REFILL; f.innerHTML = `+ ${REFILL} ${coinIcon}`;
+      const u = row.querySelector<HTMLButtonElement>('.up')!; u.style.visibility = c.up ? '' : 'hidden'; u.disabled = meta.coins < c.up;
+      u.innerHTML = `<span>⌃${CAPS[Math.min(c.lvl + 1, CAPS.length - 1)]}</span><span>${c.up} ${coinIcon}</span>`;
+    }
   };
-  const set = async (food: number, water: number, lf: number, lw: number, cost: number) => {
-    meta = { ...meta, coins: meta.coins - cost, bowls: { ...(meta.bowls ?? {}), food, water, lf, lw } };
+  const buy = async (k: NeedKind, upgrade: boolean) => {
+    const c = state(k), lvl = upgrade ? c.lvl + 1 : c.lvl, stock = upgrade ? CAPS[lvl] : c.cap, cost = upgrade ? c.up : REFILL;
+    if (meta.coins < cost) return;
+    meta = { ...meta, coins: meta.coins - cost, bowls: { ...(meta.bowls ?? {}), food: k === 'f' ? stock : c.b.food, water: k === 'w' ? stock : c.b.water, lf: k === 'f' ? lvl : c.b.lf, lw: k === 'w' ? lvl : c.b.lw } };
     await db.setMeta(meta); updateHeader(); pushNeeds(); garden?.setEarnings(earnings()); sfx('place'); update();
   };
   m.querySelector('.overlay')!.addEventListener('click', (e) => { if (e.target === e.currentTarget) m.innerHTML = ''; });
-  $('#fill').addEventListener('click', () => { const b = bowlsOf(meta); void set(k === 'f' ? cur.cap : b.food, k === 'w' ? cur.cap : b.water, b.lf, b.lw, REFILL); });
-  $('#up').addEventListener('click', () => { const b = bowlsOf(meta), n = CAPS[cur.lvl + 1]; void set(k === 'f' ? n : b.food, k === 'w' ? n : b.water, k === 'f' ? cur.lvl + 1 : b.lf, k === 'w' ? cur.lvl + 1 : b.lw, cur.up); });
+  for (const k of kinds) {
+    const row = m.querySelector(`.frow[data-k="${k}"]`)!;
+    row.querySelector('.fill')!.addEventListener('click', () => void buy(k, false));
+    row.querySelector('.up')!.addEventListener('click', () => void buy(k, true));
+  }
   update();
 }
 
@@ -1684,6 +1688,18 @@ function sheetSwipe() {
   if (old.length) meta = { ...meta, furniture: (meta.furniture ?? []).flatMap((p) => ((p.k as string) === 'gamelles' ? [{ ...p, k: 'bol' as Kind }, { ...p, k: 'eau' as Kind, id: p.id + 'w', gz: p.gz + 2 }] : [p])) };
   const sg = (meta.stock as Record<string, number> | undefined)?.gamelles;
   if (sg) { const { gamelles: _g, ...rest } = meta.stock as Record<string, number>; meta = { ...meta, stock: { ...rest, bol: (rest.bol ?? 0) + sg, eau: (rest.eau ?? 0) + sg } }; }
+  // les deux gamelles sont remplacées par le frigo (les réserves et leur taille sont conservées)
+  const isBowl = (k: string) => k === 'bol' || k === 'eau';
+  const oldStock = (meta.stock ?? {}) as Record<string, number>, bowl = (meta.furniture ?? []).find((p) => isBowl(p.k));
+  if (bowl || oldStock.bol || oldStock.eau) {
+    let furniture = meta.furniture?.filter((p) => !isBowl(p.k));
+    const { bol: _b, eau: _e, ...stock } = oldStock;
+    if (furniture && !furniture.some((p) => p.k === 'frigo')) {
+      if (stock.frigo) stock.frigo--;
+      furniture = [...furniture, { id: 'frigo0', k: 'frigo', gx: bowl?.gx ?? 18, gz: bowl?.gz ?? 3, rot: 0 }];
+    }
+    meta = { ...meta, furniture, stock };
+  }
   meta = settle(meta, outCats(), Date.now(), true); void db.setMeta(meta);
   setMuted(!!meta.mute);
   syncQuests();

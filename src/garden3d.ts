@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { look } from './style3d';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildCat, animateCat, dangleCat, newDangle, type CatRig, type Act, type Dangle } from './cat3d';
-import { meow, unlockAudio } from './meow';
+import { meow, sfx, unlockAudio } from './meow';
 import { ambience, clockText, isNight } from './daycycle';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { GRID, buildFurniture, setBowlFill, footprint, SURF, type Placed, type Kind } from './furniture';
+import { GRID, buildFurniture, setFridge, setFridgeDoor, snack, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 import { LOW, SEEK } from './needs';
 import { BASE_SIZE, LIM, key, parse, edge, edgeCells, doorZone, SIDES, PAINTS, type House, type RoomId } from './rooms';
@@ -155,9 +155,9 @@ function salonRenderer() {
   shared.debug.checkShaderErrors = false;   // la vérification bloque l'affichage pendant la préparation
   return shared;
 }
-type UseKind = 'bol' | 'eau' | 'radio' | 'maison';
-const isUsable = (k: Kind): k is UseKind => k === 'bol' || k === 'eau' || k === 'radio' || k === 'maison';
-const USE_COLOR: Record<UseKind, string> = { bol: '#e0899d', eau: '#4f9fb4', radio: '#8f74cf', maison: '#f27d55' };
+type UseKind = 'frigo' | 'radio' | 'maison';
+const isUsable = (k: Kind): k is UseKind => k === 'frigo' || k === 'radio' || k === 'maison';
+const USE_COLOR: Record<UseKind, string> = { frigo: '#4f9fb4', radio: '#8f74cf', maison: '#f27d55' };
 
 interface Agent {
   id: string; rig: CatRig; x: number; z: number; yaw: number; tx: number; tz: number;
@@ -167,10 +167,12 @@ interface Agent {
   path: [number, number][];
   /** anti-blocage : meilleure distance à l'étape en cours, temps sans progrès, côté de contournement préféré */
   best: number; stuck: number; side: number;
-  /** pas de gamelle avant cet instant (la précédente était inaccessible) */
+  /** pas de repas avant cet instant (frigo inaccessible ou occupé) */
   noNeedUntil?: number;
-  /** va manger (f) ou boire (w) : la gamelle visée, et vers où il regarde en mangeant */
-  need?: 'f' | 'w'; eatAt?: [number, number];
+  /** va manger (f) ou boire (w) : le frigo visé, et vers où il regarde */
+  need?: 'f' | 'w'; eatAt?: [number, number]; fridge?: string;
+  /** en train d'ouvrir le frigo (temps écoulé), puis le bol qu'il en a sorti */
+  fetch?: { t: number; k: 'f' | 'w' }; snack?: THREE.Group;
 }
 export interface GardenOpts {
   container: HTMLElement; cats: Cat[]; house: House; arriving?: string; furniture: Placed[]; onFurniture: (l: Placed[]) => void;
@@ -186,10 +188,10 @@ export interface GardenOpts {
   onGift?: (id: string, x: number, y: number) => void;
   /** réduction refusée : il n'y a plus de place pour les chats */
   onLimit?: () => void;
-  /** un chat a mangé (f) ou bu (w) à sa gamelle */
+  /** un chat s'est servi à manger (f) ou à boire (w) dans le frigo */
   onEat?: (catId: string, k: 'f' | 'w') => void;
-  /** toucher une gamelle (hors mode Agencer) */
-  onBowl?: (k: 'f' | 'w') => void;
+  /** toucher le frigo (hors mode Agencer) */
+  onFridge?: () => void;
   /** toucher une radio : la pièce où elle se trouve */
   onRadio?: (radioId: string) => void;
   /** Construire : un outil appliqué à une case (sol), un bord (mur, porte, gomme) ou un côté de mur (peinture) ; true si appliqué */
@@ -317,6 +319,7 @@ export class Garden3D {
     this.items = o.furniture.map((p) => ({ ...p }));
 
     this.setHouse(o.house, undefined, true);
+    if (this.items.some((p) => p.k === 'frigo' && !this.valid(p))) this.fixFurniture();   // le frigo qui a remplacé les gamelles est plus gros
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     // angle verrouillé : pas de rotation, seulement zoom (pincer) et déplacement
     Object.assign(this.controls, {
@@ -1110,17 +1113,16 @@ export class Garden3D {
   private bowlStock = { f: 0, w: 0, cf: 6, cw: 6 };
   private needTex: Partial<Record<'f' | 'w', THREE.CanvasTexture>> = {};
   private needIcons = new Map<string, THREE.Sprite>();
-  private pendBowl: { k: 'f' | 'w' | 'r' | 'v'; room?: RoomId; x: number; y: number; t: number } | null = null;
+  private pendBowl: { k: 'f' | 'r' | 'v'; room?: RoomId; x: number; y: number; t: number } | null = null;
   /** Niveau de faim (f) et de soif (w) de chaque chat, de 0 (vide) à 1 (plein). */
   setNeeds(m: Record<string, { f: number; w: number }>) { this.needs = { ...m }; }
   /** Portions restantes (f, w) et capacité (cf, cw) des gamelles. */
   setBowls(b: { f: number; w: number; cf: number; cw: number }) { this.bowlStock = { ...b }; this.updateBowlFill(); }
   private updateBowlFill() {
+    const s = this.bowlStock;
     for (const p of this.items) {
-      if (p.k !== 'bol' && p.k !== 'eau') continue;
-      const g = this.fMap.get(p.id); if (!g) continue;
-      const f = p.k === 'bol', stock = f ? this.bowlStock.f : this.bowlStock.w, cap = f ? this.bowlStock.cf : this.bowlStock.cw;
-      setBowlFill(g, stock > 0 ? Math.max(0.08, Math.min(1, stock / Math.max(1, cap))) : 0);
+      if (p.k !== 'frigo') continue;
+      const g = this.fMap.get(p.id); if (g) setFridge(g, s.f / Math.max(1, s.cf), s.w / Math.max(1, s.cw));
     }
   }
   private needTexture(k: 'f' | 'w') {
@@ -1145,22 +1147,56 @@ export class Garden3D {
     if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.needTexture(k), transparent: true, depthWrite: false })); sp.renderOrder = 5; this.needIcons.set(key, sp); this.scene.add(sp); }
     return sp;
   }
-  /** Gamelle à rejoindre : la plus urgente parmi celles qui ont des portions, avec un point libre à côté. */
-  private pickNeed(a: Agent): { k: 'f' | 'w'; x: number; z: number; cx: number; cz: number; path: [number, number][] } | null {
+  /** Le frigo à rejoindre pour le besoin le plus urgent qu'il peut satisfaire, avec un point libre, devant la porte de préférence. */
+  private pickNeed(a: Agent): { k: 'f' | 'w'; x: number; z: number; cx: number; cz: number; fridge: string; path: [number, number][] } | null {
     const lv = this.needs[a.id]; if (!lv || a.perched || this.t < (a.noNeedUntil ?? 0)) return null;
-    const opts = (['f', 'w'] as const).filter((k) => lv[k] < SEEK && (k === 'f' ? this.bowlStock.f : this.bowlStock.w) > 0).sort((p, q) => lv[p] - lv[q]);
-    for (const k of opts) {
-      const it = this.items.find((p) => p.k === (k === 'f' ? 'bol' : 'eau')); if (!it) continue;
-      const cx = it.gx * GRID, cz = it.gz * GRID;
+    const k = (['f', 'w'] as const).filter((n) => lv[n] < SEEK && (n === 'f' ? this.bowlStock.f : this.bowlStock.w) > 0).sort((p, q) => lv[p] - lv[q])[0];
+    if (!k) return null;
+    for (const it of this.items) {
+      if (it.k !== 'frigo' || [...this.agents.values()].some((o) => o !== a && o.fridge === it.id)) continue;   // un chat à la fois
+      const cx = it.gx * GRID, cz = it.gz * GRID, front = (it.rot * Math.PI) / 2;
       let best: [number, number] | null = null, bd = 1e9;
-      for (const r of [0.34, 0.46, 0.58]) for (let i = 0; i < 16; i++) {
-        const an = (i / 16) * Math.PI * 2, x = cx + Math.sin(an) * r, z = cz + Math.cos(an) * r;
+      for (const r of [0.72, 0.84, 0.96]) for (let i = 0; i < 16; i++) {
+        const an = front + (i / 16) * Math.PI * 2, x = cx + Math.sin(an) * r, z = cz + Math.cos(an) * r;
         if (!this.free(x, z)) continue;
-        const d = Math.hypot(x - a.x, z - a.z); if (d < bd) { bd = d; best = [x, z]; }
+        const d = (1 - Math.cos(an - front)) * 10 + r; if (d < bd) { bd = d; best = [x, z]; }
       }
-      if (best) return { k, x: best[0], z: best[1], cx, cz, path: this.route(this.roomAt(a.x, a.z), this.roomAt(best[0], best[1])) };
+      if (best) return { k, x: best[0], z: best[1], cx, cz, fridge: it.id, path: this.route(this.roomAt(a.x, a.z), this.roomAt(best[0], best[1])) };
     }
     return null;
+  }
+  /** Devant le frigo : la porte s'ouvre, le bol sort et se pose devant lui, la porte se referme, il mange. */
+  private fetching(a: Agent, dt: number) {
+    const f = a.fetch!, it = this.items.find((p) => p.id === a.fridge);
+    if (!it || a === this.held) { this.endSnack(a); return; }
+    f.t += dt; a.walk = Math.max(0, a.walk - dt * 4); a.wait = 1;
+    const cx = it.gx * GRID, cz = it.gz * GRID, front = (it.rot * Math.PI) / 2;
+    let dy = Math.atan2(cx - a.x, cz - a.z) - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 7);
+    if (f.t > 0.8 && !a.snack) {
+      a.snack = snack(f.k); this.scene.add(a.snack); sfx('tap', { gain: 0.4 });
+      if (f.k === 'f') this.bowlStock.f--; else this.bowlStock.w--;
+      this.updateBowlFill(); this.o.onEat?.(a.id, f.k);
+    }
+    if (a.snack) {   // de l'étagère jusqu'au sol, juste devant ses pattes
+      const u = Math.min(1, (f.t - 0.8) / 0.8), e = u * u * (3 - 2 * u), y0 = f.k === 'f' ? 0.92 : 0.5;
+      const x0 = cx + Math.sin(front) * 0.3, z0 = cz + Math.cos(front) * 0.3, x1 = a.x + Math.sin(a.yaw) * 0.27, z1 = a.z + Math.cos(a.yaw) * 0.27;
+      a.snack.position.set(x0 + (x1 - x0) * e, y0 * (1 - e) + Math.sin(u * Math.PI) * 0.12, z0 + (z1 - z0) * e);
+    }
+    if (f.t > 1.9) { a.fetch = undefined; a.fridge = undefined; a.act = 'eat'; a.wait = 3.2 + Math.random(); }
+  }
+  private endSnack(a: Agent) {
+    a.fetch = undefined; a.fridge = undefined;
+    if (a.snack) { this.scene.remove(a.snack); a.snack = undefined; }
+  }
+  /** Les portes des frigos suivent les chats qui s'y servent. */
+  private fridgeDoors(dt: number) {
+    for (const p of this.items) {
+      if (p.k !== 'frigo') continue;
+      const g = this.fMap.get(p.id); if (!g) continue;
+      const open = [...this.agents.values()].some((a) => a.fridge === p.id && a.fetch && a.fetch.t > 0.25 && a.fetch.t < 1.55) ? 1 : 0;
+      const v = (g.userData.open ?? 0) as number, n = v + (open - v) * Math.min(1, dt * 8);
+      g.userData.open = n; setFridgeDoor(g, n);
+    }
   }
   private bubbleFor(a: Agent): THREE.Sprite {
     let b = this.bubbles.get(a.id);
@@ -1218,10 +1254,10 @@ export class Garden3D {
   }
   /** Nouvelle destination ; si elle est dans une autre pièce, le chat passe par les portes (via le salon). */
   private retarget(a: Agent, quiet = false) {
-    // faim ou soif : direction la gamelle
+    // faim ou soif : direction le frigo
     const nd = a === this.held ? null : this.pickNeed(a);
-    if (nd) { a.tx = nd.x; a.tz = nd.z; a.path = nd.path; a.need = nd.k; a.eatAt = [nd.cx, nd.cz]; a.best = 1e9; a.stuck = 0; a.side = Math.random() < 0.5 ? 1 : -1; if (!quiet) a.wait = 0; return; }
-    a.need = undefined;
+    if (nd) { a.tx = nd.x; a.tz = nd.z; a.path = nd.path; a.need = nd.k; a.fridge = nd.fridge; a.eatAt = [nd.cx, nd.cz]; a.best = 1e9; a.stuck = 0; a.side = Math.random() < 0.5 ? 1 : -1; if (!quiet) a.wait = 0; return; }
+    a.need = undefined; if (!a.fetch) a.fridge = undefined;
     // on préfère une destination atteignable en ligne droite (jusqu'à la porte si elle est dans une autre pièce)
     let x = 0, z = 0, path: [number, number][] = [];
     for (let i = 0; i < 10; i++) {
@@ -1335,12 +1371,9 @@ export class Garden3D {
         x.fillRect(36, 56, 56, 38);
         x.fillStyle = '#ffffff'; x.beginPath(); x.arc(64, 84, 15, Math.PI, 0); x.lineTo(79, 94); x.lineTo(49, 94); x.closePath(); x.fill();
         x.fillStyle = col; x.beginPath(); x.moveTo(54, 86); x.lineTo(55, 72); x.lineTo(61, 79); x.lineTo(67, 79); x.lineTo(73, 72); x.lineTo(74, 86); x.closePath(); x.fill();
-      } else if (k === 'bol') {     // croquettes dans un bol
-        for (const [px, py] of [[50, 56], [64, 50], [78, 56], [57, 62], [71, 62]]) { x.beginPath(); x.arc(px, py, 8, 0, Math.PI * 2); x.fill(); }
-        x.beginPath(); x.moveTo(28, 66); x.quadraticCurveTo(64, 72, 100, 66); x.lineTo(90, 90); x.quadraticCurveTo(64, 98, 38, 90); x.closePath(); x.fill();
-      } else {                      // goutte d'eau
-        x.beginPath(); x.moveTo(64, 26); x.bezierCurveTo(64, 26, 38, 60, 38, 76); x.arc(64, 76, 26, Math.PI, 0, true); x.bezierCurveTo(90, 60, 64, 26, 64, 26); x.fill();
-        x.fillStyle = 'rgba(255,255,255,.75)'; x.beginPath(); x.arc(55, 78, 6, 0, Math.PI * 2); x.fill();
+      } else {                      // frigo
+        x.beginPath(); x.roundRect(42, 28, 44, 72, 10); x.fill();
+        x.strokeStyle = '#ffffff'; x.lineWidth = 6; x.beginPath(); x.moveTo(42, 58); x.lineTo(86, 58); x.moveTo(52, 40); x.lineTo(52, 48); x.moveTo(52, 68); x.lineTo(52, 84); x.stroke();
       }
       t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.useTex[k] = t;
     }
@@ -1354,7 +1387,7 @@ export class Garden3D {
       if (!sp) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.useTexture(p.k), transparent: true, depthWrite: false })); sp.renderOrder = 6; sp.userData.use = p.id; this.useIcons.set(p.id, sp); this.scene.add(sp); }
       sp.visible = show;
       if (!show) continue;
-      const g = this.fMap.get(p.id), ph = (p.gx * 7 + p.gz * 3) % 6.28, big = p.k === 'maison' || p.k === 'radio';
+      const g = this.fMap.get(p.id), ph = (p.gx * 7 + p.gz * 3) % 6.28, big = true;
       const s = (big ? 0.3 : 0.24) * (1 + Math.sin(this.t * 3 + ph) * 0.04);
       sp.scale.set(s, s, 1);
       sp.position.set((g?.position.x ?? 0) + m.ox, m.top + (big ? 0.32 : 0.2) + Math.sin(this.t * 2 + ph) * 0.025, (g?.position.z ?? 0) + m.oz);
@@ -1377,11 +1410,13 @@ export class Garden3D {
     return best;
   }
   private update(dt: number) {
-    this.updateArrive(); this.updateVault(); this.updateUsable();
+    this.updateArrive(); this.updateVault(); this.updateUsable(); this.fridgeDoors(dt);
     const list = [...this.agents.values()];
     for (const a of list) {
       if (this.arrive?.a === a) continue;
-      if (a === this.held) { a.walk = Math.max(0, a.walk - dt * 6); continue; }
+      if (a === this.held) { this.endSnack(a); a.walk = Math.max(0, a.walk - dt * 6); continue; }
+      if (a.fetch) { this.fetching(a, dt); continue; }
+      if (a.snack && (a.wait <= 0 || a.act !== 'eat')) this.endSnack(a);
       if (a.wait > 0) {
         a.wait -= dt; a.walk = Math.max(0, a.walk - dt * 4);
         if (a.faceYaw !== undefined) { let dy = a.faceYaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 7); }
@@ -1393,11 +1428,8 @@ export class Garden3D {
         if (d < 0.1 && a.path.length) { a.path.shift(); a.best = 1e9; a.stuck = 0; }   // étape franchie (porte) : on continue
         else if (d < 0.1) {
           const k = a.need, stock = k === 'f' ? this.bowlStock.f : this.bowlStock.w;
-          if (k && stock > 0) {     // arrivé à la gamelle : il mange ou boit un moment
-            a.need = undefined; a.act = 'eat'; a.wait = 3.2 + Math.random();
-            if (a.eatAt) a.faceYaw = Math.atan2(a.eatAt[0] - a.x, a.eatAt[1] - a.z);
-            if (k === 'f') this.bowlStock.f--; else this.bowlStock.w--;
-            this.updateBowlFill(); this.o.onEat?.(a.id, k);
+          if (k && stock > 0 && a.fridge) {     // arrivé au frigo : il se sert
+            a.need = undefined; a.act = 'sit'; a.wait = 1; a.fetch = { t: 0, k };
           } else { this.idle(a); this.retarget(a, true); }
           a.walk = Math.max(0, a.walk - dt * 4);
         }
@@ -1416,7 +1448,7 @@ export class Garden3D {
           }
           // pas de progrès vers l'étape depuis un moment (coincé contre un meuble, un mur, un autre chat) : il renonce
           if (d < a.best - 0.04) { a.best = d; a.stuck = 0; } else a.stuck += dt;
-          if (!moved || a.stuck > 1.6) { if (a.need) a.noNeedUntil = this.t + 45; this.retarget(a, true); a.wait = 0.5 + Math.random() * 0.8; a.act = 'sit'; continue; }
+          if (!moved || a.stuck > 1.6) { if (a.need) { a.noNeedUntil = this.t + 45; a.fridge = undefined; } this.retarget(a, true); a.wait = 0.5 + Math.random() * 0.8; a.act = 'sit'; continue; }
           // il regarde là où il marche (et non l'objectif derrière l'obstacle)
           let dy = heading - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           a.yaw += dy * Math.min(1, dt * 7);
@@ -1459,6 +1491,10 @@ export class Garden3D {
       });
       const act: Act = a === this.held ? 'held' : a.wait > 0 ? a.act : '';
       animateCat(a.rig, this.t, a.walk, a.phase, a.seed, act, dt);
+      // il se dresse sur ses pattes arrière pour ouvrir la porte et sortir son bol
+      const f = a.fetch, reach = f ? Math.min(1, f.t / 0.35) * Math.max(0, Math.min(1, (1.7 - f.t) / 0.35)) : 0;
+      a.rig.group.rotation.order = 'YXZ';
+      if (reach) { a.rig.group.rotation.x = -0.65 * reach; a.rig.group.position.y += 0.08 * reach; }
       if (this.hang?.a === a) this.swingLimbs(a, dt);
       // « z » au-dessus d'un chat endormi
       const z = a.rig.pose.sleep > 0.7 && a.lift < 0.1, ph = (this.t * 0.35 + a.seed) % 1;
@@ -1560,7 +1596,7 @@ export class Garden3D {
       clearTimeout(this.holdTimer);
       this.holdTimer = window.setTimeout(() => this.grab(e.pointerId), 380);
     } else {
-      const it = this.nearBowl(e);   // les gamelles sont petites : on tolère un doigt à côté
+      const it = this.nearSmall(e);   // radio et maison : on tolère un doigt à côté
       if (it) this.pendBowl = this.useTarget(it, e);
     }
   }
@@ -1577,7 +1613,7 @@ export class Garden3D {
   }
   private cancelEdit() { if (this.editTap) { clearTimeout(this.holdTimer); this.editTap = null; } }
   private useTarget(it: Placed, e: PointerEvent) {
-    return { k: it.k === 'bol' ? 'f' as const : it.k === 'eau' ? 'w' as const : it.k === 'maison' ? 'v' as const : 'r' as const, room: this.roomAt(it.gx * GRID, it.gz * GRID), x: e.clientX, y: e.clientY, t: performance.now() };
+    return { k: it.k === 'frigo' ? 'f' as const : it.k === 'maison' ? 'v' as const : 'r' as const, room: this.roomAt(it.gx * GRID, it.gz * GRID), x: e.clientX, y: e.clientY, t: performance.now() };
   }
   /** Meuble utilisable touché directement, s'il n'y a pas de chat devant lui. */
   private pickUsable(e: PointerEvent): Placed | null {
@@ -1590,12 +1626,12 @@ export class Garden3D {
     while (n && !n.userData.fid) n = n.parent;
     return n ? this.items.find((p) => p.id === n!.userData.fid) ?? null : null;
   }
-  /** Gamelle dont le centre est à moins de 40 px du doigt (la plus proche). */
-  private nearBowl(e: PointerEvent): Placed | null {
+  /** Petit meuble utilisable dont le centre est à moins de 40 px du doigt (le plus proche). */
+  private nearSmall(e: PointerEvent): Placed | null {
     const r = this.renderer.domElement.getBoundingClientRect();
     let best: Placed | null = null, bd = 40;
     for (const it of this.items) {
-      if (it.k !== 'bol' && it.k !== 'eau' && it.k !== 'radio' && it.k !== 'maison') continue;
+      if (it.k !== 'radio' && it.k !== 'maison') continue;
       const v = new THREE.Vector3((it.gx + 0.5) * GRID, 0.06, (it.gz + 0.5) * GRID).project(this.camera);
       if (v.z > 1) continue;
       const d = Math.hypot(r.left + (v.x + 1) / 2 * r.width - e.clientX, r.top + (1 - v.y) / 2 * r.height - e.clientY);
@@ -1606,7 +1642,7 @@ export class Garden3D {
   private grab(pointerId: number) {
     const pd = this.pending;
     if (!pd || this.held) return;
-    this.heldFrom = this.roomAt(pd.a.x, pd.a.z); this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined; pd.a.need = undefined;
+    this.heldFrom = this.roomAt(pd.a.x, pd.a.z); this.held = pd.a; pd.a.walk = 0; pd.a.faceYaw = undefined; pd.a.need = undefined; this.endSnack(pd.a);
     const h0 = this.holdPoint({ clientX: pd.x, clientY: pd.y }) ?? new THREE.Vector3(pd.a.x, HOLD_Y, pd.a.z);
     this.hang = { a: pd.a, p: h0.clone(), prev: h0.clone(), vel: new THREE.Vector3(), th: 0, om: 0, ph: 0, op: 0, d: newDangle() };
     this.moveHeld(h0);
@@ -1673,7 +1709,7 @@ export class Garden3D {
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
     const pb = this.pendBowl; this.pendBowl = null;
-    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { swallowClick(); if (pb.k === 'r') { { const rid = this.radioOf(pb.room); if (rid) this.o.onRadio?.(rid); } } else if (pb.k === 'v') this.o.onVault?.(); else this.o.onBowl?.(pb.k); return; }
+    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { swallowClick(); if (pb.k === 'r') { { const rid = this.radioOf(pb.room); if (rid) this.o.onRadio?.(rid); } } else if (pb.k === 'v') this.o.onVault?.(); else this.o.onFridge?.(); return; }
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
       clearTimeout(this.holdTimer);

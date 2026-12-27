@@ -6,16 +6,15 @@ import { mix } from './color';
 /** Grille de placement : 20 cm. Les positions sont en cases de 20 cm (centre du meuble). */
 export const GRID = 0.2;
 
-export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe' | 'bol' | 'eau'
+export type Kind = 'fenetre' | 'canape' | 'table' | 'tapis' | 'arbre' | 'panier' | 'plante' | 'biblio' | 'lampe'
   | 'frigo' | 'evier' | 'cuisiniere' | 'tablerepas' | 'lit' | 'armoire' | 'chevet' | 'commode' | 'radio' | 'maison';
 export interface Placed { id: string; k: Kind; gx: number; gz: number; rot: 0 | 1 | 2 | 3 }
 
 /** Aménagement de départ (la pièce de base fait 5 m × 5 m = 25 × 25 cases). rot : quart de tour, 0 = face vers +Z. */
-/** Départ : une pièce presque vide, les deux gamelles, un panier et une plante. */
+/** Départ : une pièce presque vide, le frigo, un panier et une plante. */
 const LAYOUT: Omit<Placed, 'id'>[] = [
   { k: 'fenetre', gx: 11, gz: 0, rot: 0 },
-  { k: 'bol', gx: 22, gz: 8, rot: 0 },        // gamelle de croquettes
-  { k: 'eau', gx: 22, gz: 10, rot: 0 },       // gamelle d'eau
+  { k: 'frigo', gx: 18, gz: 3, rot: 0 },       // le frigo : les chats s'y servent
   { k: 'panier', gx: 5, gz: 5, rot: 0 },
   { k: 'plante', gx: 3, gz: 21, rot: 0 },
 ];
@@ -24,10 +23,10 @@ export const defaultLayout = (): Placed[] => LAYOUT.map((p, i) => ({ ...p, id: `
 /** Meubles proposés dans « Agencer » (la fenêtre reste fixée au mur). room : n'apparaît qu'une fois cette pièce débloquée. */
 export const CATALOG: { k: Kind; label: string; room?: 'cuisine' | 'chambre' }[] = [
   { k: 'canape', label: 'Canapé' }, { k: 'table', label: 'Table basse' }, { k: 'tapis', label: 'Tapis' }, { k: 'arbre', label: 'Arbre à chat' },
-  { k: 'panier', label: 'Panier' }, { k: 'plante', label: 'Plante' }, { k: 'biblio', label: 'Bibliothèque' }, { k: 'lampe', label: 'Lampadaire' }, { k: 'bol', label: 'Croquettes' }, { k: 'eau', label: 'Eau' },
+  { k: 'panier', label: 'Panier' }, { k: 'plante', label: 'Plante' }, { k: 'biblio', label: 'Bibliothèque' }, { k: 'lampe', label: 'Lampadaire' }, { k: 'frigo', label: 'Frigo' },
   { k: 'radio', label: 'Radio' },
   { k: 'maison', label: 'Maison à chats' },
-  { k: 'frigo', label: 'Frigo', room: 'cuisine' }, { k: 'evier', label: 'Évier', room: 'cuisine' }, { k: 'cuisiniere', label: 'Cuisinière', room: 'cuisine' }, { k: 'tablerepas', label: 'Table à manger', room: 'cuisine' },
+  { k: 'evier', label: 'Évier', room: 'cuisine' }, { k: 'cuisiniere', label: 'Cuisinière', room: 'cuisine' }, { k: 'tablerepas', label: 'Table à manger', room: 'cuisine' },
   { k: 'lit', label: 'Lit', room: 'chambre' }, { k: 'armoire', label: 'Armoire', room: 'chambre' }, { k: 'chevet', label: 'Table de nuit', room: 'chambre' }, { k: 'commode', label: 'Commode', room: 'chambre' },
 ];
 
@@ -42,8 +41,6 @@ export const SIZE: Record<Kind, { w: number; d: number; block: boolean }> = {
   plante: { w: 0.5, d: 0.5, block: true },
   biblio: { w: 1.2, d: 0.3, block: true },
   lampe: { w: 0.3, d: 0.3, block: true },
-  bol: { w: 0.32, d: 0.32, block: true },
-  eau: { w: 0.32, d: 0.32, block: true },
   frigo: { w: 0.7, d: 0.7, block: true },
   evier: { w: 1.2, d: 0.6, block: true },
   cuisiniere: { w: 0.7, d: 0.6, block: true },
@@ -118,13 +115,17 @@ function water() {
   const shine = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.68, 20, 1, 1.9, 1.1), new THREE.MeshBasicMaterial({ color: '#ffffff' })); shine.position.z = 0.01; m.add(shine);
   setLevel(m, 1); return m;
 }
-/** Montre le contenu d'une gamelle : ratio entre 0 (vide) et 1 (pleine). */
-export function setBowlFill(g: THREE.Object3D, ratio: number) {
-  const f = g.getObjectByName('fill'); if (!f) return;
-  f.visible = ratio > 0;
-  if (f instanceof THREE.InstancedMesh) f.count = Math.ceil(f.userData.total * ratio);
-  else setLevel(f, ratio);
+/** Le contenu du frigo suit les réserves (0 à 1) : sacs de croquettes et bouteilles d'eau. */
+export function setFridge(g: THREE.Object3D, food: number, water: number) {
+  for (const [name, r] of [['food', food], ['water', water]] as const) {
+    const n = Math.ceil(Math.max(0, Math.min(1, r)) * 4);
+    g.getObjectByName(name)?.children.forEach((c, i) => { c.visible = i < n; });
+  }
 }
+/** Porte du frigo : 0 fermée, 1 grande ouverte. */
+export function setFridgeDoor(g: THREE.Object3D, open: number) { const d = g.getObjectByName('door'); if (d) d.rotation.y = -1.9 * open; }
+/** Ce que le chat sort du frigo : son bol de croquettes ou son bol d'eau. */
+export function snack(k: 'f' | 'w') { const g = new THREE.Group(); g.add(bowl(k === 'f' ? '#ff8f7a' : '#6fb7e8'), k === 'f' ? kibbles() : water()); return g; }
 
 /** Modèle centré sur son emprise, posé sur Y = 0, face vers +Z. */
 export function buildFurniture(k: Kind): THREE.Group {
@@ -183,18 +184,25 @@ export function buildFurniture(k: Kind): THREE.Group {
       { const shade = puck(0.13, 0.24, 0.28, '#ffe3a1', 0, 1.36, 0); shade.name = 'shade'; const m = shade.material as THREE.MeshStandardMaterial; m.emissive.set('#ffb84d'); m.emissiveIntensity = 0.7;
         g.add(puck(0.14, 0.17, 0.05, '#a86a42', 0, 0, 0), cyl(0.024, 0.024, 1.36, '#a86a42', 12, 0, 0.71, 0), shade, ico(0.035, '#a86a42', 0, 1.67, 0)); }
       break;
-    case 'bol': // gamelle creuse : les croquettes (« fill ») disparaissent une à une
-      g.add(bowl('#ff8f7a'), kibbles());
+    case 'frigo': { // vraie armoire creuse : étagères garnies, porte qui s'ouvre (charnière à gauche)
+      const white = '#eef4f6', inside = '#dcecf2', door = new THREE.Group(), food = new THREE.Group(), drinks = new THREE.Group();
+      g.add(box(0.68, 1.8, 0.04, inside, 0, 0.9, -0.31), box(0.04, 1.8, 0.62, white, -0.32, 0.9, 0), box(0.04, 1.8, 0.62, white, 0.32, 0.9, 0),
+        box(0.68, 0.07, 0.64, white, 0, 1.765, 0), box(0.68, 0.12, 0.64, white, 0, 0.06, 0),
+        box(0.6, 0.025, 0.56, '#b9d5e0', 0, 0.48, -0.01), box(0.6, 0.025, 0.56, '#b9d5e0', 0, 0.9, -0.01), box(0.6, 0.025, 0.56, '#b9d5e0', 0, 1.34, -0.01),
+        box(0.2, 0.2, 0.18, '#f0c75e', -0.12, 1.45, 0), box(0.16, 0.16, 0.16, '#9fd39a', 0.14, 1.43, 0.04));
+      for (let i = 0; i < 4; i++) {
+        const x = -0.21 + i * 0.14;
+        const bag = new THREE.Group(); bag.add(box(0.11, 0.24, 0.13, '#c9824a', 0, 0.12, 0), box(0.075, 0.075, 0.01, '#fbe2bd', 0, 0.12, 0.07)); bag.position.set(x, 0.915, 0.08); food.add(bag);
+        const bottle = new THREE.Group(); bottle.add(cyl(0.05, 0.05, 0.22, '#7fc7e8', 14, 0, 0.11, 0), cyl(0.022, 0.03, 0.07, '#4a98d6', 10, 0, 0.255, 0)); bottle.position.set(x, 0.495, 0.08); drinks.add(bottle);
+      }
+      food.name = 'food'; drinks.name = 'water';
+      door.name = 'door'; door.position.set(-0.34, 0, 0.31);
+      door.add(box(0.68, 1.8, 0.05, white, 0.34, 0.9, 0.025), box(0.62, 0.012, 0.01, '#b9c6cc', 0.34, 1.22, 0.052),
+        box(0.04, 0.32, 0.05, '#9aa9b0', 0.6, 1.48, 0.07), box(0.04, 0.42, 0.05, '#9aa9b0', 0.6, 0.92, 0.07),
+        box(0.1, 0.1, 0.01, '#ff9fb0', 0.22, 1.5, 0.053), box(0.08, 0.08, 0.01, '#7fc7d9', 0.3, 0.8, 0.053), box(0.06, 0.06, 0.01, '#f0c75e', 0.18, 0.95, 0.053));
+      g.add(food, drinks, door);
       break;
-    case 'eau': // gamelle creuse : la surface de l'eau (« fill ») descend, toujours sous le rebord
-      g.add(bowl('#6fb7e8'), water());
-      break;
-    // ---------- cuisine ----------
-    case 'frigo':
-      g.add(box(0.68, 1.8, 0.66, '#eef4f6', 0, 0.9, 0), box(0.62, 0.012, 0.01, '#b9c6cc', 0, 1.22, 0.335),
-        box(0.04, 0.32, 0.05, '#9aa9b0', -0.24, 1.48, 0.35), box(0.04, 0.42, 0.05, '#9aa9b0', -0.24, 0.92, 0.35),
-        box(0.1, 0.1, 0.01, '#ff9fb0', 0.12, 1.5, 0.336), box(0.08, 0.08, 0.01, '#7fc7d9', 0.06, 0.8, 0.336), box(0.06, 0.06, 0.01, '#f0c75e', 0.18, 0.95, 0.336));
-      break;
+    }
     case 'evier':
       g.add(box(1.18, 0.82, 0.56, '#f2ece2', 0, 0.41, 0), box(1.22, 0.05, 0.6, '#9aa7ad', 0, 0.845, 0), box(0.46, 0.02, 0.34, '#c9d6dc', -0.2, 0.872, 0.03),
         box(0.012, 0.68, 0.01, '#d7cdbd', 0, 0.42, 0.281), box(0.05, 0.04, 0.03, '#b98a5a', -0.08, 0.6, 0.29), box(0.05, 0.04, 0.03, '#b98a5a', 0.08, 0.6, 0.29),
@@ -274,5 +282,5 @@ export function footprint(p: Placed) {
 export const SURF: Partial<Record<Kind, number>> = { table: 0.4, canape: 0.44, panier: 0.17, arbre: 1.38, biblio: 1.52, tablerepas: 0.75, lit: 0.49, commode: 0.84, frigo: 1.8, armoire: 1.93, evier: 0.87 };
 
 /** Prix (pièces) de chaque meuble. */
-export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 150, table: 75, tapis: 60, arbre: 200, panier: 60, plante: 40, biblio: 120, lampe: 50, bol: 30, eau: 30,
+export const PRICE: Record<Kind, number> = { fenetre: 0, canape: 150, table: 75, tapis: 60, arbre: 200, panier: 60, plante: 40, biblio: 120, lampe: 50, 
   frigo: 180, evier: 120, cuisiniere: 140, tablerepas: 110, lit: 220, armoire: 170, chevet: 40, commode: 100, radio: 90, maison: 400 };
