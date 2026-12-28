@@ -1133,9 +1133,9 @@ export class Garden3D {
       const c = document.createElement('canvas'); c.width = c.height = 96;
       const x = c.getContext('2d')!;
       x.fillStyle = '#ffffff'; x.strokeStyle = '#ff9a76'; x.lineWidth = 7; x.beginPath(); x.arc(48, 48, 41, 0, Math.PI * 2); x.fill(); x.stroke();
-      if (k === 'f') {   // gamelle de croquettes
-        x.fillStyle = '#8b5a3c'; for (const [px, py] of [[36, 40], [48, 36], [60, 40], [42, 46], [54, 46]]) { x.beginPath(); x.arc(px, py, 6, 0, Math.PI * 2); x.fill(); }
-        x.fillStyle = '#e8a0b0'; x.beginPath(); x.moveTo(20, 48); x.quadraticCurveTo(48, 54, 76, 48); x.lineTo(68, 68); x.quadraticCurveTo(48, 76, 28, 68); x.closePath(); x.fill();
+      if (k === 'f') {   // poisson
+        x.fillStyle = '#f08a3c'; x.beginPath(); x.moveTo(20, 48); x.quadraticCurveTo(36, 24, 58, 38); x.lineTo(76, 30); x.lineTo(76, 66); x.lineTo(58, 58); x.quadraticCurveTo(36, 72, 20, 48); x.fill();
+        x.fillStyle = '#ffffff'; x.beginPath(); x.arc(33, 45, 4.5, 0, Math.PI * 2); x.fill();
       } else {           // goutte d'eau
         x.fillStyle = '#5aa9bd'; x.beginPath(); x.moveTo(48, 18); x.bezierCurveTo(48, 18, 28, 44, 28, 58); x.arc(48, 58, 20, Math.PI, 0, true); x.bezierCurveTo(68, 44, 48, 18, 48, 18); x.fill();
         x.fillStyle = 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(41, 58, 5, 0, Math.PI * 2); x.fill();
@@ -1432,6 +1432,8 @@ export class Garden3D {
       }
       else {
         a.faceYaw = undefined;
+        // couché ou en plein bâillement : il se relève d'abord, sinon il glisserait sur le sol
+        if (a.rig.pose.sleep > 0.08 || (a.rig.wake ?? 0) > 0.4) { a.walk = 0; a.act = ''; continue; }
         const [gx, gz] = a.path[0] ?? [a.tx, a.tz];
         const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
         if (d < 0.1 && a.path.length) { a.path.shift(); a.best = 1e9; a.stuck = 0; }   // étape franchie (porte) : on continue

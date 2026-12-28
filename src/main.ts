@@ -67,6 +67,8 @@ const coatIcon = (k: Coat, _hex: string) => {
   }
   return `<svg viewBox="0 0 48 44" width="60" height="44"><g fill="currentColor">${back}${ears}${head}</g>${over}${face}</svg>`;
 };
+/** Rubrique Accessoires : une tête de chat coiffée d'un nœud. */
+const accIcon = '<svg viewBox="0 0 48 44" width="34" height="32"><g fill="currentColor"><path d="M10 22 L9 8 L21 16 Z M38 22 L39 8 L27 16 Z"/><circle cx="24" cy="28" r="13.5"/></g><g fill="#fff"><circle cx="19" cy="28" r="2.2"/><circle cx="29" cy="28" r="2.2"/></g><g fill="#ff5d5d" stroke="#3a2018" stroke-width="2.2" stroke-linejoin="round"><path d="M31 12 L21 5 Q19 12 21 19 Z M31 12 L41 5 Q43 12 41 19 Z"/><circle cx="31" cy="12" r="4"/></g></svg>';
 /** Silhouettes de profil pour le corps. */
 const bodyIcon = (k: Body) => {
   const P = { trapu: { rx: 11, ry: 8, lh: 4, lw: 3.4, hx: 33, hy: 13, hr: 6 }, moyen: { rx: 12, ry: 6.5, lh: 8, lw: 2.8, hx: 35, hy: 12, hr: 5.5 }, fin: { rx: 14, ry: 5, lh: 12, lw: 2.2, hx: 38, hy: 10, hr: 5 }, costaud: { rx: 14, ry: 9, lh: 6, lw: 4.4, hx: 37, hy: 11, hr: 7 } }[k];
@@ -908,14 +910,14 @@ function openDetail(id: string, backTo?: string) {
   if (!c) return;
   const m = $('#modal');
   m.innerHTML = `<div class="overlay"><div class="sheet detail">
-    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg"></span><img class="polaroid" src="${photoUrl(c)}" alt="" /><button class="delx" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
+    <div class="hero" style="--c:${mix(c.hex, '#fff7ec', 0.65)}"><span id="heroimg"></span><button class="snap" type="button" aria-label="Voir la photo"><img src="${photoUrl(c)}" alt="" /><i>${icon('Camera', 16, 2.4)}</i></button><button class="delx" id="del" aria-label="Supprimer ce chat">${trashIcon}</button></div>
     <div class="bigname"><input id="nm" maxlength="20" value="${esc(c.name)}" aria-label="Nom" /><button type="button" class="pen" id="pen" aria-label="Renommer">${icon('Pencil', 20)}</button></div>
     <div class="facts"><span class="fnum">n° ${pad(c.num)}</span><span><i style="background:${c.hex}"></i>${familyById(c.family).label}</span><span>${new Date(c.date).toLocaleDateString('fr-FR')}</span></div>
     <div class="needs">${(['f', 'w'] as NeedKind[]).map((k) => { const v = levelOf(meta, c, k), pc = Math.round(v * 100); return `<div class="nd ${k}${v < 0.15 ? ' low' : ''}" role="meter" aria-label="${k === 'f' ? 'Faim' : 'Soif'}" aria-valuenow="${pc}"><span class="nic">${NEED_ICON[k]}</span><span class="nv">${pc}<small>%</small></span><i><b style="width:${pc}%"></b></i></div>`; }).join('')}</div>
-    <div class="where"><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}" aria-label="Trouvé : ${p.label}">${p.icon}</button>`).join('')}</div></div>
-    <div class="acts"><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="main" id="perso" aria-label="Personnaliser">${icon('WandSparkles', 26)}</button></div>
+    <div class="where"><div class="wl">Trouvé où ?</div><div class="wopts">${PLACES.map((p) => `<button data-place="${p.id}" class="${c.place === p.id ? 'on' : ''}" aria-pressed="${c.place === p.id}" aria-label="Trouvé : ${p.label}">${p.icon}<span>${p.label}</span></button>`).join('')}</div></div>
+    <div class="acts"><button class="share" id="share" aria-label="Partager">${shareIcon}</button><button class="main" id="perso" aria-label="Personnaliser">${icon('Shirt', 26)}</button></div>
   </div></div>`;
-  m.querySelector<HTMLImageElement>('.polaroid')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
+  m.querySelector<HTMLButtonElement>('.snap')!.addEventListener('click', () => viewPhoto(photoUrl(c)));
   // le chat en vrai 3D : on le fait tourner au doigt ; image fixe si la 3D n'est pas disponible
   const hero = liveCat(c.hex, c.eyes, traitsOf(c));
   if (hero) $('#heroimg').appendChild(hero.el); else $('#heroimg').innerHTML = catImg(c.hex, c.eyes, 200, false, traitsOf(c));
@@ -1163,7 +1165,7 @@ const pendingCoins = (c: Cat) => coinState(c).n;
 const earnings = () => Object.fromEntries(outCats().map((c) => [c.id, pendingCoins(c)]));
 // ---------- faim et soif : le frigo ----------
 const NEED_ICON: Record<NeedKind, string> = {
-  f: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18l-2 7H5z"/><path d="M8 9l1-2M12 8V5M16 9l-1-2"/></svg>',
+  f: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12c2.5-4 5.5-6 9-6 3 0 5.5 2 7 4l2.5-2.5v9L19 14c-1.5 2-4 4-7 4-3.5 0-6.5-2-9-6z"/><path d="M8 11h.01"/><path d="M14 9.5c-1 1.6-1 3.4 0 5"/></svg>',
   w: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>',
 };
 /** Niveaux des chats et contenu du frigo, pour le salon 3D. */
@@ -1318,7 +1320,8 @@ function openPerso(id: string) {
   /** Une case : ton chat avec l'option essayée. */
   const tile = (attr: string, label: string, traits: Traits, badge = '') =>
     `<button class="pt" ${attr} aria-label="${label}">${laterImg(c.hex, c.eyes, false, traits, TILE)}${badge}</button>`;
-  const TABS: [PTab, string, string][] = [['acc', 'Accessoires', icon('Crown', 28, 2)], ['robe', 'Motif', icon('Palette', 28, 2)], ['poil', 'Poil', coatIcon('long', c.hex)], ['tete', 'Tête', faceIcon('ronde')], ['corps', 'Corps', bodyIcon('moyen')]];
+  const picto = (attr: string, label: string, svg: string) => `<button class="pt picto" ${attr} aria-label="${label}">${svg}<span>${label}</span></button>`;
+  const TABS: [PTab, string, string][] = [['acc', 'Accessoires', accIcon], ['robe', 'Motif', icon('Palette', 28, 2)], ['poil', 'Poil', coatIcon('long', c.hex)], ['tete', 'Tête', faceIcon('ronde')], ['corps', 'Corps', bodyIcon('moyen')]];
   // La fenêtre est construite une seule fois ; ensuite on ne retouche que ce qui change (sinon elle « saute » à chaque choix).
   m.innerHTML = `<div class="overlay"><div class="sheet perso">
     <div class="pstage"><span id="pimg">${stage()}</span><button class="pok" id="pdone" aria-label="Terminé">${icon('Check', 24, 3.4)}</button></div>
@@ -1349,9 +1352,9 @@ function openPerso(id: string) {
     if (pick === 'yeux') body = EYE_COLORS.map((v) => `<button class="sw" data-eye="${v}" style="background:${v}" aria-label="${v}"></button>`).join('');
     else if (pick !== null) body = SWATCHES.map((v) => `<button class="sw" data-sw="${v}" style="background:${v}" aria-label="${v}"></button>`).join('');
     else if (pTab === 'robe') body = PATTERNS.map((k) => tile(`data-pat="${k}"`, PATTERN_LABEL[k], { ...look(), pelage: shown(withPattern(k)) })).join('');
-    else if (pTab === 'poil') body = COATS.map(([v, l]) => tile(`data-coat="${v}"`, l, { ...look(), coat: v })).join('');
-    else if (pTab === 'tete') body = FACES.map(([v, l]) => tile(`data-face="${v}"`, l, { ...look(), face: v })).join('');
-    else if (pTab === 'corps') body = BODIES.map(([v, l]) => tile(`data-body="${v}"`, l, { ...look(), body: v })).join('');
+    else if (pTab === 'poil') body = COATS.map(([v, l]) => picto(`data-coat="${v}"`, l, coatIcon(v, c.hex))).join('');
+    else if (pTab === 'tete') body = FACES.map(([v, l]) => picto(`data-face="${v}"`, l, faceIcon(v))).join('');
+    else if (pTab === 'corps') body = BODIES.map(([v, l]) => picto(`data-body="${v}"`, l, bodyIcon(v))).join('');
     else body = ACCS.map((a) => tile(`data-acc="${a.id}"`, a.label, { ...look(), acc: [a.id] }, owned.has(a.id) ? '' : `<small>${a.price}${coinIcon}</small>`)).join('');
     grid.innerHTML = body; grid.scrollTop = 0;
   };

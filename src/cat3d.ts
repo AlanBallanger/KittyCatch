@@ -5,6 +5,8 @@ export interface CatRig {
   group: THREE.Group; body: THREE.Group; torso: THREE.Mesh; head: THREE.Group;
   legs: THREE.Group[]; tail: THREE.Group[]; eyes: THREE.Group[]; nape: THREE.Vector3;
   pose: Record<'sit' | 'wash' | 'stretch' | 'sleep' | 'look' | 'scruff' | 'eat' | 'reach', number>;
+  /** élan de chaque pose (mouvements souples), et temps restant du bâillement au réveil */
+  vel?: Partial<Record<keyof CatRig['pose'], number>>; wake?: number;
 }
 
 /** Petit chat debout façon dessin (grosse tête, petits bras et jambes). Avant du chat = +Z, sol = Y 0. */
@@ -23,6 +25,18 @@ export const ACCS: AccDef[] = [
   { id: 'couronne', label: 'Couronne', slot: 'tete', price: 150 },
   { id: 'noeud', label: 'Nœud papillon', slot: 'cou', price: 50 },
   { id: 'collier', label: 'Collier à clochette', slot: 'cou', price: 40 },
+  { id: 'fleur', label: 'Fleur', slot: 'tete', price: 30 },
+  { id: 'casquette', label: 'Casquette', slot: 'tete', price: 60 },
+  { id: 'beret', label: 'Béret', slot: 'tete', price: 60 },
+  { id: 'paille', label: 'Chapeau de paille', slot: 'tete', price: 80 },
+  { id: 'casque', label: 'Casque audio', slot: 'tete', price: 100 },
+  { id: 'hautforme', label: 'Haut-de-forme', slot: 'tete', price: 120 },
+  { id: 'sorcier', label: 'Chapeau de sorcier', slot: 'tete', price: 130 },
+  { id: 'coeurs', label: 'Lunettes cœur', slot: 'visage', price: 70 },
+  { id: 'moustache', label: 'Grosse moustache', slot: 'visage', price: 50 },
+  { id: 'bandana', label: 'Bandana', slot: 'cou', price: 40 },
+  { id: 'echarpe', label: 'Écharpe', slot: 'cou', price: 60 },
+  { id: 'cravate', label: 'Cravate', slot: 'cou', price: 50 },
 ];
 export const accOf = (id: string) => ACCS.find((a) => a.id === id);
 
@@ -249,6 +263,57 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
       acc(new THREE.CylinderGeometry(0.08, 0.072, 0.052, 24), '#ffc83d', g);
       for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; acc(new THREE.ConeGeometry(0.025, 0.06, 10), '#ffc83d', g).position.set(Math.sin(a) * 0.064, 0.052, Math.cos(a) * 0.064); }
       acc(new THREE.SphereGeometry(0.015, 10, 8), '#e8564f', g, 0).position.set(0, 0.002, 0.081);
+    } else if (id === 'fleur') {
+      const g = new THREE.Group(); g.position.set(0.13 * wide, top - 0.06, frontZ(0.13 * wide, top - 0.06) + 0.012); g.rotation.y = 0.55; g.rotation.x = -0.35; skull.add(g);
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; acc(new THREE.SphereGeometry(0.03, 14, 10).scale(1, 1, 0.45), '#ff8fb8', g).position.set(Math.cos(a) * 0.033, Math.sin(a) * 0.033, 0); }
+      acc(new THREE.SphereGeometry(0.022, 12, 10), '#ffd23d', g).position.z = 0.014;
+    } else if (id === 'casquette' || id === 'paille' || id === 'hautforme' || id === 'sorcier' || id === 'beret') {
+      const g = new THREE.Group(); g.position.set(0, top - 0.035, -0.01); g.rotation.x = -0.1; skull.add(g);
+      const dome = (r: number, col: string) => acc(new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), col, g);
+      if (id === 'casquette') {
+        dome(0.14, '#3f7fe0').scale.set(1, 0.62, 1);
+        const v = acc(new THREE.CylinderGeometry(0.095, 0.095, 0.014, 28), '#2f62b8', g); v.scale.set(1, 1, 0.9); v.position.set(0, 0.012, 0.13); v.rotation.x = 0.12;
+        acc(new THREE.SphereGeometry(0.016, 10, 8), '#2f62b8', g).position.y = 0.09;
+      } else if (id === 'paille') {
+        acc(new THREE.CylinderGeometry(0.21, 0.22, 0.016, 36), '#f0cd7a', g).position.y = 0.005;
+        dome(0.115, '#f0cd7a').scale.set(1, 0.85, 1);
+        const band = acc(new THREE.CylinderGeometry(0.117, 0.118, 0.028, 32, 1, true), '#e8564f', g, 0); band.position.y = 0.024;
+      } else if (id === 'hautforme') {
+        acc(new THREE.CylinderGeometry(0.15, 0.15, 0.016, 32), '#3b3040', g).position.y = 0.008;
+        acc(new THREE.CylinderGeometry(0.095, 0.088, 0.17, 28), '#3b3040', g).position.y = 0.098;
+        acc(new THREE.CylinderGeometry(0.092, 0.092, 0.035, 28, 1, true), '#e8564f', g, 0).position.y = 0.035;
+      } else if (id === 'sorcier') {
+        acc(new THREE.CylinderGeometry(0.19, 0.195, 0.016, 32), '#7a55c7', g).position.y = 0.006;
+        const c1 = acc(new THREE.ConeGeometry(0.115, 0.24, 28), '#7a55c7', g); c1.position.set(0, 0.128, -0.008); c1.rotation.x = -0.08;
+        const st = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + (i / 10) * Math.PI * 2, r = i % 2 ? 0.013 : 0.032; if (i) st.lineTo(Math.cos(a) * r, Math.sin(a) * r); else st.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+        const star = new THREE.Mesh(new THREE.ShapeGeometry(st), new THREE.MeshBasicMaterial({ color: '#ffd23d' })); star.position.set(0, 0.085, 0.088); star.rotation.x = -0.4; star.userData.decal = true; g.add(star);
+      } else {
+        g.position.x = -0.025; g.rotation.z = 0.2;
+        acc(new THREE.SphereGeometry(0.155, 28, 16), '#d8485a', g).scale.set(1, 0.36, 1); g.children[0].position.y = 0.028;
+        acc(new THREE.CylinderGeometry(0.008, 0.011, 0.04, 8), '#d8485a', g).position.y = 0.093;
+      }
+    } else if (id === 'casque') {
+      const x = 0.25 * wide, y = HY(0.64);
+      const arc = acc(new THREE.TorusGeometry(x, 0.018, 10, 40, Math.PI), '#4a4352'); arc.position.set(0, y, -0.02); arc.scale.y = (top + 0.02 - y) / x;
+      for (const s of [-1, 1]) { const cup = acc(new THREE.CylinderGeometry(0.062, 0.062, 0.045, 24), '#ff8fb8'); cup.rotation.z = Math.PI / 2; cup.position.set(s * x, y, -0.02); }
+    } else if (id === 'coeurs') {
+      const h = new THREE.Shape(), k = 0.052 * eye.s; h.moveTo(0, -k); h.bezierCurveTo(-k * 1.5, 0, -k * 0.9, k * 1.2, 0, k * 0.45); h.bezierCurveTo(k * 0.9, k * 1.2, k * 1.5, 0, 0, -k);
+      const zz = frontZ(eyeX, eyeY) + 0.022, turn = Math.asin(Math.min(0.9, eyeX / (0.245 * wide)));
+      for (const s of [-1, 1]) {
+        const g = new THREE.Group(); g.position.set(s * eyeX, eyeY, zz); g.rotation.y = s * turn * 0.8; skull.add(g);
+        const rim = new THREE.Mesh(new THREE.ShapeGeometry(h), new THREE.MeshBasicMaterial({ color: '#e8456a' })); rim.scale.setScalar(1.12); g.add(rim);
+        const lens = new THREE.Mesh(new THREE.ShapeGeometry(h), new THREE.MeshBasicMaterial({ color: '#ff9fbc' })); lens.scale.setScalar(0.78); lens.position.z = 0.003; lens.userData.decal = true; g.add(lens);
+      }
+      const br = acc(new THREE.CylinderGeometry(0.006, 0.006, Math.max(0.02, eyeX * 2 - k * 1.6), 8), '#e8456a', skull, 0); br.rotation.z = Math.PI / 2; br.position.set(0, eyeY + 0.012, frontZ(0, eyeY) + 0.018);
+    } else if (id === 'moustache') {
+      const y = HY(F.nose) - 0.018, z = frontZ(0, y) + 0.016;
+      for (const s of [-1, 1]) { const m = acc(new THREE.SphereGeometry(0.038, 16, 10).scale(1.25, 0.55, 0.45), '#5a3a2a'); m.position.set(s * 0.04, y, z - 0.004); m.rotation.z = -s * 0.3; m.rotation.y = s * 0.2; }
+    } else if (id === 'bandana' || id === 'echarpe' || id === 'cravate') {
+      const col = id === 'bandana' ? '#e8564f' : id === 'echarpe' ? '#4fae8f' : '#3b5bdb', ny = NECK + 0.012, R = 0.163 * bw, fz = R * 0.9 + 0.02;
+      const ring = acc(new THREE.TorusGeometry(R, id === 'echarpe' ? 0.034 : 0.014, 12, 40), col); ring.rotation.x = Math.PI / 2; ring.scale.set(1, 0.9, 1); ring.position.y = ny;
+      if (id === 'bandana') { const t = acc(new THREE.ConeGeometry(0.085, 0.11, 3), col); t.rotation.x = Math.PI; t.scale.z = 0.3; t.position.set(0, ny - 0.058, fz + 0.012); }
+      else if (id === 'echarpe') { const t = acc(new THREE.BoxGeometry(0.062, 0.13, 0.03), col); t.position.set(0.07, ny - 0.075, fz + 0.012); t.rotation.z = 0.12; acc(new THREE.BoxGeometry(0.064, 0.022, 0.032), '#fff1e0', skull, 0).position.set(0.077, ny - 0.127, fz + 0.014); }
+      else { acc(new THREE.SphereGeometry(0.02, 12, 10), col).position.set(0, ny - 0.012, fz); const t = acc(new THREE.ConeGeometry(0.038, 0.13, 4), col); t.scale.z = 0.35; t.position.set(0, ny - 0.085, fz + 0.01); }
     } else if (id === 'noeud' || id === 'collier') {
       const col = id === 'collier' ? '#e8564f' : '#3b5bdb', ny = NECK + 0.012, R = 0.163 * bw;
       const ring = acc(new THREE.TorusGeometry(R, 0.017, 10, 40), col); ring.rotation.x = Math.PI / 2; ring.scale.set(1, 0.9, 1); ring.position.y = ny;
@@ -332,53 +397,84 @@ function aim(l: THREE.Group, x: number, y: number, z: number, k: number, stretch
  * dt : durée de l'image, pour fondre d'une pose à l'autre. Bras = 0 et 2, jambes = 1 et 3.
  */
 export function animateCat(r: CatRig, t: number, walk: number, phase: number, seed = 0, act: Act = '', dt = 0.016): void {
-  const P = r.pose, k = 1 - Math.exp(-dt * 6);
+  const P = r.pose, V = (r.vel ??= {});
   const target = { sit: act === 'sit' || act === 'wash' || act === 'look' ? 1 : 0, wash: act === 'wash' ? 1 : 0, stretch: act === 'stretch' ? 1 : 0, sleep: act === 'sleep' ? 1 : 0, look: act === 'look' ? 1 : 0, scruff: act === 'held' ? 1 : 0, eat: act === 'eat' ? 1 : 0, reach: act === 'reach' ? 1 : 0 };
-  (Object.keys(target) as (keyof typeof target)[]).forEach((n) => { P[n] += (target[n] - P[n]) * k; });
-  const w = walk * (1 - P.scruff) * (1 - P.sit) * (1 - P.sleep) * (1 - P.eat);
-  const sit = P.sit * (1 - P.sleep) * (1 - P.stretch) * (1 - P.scruff), eat = P.eat;
+  (Object.keys(target) as (keyof typeof target)[]).forEach((n) => {
+    if (dt > 0.25) { P[n] = target[n]; V[n] = 0; return; }   // portrait : la pose est immédiate
+    if (n === 'sleep') {   // se coucher et se relever se font à vitesse régulière, en étapes (voir plus bas)
+      const was = P[n]; P[n] = target[n] > was ? Math.min(1, was + dt / 2.2) : Math.max(0, was - dt / (act === 'held' ? 0.25 : 1.3));
+      if (was >= 0.6 && P[n] < 0.6 && act !== 'held') r.wake = 2.1;
+      return;
+    }
+    // un ressort : le geste démarre doucement, dépasse un peu et se pose
+    let x = P[n], v = V[n] ?? 0;
+    for (let i = 0, h = dt / 3; i < 3; i++) { v += ((target[n] - x) * 52 - v * 10.5) * h; x += v * h; }
+    P[n] = x; V[n] = v;
+  });
+  if (r.wake) r.wake = Math.max(0, r.wake - dt);
+  const step = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
+  // coucher : 1. il s'assoit  2. il se laisse aller sur le côté  3. il se roule en boule
+  const q = P.sleep, down1 = step(0, 0.4, q), roll = step(0.3, 0.78, q), curl = step(0.62, 1, q);
+  // réveil : il bâille et s'étire en levant les bras
+  const yawn = act === '' || act === 'sit' || act === 'look' ? (r.wake ? Math.sin(Math.PI * THREE.MathUtils.clamp((1.7 - r.wake) / 1.7, 0, 1)) : 0) : 0;
+  const w = walk * (1 - P.scruff) * Math.max(0, 1 - P.sit) * (1 - down1) * Math.max(0, 1 - P.eat);
+  const sit = Math.max(P.sit * (1 - P.stretch) * (1 - P.scruff), down1 * (1 - P.scruff)), eat = P.eat;
+  // suite du mouvement : le corps se tasse en arrivant, la tête et les bras suivent avec un temps de retard
+  const push = THREE.MathUtils.clamp(V.sit ?? 0, -4, 4), squash = Math.abs(push) * 0.022;
+  r.body.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
 
-  const breathe = 1 + Math.sin(t * (2.1 - P.sleep * 0.8) + seed) * (0.015 + 0.03 * P.sleep) * (1 - w * 0.6);
+  const breathe = 1 + Math.sin(t * (2.1 - q * 0.9) + seed) * (0.015 + 0.045 * curl) * (1 - w * 0.6);
   const sx = r.torso.userData.sx ?? 1; r.torso.scale.x = sx * breathe; r.torso.scale.z = sx * breathe;
 
   // couché sur le côté pour dormir : tout le chat bascule
   const root = r.group.children[0];
-  root.rotation.z = -1.42 * P.sleep; root.position.set(-0.31 * P.sleep, 0.17 * P.sleep, 0);
+  root.rotation.z = -1.42 * roll; root.position.set(-0.31 * roll, 0.17 * roll + Math.sin(Math.PI * roll) * 0.04, 0);
 
   // le corps : se balance en marchant, s'assoit, se penche sur son bol (autour des hanches)
-  const lean = 0.95 * eat + 0.08 * P.reach - 0.14 * P.stretch - 0.06 * sit, HIP = 0.17;
-  const down = 0.125 * sit + 0.1 * eat;
-  r.body.rotation.set(lean, 0, Math.sin(phase) * 0.065 * w);
+  const lean = 0.95 * eat + 0.08 * P.reach - 0.14 * P.stretch - 0.06 * sit + 0.34 * curl - 0.12 * yawn, HIP = 0.17;
+  const down = 0.125 * sit * (1 - 0.5 * roll) + 0.1 * eat;
+  const idle = (1 - w) * (1 - roll) * (1 - eat) * (1 - P.scruff);   // debout ou assis, il ne reste jamais figé
+  r.body.rotation.set(lean, Math.sin(t * 0.43 + seed) * 0.07 * idle, Math.sin(phase) * 0.065 * w + Math.sin(t * 0.9 + seed * 2) * 0.03 * idle);
   r.body.position.set(0, HIP - HIP * Math.cos(lean) + Math.abs(Math.sin(phase)) * 0.022 * w - down, -HIP * Math.sin(lean));
 
   const hy = r.head.userData.hy ?? 0.4;
   r.head.position.y = hy - 0.012 * eat * Math.abs(Math.sin(t * 7));
-  r.head.rotation.x = (0.22 + Math.sin(t * 10) * 0.08) * P.wash + 0.12 * P.scruff - (0.45 - Math.sin(t * 7) * 0.08) * eat - 0.12 * P.stretch + 0.1 * P.reach;
-  r.head.rotation.y = Math.sin(t * 1.1 + seed) * 0.6 * P.look;
-  r.head.rotation.z = -Math.sin(phase) * 0.05 * w + Math.sin(t * 0.7 + seed) * 0.06 * sit + 0.16 * P.sleep + 0.1 * P.wash;
+  r.head.rotation.x = (0.22 + Math.sin(t * 10) * 0.08) * P.wash + 0.12 * P.scruff - (0.45 - Math.sin(t * 7) * 0.08) * eat - 0.12 * P.stretch + 0.1 * P.reach
+    + 0.32 * curl - 0.32 * yawn - push * 0.05 + Math.sin(down1 * Math.PI) * 0.16 * (1 - roll) + Math.sin(phase * 2 - 0.9) * 0.035 * w;
+  r.head.rotation.y = Math.sin(t * 1.1 + seed) * 0.6 * P.look + Math.sin(t * 0.37 + seed * 3) * 0.22 * idle * (1 - P.look);
+  r.head.rotation.z = -Math.sin(phase - 0.5) * 0.06 * w + Math.sin(t * 0.7 + seed) * 0.07 * idle + 0.22 * curl + 0.1 * P.wash;
 
   r.legs.forEach((l, i) => {
     const arm = i === 0 || i === 2, s = l.userData.s as number, paw = l.userData.paw as THREE.Group;
     const u = phase + (s > 0 ? 0 : Math.PI);   // jambes en alternance, les bras à l'opposé
     l.rotation.set(0, 0, 0); l.scale.setScalar(1); paw.rotation.set(0, 0, 0);
     if (arm) {
-      l.rotation.x = Math.sin(u) * 0.55 * w - 0.35 * sit - 0.1 * P.sleep;
+      l.rotation.x = Math.sin(u) * 0.55 * w - 0.35 * sit + push * 0.14 + Math.sin(t * 1.3 + seed + s) * 0.05 * idle;
+      l.rotation.z = s * 0.45 * Math.sin(Math.PI * step(0.25, 0.7, q));   // il écarte les bras en se couchant
       aim(l, s * 0.12, -0.9, -0.5 + 1.0 * (1 - eat), eat, 1.12);        // mains posées devant le bol
       aim(l, s * 0.6, 1, 0.15, P.stretch, 1.25);                         // bras levés : il s'étire
       aim(l, s * 0.1, 0.25, 1, P.reach, 1.35);                           // il attrape la porte du frigo
+      aim(l, s * 0.55, 1, 0.25, yawn, 1.3);                             // bâillement du réveil
+      // endormi : les deux mains glissent sous la joue (le bras du dessous plus haut)
+      aim(l, s > 0 ? 0.25 : 0.55, s > 0 ? 0.72 : 0.5, 0.75, curl, s > 0 ? 1.35 : 1.2);
       if (i === 0) aim(l, 0.34, 0.3 + Math.sin(t * 10) * 0.05, 0.9, P.wash, 1.55);   // toilette : la patte devant le museau
     } else {
       const sitK = sit, air = Math.max(0, Math.cos(u));
-      l.rotation.x = -Math.sin(u) * 0.42 * w * (1 - sitK) - 1.5 * sitK + 1.45 * eat - 0.5 * P.sleep * (s > 0 ? 1 : 0.5);
-      l.rotation.y = s * 0.28 * sitK;
+      // endormi : les genoux remontent, l'un un peu plus que l'autre ; une petite ruade de temps en temps (il rêve)
+      const dream = curl * (s < 0 ? Math.max(0, Math.sin(t * 0.5 + seed)) ** 12 * Math.sin(t * 16) * 0.18 : 0);
+      l.rotation.x = -Math.sin(u) * 0.42 * w * (1 - sitK) - 1.5 * sitK + 1.45 * eat + (s > 0 ? -0.35 : 0.15) * curl + dream;
+      l.rotation.y = s * 0.28 * sitK * (1 - curl);
       l.position.y = (l.userData.y as number) + air * 0.045 * w - (l.userData.y - 0.062) * sitK - (l.userData.y - 0.1) * eat * 0.9;
     }
   });
-  r.tail.forEach((s, i) => { s.rotation.z = Math.sin(t * 2.3 + seed + i * 0.6) * (0.13 + 0.12 * (1 - w)) * (1 - 0.6 * P.sleep) * (1 - P.scruff); });
+  r.tail.forEach((s, i) => {
+    s.rotation.x = (s.userData.x ??= s.rotation.x) + (i ? 0.32 * curl : 0);   // endormi, la queue s'enroule
+    s.rotation.z = Math.sin(t * 2.3 + seed + i * 0.6) * (0.13 + 0.12 * (1 - w)) * (1 - 0.85 * roll) * (1 - P.scruff);
+  });
 
   const c = (t * 0.6 + seed) % 5;
   let lid = c > 4.82 ? Math.max(0.1, Math.abs((c - 4.91) / 0.09)) : 1;
-  lid = Math.min(lid, 1 - 0.9 * P.sleep, 1 - 0.8 * P.stretch);
+  lid = Math.min(lid, 1 - 0.9 * step(0.35, 0.85, q), 1 - 0.8 * P.stretch, 1 - 0.85 * yawn);
   r.eyes.forEach((e) => { e.scale.y = Math.max(0.1, lid) * (e.userData.s ?? 1); });
 }
 
