@@ -209,11 +209,11 @@ export function buildFurniture(k: Kind): THREE.Group {
     case 'arbre':
       g.add(box(0.6, 0.09, 0.6, '#e6cfa6', 0, 0.045, 0), cyl(0.065, 0.065, 1.25, '#e8c892', 16, 0, 0.7, 0),
         puck(0.27, 0.27, 0.06, '#7cc0f0', 0, 0.47, 0), puck(0.23, 0.23, 0.06, '#7cc0f0', 0, 0.92, 0), puck(0.21, 0.19, 0.07, '#ff8f7a', 0, 1.29, 0), ring(0.19, 0.05, '#ff8f7a', 0, 1.36, 0),
-        cyl(0.008, 0.008, 0.2, '#8a5a3a', 6, 0.2, 0.37, 0.14), ico(0.065, '#ffd666', 0.2, 0.25, 0.14), face(0.2, 0.26, 0.208, 0.75),
+        cyl(0.008, 0.008, 0.2, '#8a5a3a', 6, 0.2, 0.37, 0.14), ico(0.065, '#ffd666', 0.2, 0.25, 0.14),
         ico(0.09, '#8fd87a', -0.17, 1.4, 0.05, 1, 0.55, 0.7), ico(0.075, '#a8e68f', -0.24, 1.43, -0.03, 0.8, 0.5, 1), flower('#ff9ec0', 0.16, 1.34, 0.17, 0.9));
       break;
     case 'panier':
-      g.add(puck(0.34, 0.3, 0.09, '#e3a866', 0, 0, 0), ring(0.27, 0.08, '#f2c283', 0, 0.13, 0), puck(0.25, 0.25, 0.09, '#ffb3cc', 0, 0.075, 0), flower('#ffffff', 0, 0.15, 0.352, 1.2), face(0, 0.06, 0.345, 0.8));
+      g.add(puck(0.34, 0.3, 0.09, '#e3a866', 0, 0, 0), ring(0.27, 0.08, '#f2c283', 0, 0.13, 0), puck(0.25, 0.25, 0.09, '#ffb3cc', 0, 0.075, 0), flower('#ffffff', 0, 0.15, 0.352, 1.2));
       break;
     case 'plante': // pot souriant et feuillage rond
       g.add(puck(0.2, 0.16, 0.3, '#ffb08a', 0, 0, 0), puck(0.23, 0.23, 0.07, '#ffc7a6', 0, 0.27, 0), face(0, 0.17, 0.2, 1.6),
@@ -229,7 +229,7 @@ export function buildFurniture(k: Kind): THREE.Group {
     }
     case 'lampe':
       { const shade = puck(0.13, 0.24, 0.28, '#ffe3a1', 0, 1.36, 0); shade.name = 'shade'; const m = shade.material as THREE.MeshToonMaterial; m.emissive.set('#ffb84d'); m.emissiveIntensity = 0.7;
-        g.add(puck(0.14, 0.17, 0.05, '#c98a58', 0, 0, 0), cyl(0.024, 0.024, 1.36, '#c98a58', 12, 0, 0.71, 0), shade, ico(0.035, '#ff9ec0', 0, 1.67, 0), face(0, 1.47, 0.205, 1.4)); }
+        g.add(puck(0.14, 0.17, 0.05, '#c98a58', 0, 0, 0), cyl(0.024, 0.024, 1.36, '#c98a58', 12, 0, 0.71, 0), shade, ico(0.035, '#ff9ec0', 0, 1.67, 0)); }
       break;
     case 'frigo': { // petit frigo des années 50 : dos arrondi, pastel, grande poignée chromée, petits pieds ; porte qui s'ouvre
       const paint = '#a8ddcf', inside = '#f4efe2', chrome = '#d5dbe0', door = new THREE.Group(), food = new THREE.Group(), drinks = new THREE.Group();
@@ -250,7 +250,7 @@ export function buildFurniture(k: Kind): THREE.Group {
         round(0.04, 0.3, 0.05, 0.019, chrome, 0.475, 0.76, 0.112), box(0.03, 0.03, 0.04, chrome, 0.475, 0.89, 0.09), box(0.03, 0.03, 0.04, chrome, 0.475, 0.63, 0.09),   // poignée
         round(0.17, 0.045, 0.016, 0.008, chrome, 0.28, 1.04, 0.092), box(0.56, 0.014, 0.008, chrome, 0.28, 0.4, 0.093),                                        // plaque et jonc
         box(0.075, 0.075, 0.008, '#ff9fb0', 0.17, 0.82, 0.094), box(0.055, 0.055, 0.008, '#f0c75e', 0.27, 0.66, 0.094));                                     // aimants
-      door.add(face(0.2, 0.55, 0.096, 1.5), flower('#ffffff', 0.38, 1.0, 0.098, 1));
+      door.add(flower('#ffffff', 0.38, 1.0, 0.098, 1));
       g.add(food, drinks, door);
       break;
     }
@@ -286,7 +286,7 @@ export function buildFurniture(k: Kind): THREE.Group {
     case 'lit':
       g.add(box(1.4, 0.26, 2.0, '#b98a5a', 0, 0.13, 0), box(1.32, 0.16, 1.9, '#fbf6ee', 0, 0.34, 0.02), box(1.36, 0.08, 1.3, '#9fb8e8', 0, 0.44, 0.33),
         box(1.36, 0.06, 0.25, '#c4d4f3', 0, 0.45, -0.24), box(1.4, 0.9, 0.08, '#a87b4d', 0, 0.45, -0.96),
-        box(0.5, 0.1, 0.3, '#ffffff', -0.33, 0.47, -0.72), box(0.5, 0.1, 0.3, '#ffffff', 0.33, 0.47, -0.72), box(0.18, 0.06, 0.18, '#ff9fb0', 0.4, 0.51, 0.65), flower('#ffffff', -0.35, 0.49, 0.25, 2, true), flower('#ffffff', 0.15, 0.49, 0.6, 1.6, true), face(0, 0.72, -0.915, 1.6));
+        box(0.5, 0.1, 0.3, '#ffffff', -0.33, 0.47, -0.72), box(0.5, 0.1, 0.3, '#ffffff', 0.33, 0.47, -0.72), box(0.18, 0.06, 0.18, '#ff9fb0', 0.4, 0.51, 0.65), flower('#ffffff', -0.35, 0.49, 0.25, 2, true), flower('#ffffff', 0.15, 0.49, 0.6, 1.6, true));
       break;
     case 'armoire':
       g.add(box(1.0, 1.85, 0.53, '#c9a57a', 0, 0.95, 0), box(1.04, 0.06, 0.57, '#b38a5c', 0, 1.9, 0), box(0.012, 1.7, 0.01, '#9c7146', 0, 0.98, 0.266),
@@ -310,13 +310,13 @@ export function buildFurniture(k: Kind): THREE.Group {
       const spk = cyl(0.055, 0.055, 0.012, '#4a3a3a', 14, -0.1, 0.15, 0.104); spk.rotation.x = Math.PI / 2;
       const knob = cyl(0.025, 0.025, 0.02, '#7a4a3a', 10, 0.1, 0.07, 0.106); knob.rotation.x = Math.PI / 2;
       const ant = cyl(0.004, 0.004, 0.3, '#8a8a8a', 4, -0.14, 0.4, -0.06); ant.rotation.z = 0.35;
-      g.add(box(0.38, 0.24, 0.2, '#e9a86a', 0, 0.14, 0), box(0.4, 0.03, 0.22, '#c9824a', 0, 0.27, 0), box(0.14, 0.09, 0.012, '#fff3d6', 0.09, 0.17, 0.103), spk, knob, ant, face(0.09, 0.175, 0.112, 0.75), flower('#ff9ec0', 0.15, 0.3, 0.02, 0.8, true));
+      g.add(box(0.38, 0.24, 0.2, '#e9a86a', 0, 0.14, 0), box(0.4, 0.03, 0.22, '#c9824a', 0, 0.27, 0), box(0.14, 0.09, 0.012, '#fff3d6', 0.09, 0.17, 0.103), spk, knob, ant, flower('#ff9ec0', 0.15, 0.3, 0.02, 0.8, true));
       break;
     }
     case 'commode':
       g.add(box(1.0, 0.78, 0.43, '#e9d5b5', 0, 0.41, 0), box(1.04, 0.04, 0.47, '#c99a62', 0, 0.82, 0));
       [0.2, 0.43, 0.66].forEach((y) => g.add(box(0.92, 0.012, 0.01, '#c9b08c', 0, y + 0.1, 0.216), box(0.1, 0.03, 0.03, '#a87b4d', 0, y, 0.23)));
-      g.add(cyl(0.07, 0.06, 0.14, '#7fc7d9', 8, -0.3, 0.91, 0), ico(0.07, '#f0c75e', -0.3, 1.02, 0), face(-0.3, 0.92, 0.072, 0.7), flower('#ff9ec0', 0.28, 0.845, 0, 1.2, true));
+      g.add(cyl(0.07, 0.06, 0.14, '#7fc7d9', 8, -0.3, 0.91, 0), ico(0.07, '#f0c75e', -0.3, 1.02, 0), flower('#ff9ec0', 0.28, 0.845, 0, 1.2, true));
       break;
   }
   return outline(g);
