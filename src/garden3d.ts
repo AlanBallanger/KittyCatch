@@ -5,7 +5,7 @@ import { buildCat, animateCat, dangleCat, newDangle, type CatRig, type Act, type
 import { meow, sfx, unlockAudio } from './meow';
 import { ambience, clockText, isNight } from './daycycle';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { GRID, buildFurniture, setFridge, setFridgeDoor, snack, footprint, SURF, type Placed, type Kind } from './furniture';
+import { GRID, LINE, buildFurniture, setFridge, setFridgeDoor, snack, footprint, SURF, type Placed, type Kind } from './furniture';
 import type { Cat } from './store';
 import { LOW, SEEK } from './needs';
 import { BASE_SIZE, LIM, key, parse, edge, edgeCells, doorZone, SIDES, PAINTS, type House, type RoomId } from './rooms';
@@ -735,7 +735,7 @@ export class Garden3D {
   private sun!: THREE.DirectionalLight;
   private ambT = 99;
   private applyAmbience() {
-    const a = ambience(), c = new THREE.Color();
+    const a = ambience(), c = new THREE.Color(), dusk = new THREE.Color().setRGB(1 - 0.8 * a.night, 1 - 0.82 * a.night, 1 - 0.7 * a.night);
     this.hemi.color.setRGB(a.hemi[0], a.hemi[1], a.hemi[2], THREE.SRGBColorSpace); this.hemi.intensity = a.hemiI;
     this.sun.color.setRGB(a.sun[0], a.sun[1], a.sun[2], THREE.SRGBColorSpace); this.sun.intensity = a.sunI;
     this.o.container.style.background = `rgb(${a.sky.map((v) => Math.round(v * 255)).join(',')})`;
@@ -744,6 +744,8 @@ export class Garden3D {
       const m = o as THREE.Mesh;
       if (this.glowMeshes.includes(m)) return;   // meuble sélectionné : il garde sa lueur verte
       if (m.name === 'glass') { const mt = m.material as THREE.MeshStandardMaterial; mt.color.copy(c); mt.emissive.copy(c); mt.emissiveIntensity = 0.9 - 0.5 * a.night; }
+      // le trait n'est pas éclairé : on l'assombrit avec la pièce, sinon il ressort en orange la nuit
+      else if (m.name === 'line') (m.material as THREE.MeshBasicMaterial).color.set(LINE).multiply(dusk);
       else if (m.name === 'shade') { (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7 + 1.3 * a.night; }
       else if ((o as THREE.PointLight).isPointLight) (o as THREE.PointLight).intensity = (o.userData.gain ?? 3.2) * a.night;
     });

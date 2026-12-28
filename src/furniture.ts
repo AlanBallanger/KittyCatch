@@ -128,7 +128,7 @@ export function setFridgeDoor(g: THREE.Object3D, open: number) { const d = g.get
 /** Ce que le chat sort du frigo : son bol de croquettes ou son bol d'eau. */
 export function snack(k: 'f' | 'w') { const g = new THREE.Group(); g.add(bowl(k === 'f' ? '#ff8f7a' : '#6fb7e8'), k === 'f' ? kibbles() : water()); return outline(g); }
 
-const LINE = '#8a5a4a';
+export const LINE = '#7a4e42';
 /** La forme gonflée le long de ses normales (moyennées aux arêtes vives, pour un trait sans trous). */
 function hull(src: THREE.BufferGeometry, w: number) {
   const g = src.clone(), p = g.getAttribute('position') as THREE.BufferAttribute, n = g.getAttribute('normal') as THREE.BufferAttribute;
