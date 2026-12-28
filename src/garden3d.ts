@@ -1115,7 +1115,7 @@ export class Garden3D {
   private bowlStock = { f: 0, w: 0, cf: 6, cw: 6 };
   private needTex: Partial<Record<'f' | 'w', THREE.CanvasTexture>> = {};
   private needIcons = new Map<string, THREE.Sprite>();
-  private pendBowl: { k: 'f' | 'r' | 'v'; room?: RoomId; x: number; y: number; t: number } | null = null;
+  private pendBowl: { k: 'f' | 'r' | 'v'; id: string; room?: RoomId; x: number; y: number; t: number } | null = null;
   /** Niveau de faim (f) et de soif (w) de chaque chat, de 0 (vide) à 1 (plein). */
   setNeeds(m: Record<string, { f: number; w: number }>) { this.needs = { ...m }; }
   /** Portions restantes (f, w) et capacité (cf, cw) des gamelles. */
@@ -1190,12 +1190,19 @@ export class Garden3D {
     a.fetch = undefined; a.fridge = undefined;
     if (a.snack) { this.scene.remove(a.snack); a.snack = undefined; }
   }
-  /** Les portes des frigos suivent les chats qui s'y servent. */
+  private tapped?: { id: string; t: number };
+  /** Frigo touché : la porte s'ouvre, puis la fiche arrive ; elle reste ouverte tant que la fiche est là. */
+  private tapFridge(id: string) {
+    this.tapped = { id, t: this.t }; sfx('tap', { gain: 0.4 });
+    window.setTimeout(() => this.o.onFridge?.(), 420);
+  }
+  /** Les portes des frigos s'ouvrent pour les chats qui s'y servent, et quand on les touche. */
   private fridgeDoors(dt: number) {
     for (const p of this.items) {
       if (p.k !== 'frigo') continue;
       const g = this.fMap.get(p.id); if (!g) continue;
-      const open = [...this.agents.values()].some((a) => a.fridge === p.id && a.fetch && a.fetch.t > 0.25 && a.fetch.t < 1.55) ? 1 : 0;
+      const open = [...this.agents.values()].some((a) => a.fridge === p.id && a.fetch && a.fetch.t > 0.25 && a.fetch.t < 1.55)
+        || (this.tapped?.id === p.id && (this.t - this.tapped.t < 0.8 || !!document.querySelector('.sheet.fridge'))) ? 1 : 0;
       const v = (g.userData.open ?? 0) as number, n = v + (open - v) * Math.min(1, dt * 8);
       g.userData.open = n; setFridgeDoor(g, n);
     }
@@ -1611,7 +1618,7 @@ export class Garden3D {
   }
   private cancelEdit() { if (this.editTap) { clearTimeout(this.holdTimer); this.editTap = null; } }
   private useTarget(it: Placed, e: PointerEvent) {
-    return { k: it.k === 'frigo' ? 'f' as const : it.k === 'maison' ? 'v' as const : 'r' as const, room: this.roomAt(it.gx * GRID, it.gz * GRID), x: e.clientX, y: e.clientY, t: performance.now() };
+    return { k: it.k === 'frigo' ? 'f' as const : it.k === 'maison' ? 'v' as const : 'r' as const, id: it.id, room: this.roomAt(it.gx * GRID, it.gz * GRID), x: e.clientX, y: e.clientY, t: performance.now() };
   }
   /** Meuble utilisable touché directement, s'il n'y a pas de chat devant lui. */
   private pickUsable(e: PointerEvent): Placed | null {
@@ -1707,7 +1714,7 @@ export class Garden3D {
     if (this.pendF) { const moved = this.pendF.moved; this.pendF = null; this.controls.enabled = true; if (moved) { this.ejectCats(); this.emitFurn(); this.o.onEvent?.('move'); } return; }
     const pd = this.pending, d = this.down; this.down = null;
     const pb = this.pendBowl; this.pendBowl = null;
-    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { swallowClick(); if (pb.k === 'r') { { const rid = this.radioOf(pb.room); if (rid) this.o.onRadio?.(rid); } } else if (pb.k === 'v') this.o.onVault?.(); else this.o.onFridge?.(); return; }
+    if (pb && !pd && !cancelled && Math.hypot(e.clientX - pb.x, e.clientY - pb.y) < 10 && performance.now() - pb.t < 450) { swallowClick(); if (pb.k === 'r') { { const rid = this.radioOf(pb.room); if (rid) this.o.onRadio?.(rid); } } else if (pb.k === 'v') this.o.onVault?.(); else this.tapFridge(pb.id); return; }
     if (this.layout && !pd && d && !cancelled && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && this.selId) { this.selId = null; this.buildFOverlay(); this.o.onSelect(); return; } // toucher le sol : désélectionner
     if (pd) {
       clearTimeout(this.holdTimer);
