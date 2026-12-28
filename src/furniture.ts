@@ -151,18 +151,6 @@ function outline<T extends THREE.Object3D>(root: T): T {
   }
   return root;
 }
-/** Petite frimousse posée sur une face avant : deux yeux, un sourire, des joues. */
-function face(x: number, y: number, z: number, k = 1) {
-  const g = new THREE.Group(); g.position.set(x, y, z);
-  const flat = (geo: THREE.BufferGeometry, c: string, px: number, py: number) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c })); m.position.set(px * k, py * k, 0); g.add(m); return m; };
-  for (const s of [-1, 1]) {
-    flat(new THREE.CircleGeometry(0.014 * k, 14), '#4a2c28', s * 0.042, 0).scale.y = 1.3;
-    flat(new THREE.CircleGeometry(0.004 * k, 8), '#ffffff', s * 0.042 - 0.004, 0.006).position.z = 0.002;
-    flat(new THREE.CircleGeometry(0.017 * k, 14), '#ff9aa8', s * 0.074, -0.024).scale.y = 0.6;
-  }
-  flat(new THREE.TorusGeometry(0.016 * k, 0.0042 * k, 6, 14, Math.PI), '#4a2c28', 0, -0.012).rotation.z = Math.PI;
-  return g;
-}
 /** Fleurette à cinq pétales, à plat ou debout. */
 function flower(c: string, x: number, y: number, z: number, k = 1, lie = false) {
   const g = new THREE.Group(); g.position.set(x, y, z); if (lie) g.rotation.x = -Math.PI / 2;
@@ -187,12 +175,12 @@ export function buildFurniture(k: Kind): THREE.Group {
       }
       break;
     }
-    case 'canape': // canapé rose à gros boudins, coussins fleuris
+    case 'canape': // canapé rose à gros boudins, coussin fleuri
       g.add(box(1.54, 0.24, 0.76, '#ff9ec0', 0, 0.2, 0), box(1.5, 0.52, 0.22, '#ff9ec0', 0, 0.52, -0.29),
         box(0.66, 0.16, 0.6, '#ffc0d6', -0.335, 0.36, 0.08), box(0.66, 0.16, 0.6, '#ffc0d6', 0.335, 0.36, 0.08),
         box(0.22, 0.38, 0.82, '#ff8ab2', -0.69, 0.36, 0), box(0.22, 0.38, 0.82, '#ff8ab2', 0.69, 0.36, 0),
         tilt(box(0.32, 0.32, 0.15, '#ffe27a', -0.38, 0.6, -0.13), 0.2), tilt(box(0.29, 0.29, 0.14, '#a8e6cf', 0.4, 0.59, -0.13), -0.25),
-        face(-0.38, 0.6, -0.05, 1.1), flower('#ffffff', 0.4, 0.59, -0.052, 1.2));
+        flower('#ffffff', 0.4, 0.59, -0.052, 1.2));
       for (const x of [-0.66, 0.66]) for (const z of [-0.3, 0.3]) g.add(puck(0.045, 0.032, 0.1, '#c98a58', x, 0, z));
       break;
     case 'table':
@@ -215,8 +203,8 @@ export function buildFurniture(k: Kind): THREE.Group {
     case 'panier':
       g.add(puck(0.34, 0.3, 0.09, '#e3a866', 0, 0, 0), ring(0.27, 0.08, '#f2c283', 0, 0.13, 0), puck(0.25, 0.25, 0.09, '#ffb3cc', 0, 0.075, 0), flower('#ffffff', 0, 0.15, 0.352, 1.2));
       break;
-    case 'plante': // pot souriant et feuillage rond
-      g.add(puck(0.2, 0.16, 0.3, '#ffb08a', 0, 0, 0), puck(0.23, 0.23, 0.07, '#ffc7a6', 0, 0.27, 0), face(0, 0.17, 0.2, 1.6),
+    case 'plante': // pot et feuillage rond
+      g.add(puck(0.2, 0.16, 0.3, '#ffb08a', 0, 0, 0), puck(0.23, 0.23, 0.07, '#ffc7a6', 0, 0.27, 0),
         ico(0.2, '#8fd87a', 0, 0.54, 0), ico(0.15, '#a8e68f', 0.15, 0.66, 0.05), ico(0.15, '#a8e68f', -0.15, 0.67, 0), ico(0.15, '#8fd87a', 0, 0.8, 0),
         flower('#ff9ec0', 0.12, 0.72, 0.19, 1.1), flower('#ffffff', -0.14, 0.62, 0.17, 0.9), flower('#ffe27a', 0, 0.9, 0.12, 0.8));
       break;
