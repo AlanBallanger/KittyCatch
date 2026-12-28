@@ -54,14 +54,15 @@ function patternTex(p: import('./coat').Pelage, ring: boolean): THREE.CanvasText
 }
 
 // ---------- style « dessin » : petit chat debout, contour brun, visage peint à plat ----------
-const INK = '#3a2018', ROOT = 0.82;
-const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([92, 118, 132, 132]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const INK = '#5b3b3a', ROOT = 0.82;
+const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([108, 126, 131, 131]), 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
 const flat = (color: string, map?: THREE.Texture) => new THREE.MeshToonMaterial({ color: map ? '#ffffff' : color, gradientMap: FLAT, map: map ?? null });
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const cached = (key: string, make: () => THREE.BufferGeometry) => { let g = geoCache.get(key); if (!g) { g = make(); geoCache.set(key, g); } return g; };
 
 /** La même forme gonflée le long de ses normales : vue de l'intérieur, elle dessine le contour. */
 function hull(geo: THREE.BufferGeometry, w: number) {
+  w *= 0.78;
   const g = geo.clone(), p = g.getAttribute('position') as THREE.BufferAttribute, n = g.getAttribute('normal') as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * w, p.getY(i) + n.getY(i) * w, p.getZ(i) + n.getZ(i) * w);
   return g;
@@ -140,7 +141,11 @@ function skinTex(r: Robe, face: Face, nu: boolean) {
   el(FX, TY(0.27), r.kind === 'unie' ? 100 : 130, 100, r.light);   // poitrail
   if (nu) for (const [dy, w] of [[-95, 44], [-75, 28]]) { g.strokeStyle = mix(r.base, INK, 0.3); g.lineWidth = 4; g.beginPath(); g.moveTo(FX - w, ey + dy); g.quadraticCurveTo(FX, ey + dy - 14, FX + w, ey + dy); g.stroke(); }
   for (const s of [-1, 1]) el(FX + s * (ex + 40), ny + 2, 22, 12, 'rgba(240,100,120,.55)');
-  const line = lum(r.light) < 0.2 ? '#f3e9dc' : INK;
+  const line = lum(r.light) < 0.2 ? '#f3e9dc' : INK, fur = lum(r.base) < 0.22 ? '#c9b8b0' : INK;
+  const stroke = (col: string, w: number, pts: number[][]) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i += 2) g.quadraticCurveTo(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]); g.stroke(); };
+  for (const s of [-1, 1]) for (const [dy, t] of [[-4, -9], [12, 5]]) stroke(fur, 3.2, [[FX + s * (ex + 62), ny + dy], [FX + s * (ex + 80), ny + dy + t * 0.3], [FX + s * (ex + 98), ny + dy + t]]);   // moustaches
+  const by = TY(0.345);   // jabot : trois pointes de poils
+  stroke(mix(r.light, INK, 0.45), 4, [[FX - 52, by - 4], [FX - 40, by + 22], [FX - 30, by + 30], [FX - 20, by + 12], [FX - 14, by + 8], [FX - 6, by + 30], [FX + 2, by + 42], [FX + 10, by + 22], [FX + 16, by + 10], [FX + 24, by + 24], [FX + 32, by + 28], [FX + 42, by + 14], [FX + 52, by - 4]]);
   g.fillStyle = '#e8707f'; g.beginPath(); g.ellipse(FX, ny - 7, face === 'plate' ? 10 : 8, 5.5, 0, 0, 7); g.fill();
   g.strokeStyle = line; g.lineWidth = 5.5; g.lineCap = 'round'; g.beginPath();
   if (face === 'plate') { g.moveTo(FX - 24, ny + 6); g.quadraticCurveTo(FX - 12, ny + 13, FX, ny + 5); g.quadraticCurveTo(FX + 12, ny + 13, FX + 24, ny + 6); }
@@ -153,7 +158,7 @@ function eyeTex(col: string) {
   const key = `eye|${col}`, hit = patCache.get(key); if (hit) return hit;
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
   const disc = (x: number, y: number, r: number, f: string) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  disc(64, 64, 63, '#2a1712'); disc(64, 74, 43, col); disc(64, 60, 46, '#24121a'); disc(46, 40, 21, '#ffffff'); disc(83, 86, 9, '#ffffff');
+  disc(64, 64, 63, '#33201f'); g.strokeStyle = col; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.arc(64, 64, 45, Math.PI * 0.22, Math.PI * 0.78); g.stroke(); disc(46, 40, 17, '#ffffff');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; patCache.set(key, t); return t;
 }
 function earShape() {
@@ -203,16 +208,16 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
     e.position.set(s * F.ear.x * wide, HY(F.ear.y), -0.005); e.rotation.z = -s * F.ear.tilt; e.rotation.y = s * 0.2; e.scale.setScalar(ek); skull.add(e);
     const inner = new THREE.Mesh(cached('earin', () => new THREE.ShapeGeometry(earShape())), new THREE.MeshBasicMaterial({ color: '#f7a9b0' }));
     inner.scale.setScalar(0.55); inner.position.set(0, 0.018, 0.033); inner.userData.decal = true; e.add(inner);
-    if (long) for (const [y, a, x] of [[0.575, 1.75, 0.248], [0.53, 2.15, 0.222]]) {   // touffes de joues
-      const t = part('tuft', () => new THREE.ConeGeometry(0.038, 0.11, 12), lightM, 0.007); t.position.set(s * x * wide, HY(y), -0.02); t.rotation.z = -s * a; t.scale.z = 0.5; skull.add(t);
+    if (!nu) for (const [y, a, x] of [[0.578, 1.7, 0.25], [0.54, 2.05, 0.232]]) {   // mèches de joues
+      const t = part('tuft', () => new THREE.ConeGeometry(0.038, 0.095, 10), baseM, 0.008); t.position.set(s * x * wide, HY(y), 0.05); t.rotation.z = -s * a; t.scale.set(1, long ? 1.45 : 1, 0.5); skull.add(t);
     }
   }
   // yeux (à part pour pouvoir cligner) : petits morceaux courbes posés sur la tête
   const eyes: THREE.Group[] = [];
-  const eye = F.eye, ew = 0.038 * eye.s, eh = 0.051 * eye.s, eyeY = HY(eye.y), eyeX = eye.x * F.sx;
+  const eye = F.eye, ew = 0.034 * eye.s, eh = 0.05 * eye.s, eyeY = HY(eye.y), eyeX = eye.x * F.sx;
   const eyeM = new THREE.MeshBasicMaterial({ map: eyeTex(eyeHex), alphaTest: 0.5 });
   for (const s of [-1, 1]) {
-    const eg = new THREE.Group(), z0 = frontZ(eyeX, eyeY); eg.position.set(s * eyeX, eyeY, z0); eg.userData.s = 1;
+    const eg = new THREE.Group(), z0 = frontZ(eyeX, eyeY); eg.position.set(s * eyeX, eyeY, z0); eg.userData.s = 1; eg.rotation.z = s * 0.14;
     const g = new THREE.PlaneGeometry(ew, eh, 8, 8), p = g.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) p.setZ(i, frontZ(s * eyeX + p.getX(i), eyeY + p.getY(i)) - z0 + 0.004);
     const m = new THREE.Mesh(g, eyeM); m.userData.decal = true; eg.add(m); skull.add(eg); eyes.push(eg);
@@ -270,6 +275,14 @@ export function buildCat(hex: string, eyeHex: string, tr: Traits = {}): CatRig {
       g.position.set(s * 0.085 * bw, 0.2 + lift, 0);
       g.add(limb(`l${s}${pw}${ll}`, to, 0.055 * pw, baseM));
       paw.position.set(to.x + s * 0.004, to.y - 0.03, 0.033); paw.add(part(`foot${pw}`, () => new THREE.SphereGeometry(1, 20, 14).scale(0.072 * pw, 0.045, 0.098 * pw), lightM, 0.01)); root.add(g);
+    }
+    const rx = arm ? 0.047 * pw : 0.072 * pw, ry = arm ? 0.047 * pw : 0.045, rz = arm ? 0.047 * pw : 0.098 * pw;
+    for (const k of [-0.34, 0.34]) {
+      const toe = new THREE.Mesh(cached(`toe${k}|${rx}|${ry}|${rz}`, () => {
+        const pts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 8; i++) { const a = -0.45 + (i / 8) * 0.95, c = Math.sqrt(1 - k * k); pts.push(new THREE.Vector3(k * rx, Math.sin(a) * c * ry, Math.cos(a) * c * rz).multiplyScalar(1.03)); }
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.0033, 5, false);
+      }), new THREE.MeshBasicMaterial({ color: INK })); toe.userData.decal = true; paw.add(toe);
     }
     g.add(paw); g.userData = { s, to: to.clone(), y: g.position.y, paw };
     legs.push(g);
@@ -408,8 +421,8 @@ const SIZE = 360;
 let tr: THREE.WebGLRenderer | null | undefined;
 const cache = new Map<string, string>();
 /** Portraits enregistrés sur l'appareil. Changer le numéro quand le dessin des chats change. */
-const STORE = 'thumb8:';
-try { for (const k of Object.keys(localStorage)) if (/^thumb[1-7]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
+const STORE = 'thumb9:';
+try { for (const k of Object.keys(localStorage)) if (/^thumb[1-8]:/.test(k)) localStorage.removeItem(k); } catch { /* stockage indisponible */ }
 const stored = (k: string) => { try { return localStorage.getItem(STORE + k); } catch { return null; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(STORE + k, v); } catch { /* mémoire pleine : tant pis */ } };
 
